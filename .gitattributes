@@ -1,0 +1,2 @@
+# Preserve the exact HTML bytes used for the deployed model checksum.
+/office-map.html -text
