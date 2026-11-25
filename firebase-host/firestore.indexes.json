@@ -1,0 +1,7 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    {"collectionGroup":"atlas","fieldPath":"gzip","indexes":[]},
+    {"collectionGroup":"atlas","fieldPath":"json","indexes":[]}
+  ]
+}

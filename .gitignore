@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+*.dpapi
+*.pem
+*.key
+firebase-debug.log*
+.firebase/

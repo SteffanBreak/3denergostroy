@@ -1,0 +1,4 @@
+/public/project.json
+/firestore.rules
+/.firebase/
+/firebase-debug.log*
