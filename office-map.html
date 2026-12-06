@@ -2309,7 +2309,35 @@ function deskUnder(x,y){
 let drag=null;
 function local(e){const r=canvas.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]}
 canvas.oncontextmenu=e=>{if(state.mode!=='plan')e.preventDefault()};
+// Two contacts control the camera, never a selected desk or outlet.
+const contacts=new Map();
+let pinch=null;
+function measurePinch(){
+  const [[ax,ay],[bx,by]]=contacts.values();
+  return {x:(ax+bx)/2,y:(ay+by)/2,distance:Math.max(8,Math.hypot(ax-bx,ay-by))};
+}
+function finishContact(e){
+  if(!contacts.delete(e.pointerId)||!pinch)return false;
+  if(contacts.size===1){
+    const [id,[x,y]]=contacts.entries().next().value;
+    drag={id,x,y,px:state.panX,py:state.panY,moved:true};
+  }
+  pinch=null;
+  return true;
+}
 canvas.onpointerdown=e=>{
+  if(e.pointerType==='touch'){
+    if(contacts.size>=2||(drag&&!contacts.has(drag.id)))return;
+    contacts.set(e.pointerId,local(e));
+    if(contacts.size===2){
+      canvas.setPointerCapture(e.pointerId);
+      if(drag?.seat){
+        Object.assign(drag.seat,{x:drag.sx,y:drag.sy,angle:drag.angle});
+        update();
+      }
+      drag=null;pinch=measurePinch();return;
+    }
+  }else if(contacts.size)return;
   if((e.button!==0&&e.button!==2)||drag)return;
   const orbit=state.mode!=='plan'&&(e.button===2||e.shiftKey);
   const [x,y]=local(e),seat=!orbit&&editing&&state.floor?dragTarget(x,y):null;
@@ -2322,6 +2350,16 @@ canvas.onpointerdown=e=>{
 };
 canvas.onpointermove=e=>{
   const [x,y]=local(e);
+  if(e.pointerType==='touch'){
+    if(!contacts.has(e.pointerId))return;
+    contacts.set(e.pointerId,[x,y]);
+    if(pinch){
+      const next=measurePinch();
+      zoomAt(next.distance/pinch.distance,pinch.x,pinch.y);
+      state.panX+=next.x-pinch.x;state.panY+=next.y-pinch.y;
+      pinch=next;return;
+    }
+  }
   if(!drag){
     hoverRoom(nearest(x,y),x,y);canvas.classList.toggle('over',!!nearest(x,y));
     canvas.classList.toggle('move-seat',editing&&!!dragTarget(x,y));return;
@@ -2343,6 +2381,7 @@ canvas.onpointermove=e=>{
   draw();
 };
 canvas.onpointerup=e=>{
+  if(finishContact(e))return;
   if(!drag||drag.id!==e.pointerId)return;
   const previous=drag;drag=null;
   if(!previous.moved&&!previous.seat&&!previous.orbit){
@@ -2352,7 +2391,8 @@ canvas.onpointerup=e=>{
     for(const input of root.querySelectorAll('[data-coordinate]'))input.value=previous.seat[input.dataset.coordinate];
   }else if(previous.moved&&!editing)save();
 };
-canvas.onpointercancel=e=>{
+canvas.onlostpointercapture=canvas.onpointercancel=e=>{
+  if(finishContact(e))return;
   if(!drag||drag.id!==e.pointerId)return;
   if(drag.seat){drag.seat.x=drag.sx;drag.seat.y=drag.sy;drag.seat.angle=drag.angle;draw()}drag=null;
 };
