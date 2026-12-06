@@ -29,7 +29,10 @@ async function load(s) {
   const bytes=Uint8Array.from(atob(base.fields.gzip.bytesValue),c=>c.charCodeAt(0));
   const source=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
   const layout=saved?JSON.parse(saved.fields.json.stringValue):null;
-  const state=JSON.stringify({role:s.role,origin:location.origin,layout}).replaceAll('<','\\u003c');
+  let preferences={};
+  try{preferences=JSON.parse(localStorage.getItem('atlas-appearance-v1'))||{}}catch{}
+  const state=JSON.stringify({role:s.role,origin:location.origin,layout,preferences}).replaceAll('<','\\u003c');
+  document.querySelector('header').hidden=source.includes('atlas-logout');
   const policy="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'";
   if(session!==s)return;
   frame.srcdoc=source.replace('<head>',()=>'<head><meta http-equiv="Content-Security-Policy" content="'+policy+'"><script type="application/json" id="atlas-host-state">'+state+'</script>');
@@ -58,7 +61,19 @@ $('login').onsubmit=async e=>{
 };
 $('logout').onclick=()=>{session=null;frame.removeAttribute('srcdoc');$('workspace').hidden=true;$('gate').hidden=false;$('login').password.focus()};
 window.addEventListener('message',async e=>{
-  if(e.source!==frame.contentWindow || e.origin!=='null' || e.data?.type!=='atlas-save' || !e.ports[0])return;
+  if(!session || e.source!==frame.contentWindow || e.origin!=='null')return;
+  if(e.data?.type==='atlas-logout'){$('logout').click();return}
+  if(e.data?.type==='atlas-preferences'){
+    const value=e.data.preferences;
+    if(value && ['light','dark'].includes(value.theme)){
+      try{
+        const encoded=JSON.stringify(value);
+        if(encoded.length<2048)localStorage.setItem('atlas-appearance-v1',encoded);
+      }catch{}
+    }
+    return;
+  }
+  if(e.data?.type!=='atlas-save' || !e.ports[0])return;
   const port=e.ports[0],s=session;
   try {
     if(s?.role!=='admin')throw new Error('Требуется вход администратора.');
