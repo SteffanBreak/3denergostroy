@@ -14,3 +14,17 @@ button{background:#2dd4bf;color:#082236;font-weight:600}
 @keyframes login-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#login button[aria-busy=true]::before{animation:none}}
 #notice:not(:empty){margin:14px 0 0;padding:10px 12px;border:1px solid #fb718540;background:#fb718512;border-radius:12px}
+/* Liquid Glass sign-in */
+body{color-scheme:light;color:#132443;background:radial-gradient(ellipse at 98% 8%,#ffe1cd,transparent 35%),radial-gradient(ellipse at 17% 108%,#93caff,transparent 54%),linear-gradient(130deg,#d8f1ff,#b7ceff 45%,#dfd5ff)}
+#login{border-radius:32px;background:#ffffffaa;border-color:#ffffffc4;box-shadow:inset 0 1px 1px white,0 16px 50px #243b7424;backdrop-filter:blur(24px) saturate(155%)}
+#login small{color:#075fe0;font-weight:600}
+#login input{border:1px solid #ffffffca;background:#8298b51e;border-radius:16px}
+#login button,#login button[aria-busy=true]{background:#076bea;color:white;border-radius:26px}
+#login #notice{color:#a51638}
+@media(prefers-color-scheme:dark){
+ body{color-scheme:dark;color:#f1f5f9;background:linear-gradient(142deg,#192f61,#0a1831 56%,#273563)}
+ #login{background:#182746b8;border-color:#ffffff40}
+ #login input{border-color:#ffffff40}
+ #login small{color:#9dcaff}
+ #login #notice{color:#ff9bae}
+}

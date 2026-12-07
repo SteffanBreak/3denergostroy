@@ -268,6 +268,132 @@
 #office-atlas .edit-login .login-submit[aria-busy=true]::before{content:'';display:inline-block;width:12px;height:12px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;margin-right:6px;animation:atlas-login-spin .75s linear infinite}
 @keyframes atlas-login-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#office-atlas .edit-login .login-submit[aria-busy=true]::before{animation:none}}
+/* Liquid Glass preview */
+#office-atlas[data-theme]{
+ --gap:16px;--radius:30px;--unit:42px;--edge:#ffffff72;
+ --shadow:inset 0 1px 1px #ffffffb0,inset 1px 0 1px #ffffff40,0 8px 28px #243b7417,0 2px 5px #28457b09;
+ --glass:color-mix(in srgb,var(--paper) calc(var(--opacity) * .74),transparent);
+ --blue:#007aff;
+ font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+ background:radial-gradient(ellipse at 90% 5%,#644ba280,transparent 58%),linear-gradient(142deg,#192f61,#0a1831 56%,#273563);
+ &[data-theme=light]{
+  --ink:#132443;--soft:#455c7a;--line:#b6c8e1;--accent:#075fe0;--accent:color-mix(in srgb,var(--chosen) 88%,#003072);
+  background:radial-gradient(ellipse at 98% 8%,#ffe1cd 0%,transparent 35%),radial-gradient(ellipse at 17% 108%,#93caff,transparent 54%),linear-gradient(130deg,#d8f1ff,#b7ceff 45%,#dfd5ff 79%,#ccdfff);
+ }
+ &:before,&:after{content:'';position:absolute;pointer-events:none;z-index:-1;width:130vw;height:78vh;left:-22vw;top:29vh;border-radius:50%;transform:rotate(-24deg);background:linear-gradient(167deg,#ffffff5c,transparent 36%);box-shadow:inset 0 2px 4px #ffffff75,0 -20px 60px #8190ff24}
+ &:after{left:14vw;top:57vh;transform:rotate(-30deg);background:linear-gradient(178deg,#ffffff58,#9bdeff20 27%,transparent 60%)}
+ & :is(.head,.nav,.inspector,.tools,.modes,.edit-actions,.quick,.bottom .caption,.details-toggle){background:linear-gradient(148deg,#ffffff16,transparent),var(--glass);backdrop-filter:blur(var(--blur)) saturate(155%);border:1px solid var(--edge);box-shadow:var(--shadow)}
+ & .head{padding:10px 17px;border-radius:32px}
+ & .head h2{font-size:1.25em;font-weight:700;letter-spacing:-.04em}
+ & .brand-logo{border-radius:12px}
+ & .field,& .nav input[type=search]{background:#8298b51e;border:1px solid #ffffff57;border-radius:99px;box-shadow:inset 0 1px 3px #21346612}
+ & .field input{font-size:16px}
+ & kbd{border-color:#8197b744}
+ & .head .group{gap:8px}
+ & .head .group button,& .nav-title .icon,& .panelhead button{border-radius:99px;background:var(--glass);border-color:var(--edge);box-shadow:0 2px 6px #2149620d}
+ & .head [data-edit=start]{background:var(--accent);color:white;padding:10px 16px}
+ & .access-mode{display:none}
+ & .workarea{gap:var(--gap)}
+ & .stage{background:transparent;border:none;overflow:hidden}
+ & .stage:before{display:none}
+ &[data-scene=grid] .stage:before{display:block;background-image:radial-gradient(#738db950 1px,transparent 1px);background-size:24px 24px}
+ & .map{filter:drop-shadow(0 18px 14px #213c7733)}
+ & .nav{padding:16px;gap:8px;flex-basis:clamp(246px,19vw,330px)}
+ & .nav-title{font-size:1.06em;letter-spacing:-.02em;text-transform:none;color:var(--ink);font-weight:650;padding:0 6px}
+ & .nav-title:first-child{font-size:1.35em}
+ & .nav-title:not(:first-child){border-color:#8291ab33;margin-top:6px;padding-top:12px}
+ & .floors button,& .rooms button{border-radius:16px;font-weight:500;padding:7px 10px}
+ & .floors svg,& .rooms svg{color:var(--accent)}
+ & .floors button[aria-pressed=true],& .quick button[aria-pressed=true]{background:var(--accent);color:white;border-color:transparent;box-shadow:0 4px 12px #007aff33,inset 0 1px 1px #ffffff70}
+ & .floors button[aria-pressed=true] :is(svg,span),& .floors button[aria-pressed=true]:after{color:white}
+ & .layers label{padding:5px 4px;font-size:.98em}
+ & .layers input{width:38px;height:23px;padding:2px;background:#8997ac57}
+ & .layers input:checked{background:#29bd61}
+ & .layers input:before{width:19px;height:19px;box-shadow:0 2px 5px #18364633}
+ & .layers input:checked:before{transform:translateX(15px)}
+ & .rooms button{color:var(--ink)}
+ & .modes,& .tools,& .quick{border-radius:32px;padding:5px;gap:3px}
+ & .modes{top:4px;left:50%;transform:translateX(-50%);width:max-content;max-width:94%;justify-content:center}
+ & .modes button,& .modes select,& .quick button{border-radius:24px;border:0;padding:9px 15px;font-weight:600}
+ & .modes button[aria-pressed=true],& .tools button[aria-pressed=true]{background:var(--paper);color:var(--accent);box-shadow:0 2px 6px #26395e1f}
+ & .tools{bottom:8px;padding:7px 10px}
+ & .tools button.icon{border-radius:50%;background:transparent;border:none!important}
+ & .tools button.icon:hover{background:var(--glass)}
+ & .tools svg{width:21px;height:21px}
+ & .bottom{justify-content:center;gap:14px}
+ & .bottom .caption{border-radius:20px;padding:5px 12px;color:var(--ink)}
+ & .hint{color:var(--ink);opacity:.8}
+ & .inspector{padding:18px}
+ & .seat-summary,& .inspector>button{background:var(--glass);border-radius:18px}
+ & .quick{display:none}
+ &.simple{--glass:var(--paper)}
+ &.simple .map{filter:none}
+}
+@media(max-width:1000px){
+ #office-atlas[data-theme]{
+  --gap:9px;
+  & .quick{display:flex;position:absolute;bottom:87px;left:50%;transform:translateX(-50%);width:max-content;max-width:100%;justify-content:center}
+  & .quick button{padding:9px 12px}
+  & .head{padding:9px 12px;gap:8px}
+  & .head .group{gap:3px}
+  & .head h2{font-size:1.05em}
+  & .head .group button{width:34px;height:34px}
+  & .head [data-edit=start]{padding:0;font-size:0}
+  & .head [data-edit=start] svg{width:17px;height:17px}
+  & .inspector{top:auto;bottom:0;width:100%;max-height:48%;background:color-mix(in srgb,var(--paper) 88%,transparent);padding:13px}
+  & .inspector:before{content:'';width:40px;height:5px;border-radius:10px;background:#8796a873;justify-self:center}
+  & .modes{left:54px;right:0;transform:none;max-width:calc(100% - 55px);width:auto}
+  & .modes button,& .modes select{padding:8px;font-size:13px}
+  & .bottom{padding:0}
+  & .bottom .caption{background:none;border:none;box-shadow:none;padding:2px 6px;backdrop-filter:none}
+  & .tools{gap:0;padding:5px;bottom:10px}
+  & .tools button.icon{min-width:26px;width:clamp(27px,8.6vw,42px);height:40px}
+  & .tools svg{width:18px;height:18px}
+  & .appearance{top:100%;right:0}
+  & .field input{font-size:16px}
+  & .quick button{font-size:13px}
+  & .survey-note{max-height:9vh;font-size:12px}
+ }
+}
+@media(max-width:700px){
+ #office-atlas[data-theme]{
+  &.compact .nav{padding:4px;top:4px;left:0;border-radius:50%}
+  & .nav-title:first-child{padding:0}
+  & .nav-title .icon{background:none;width:34px;height:34px}
+  & .head h2{font-size:14px}
+  & .head h2 small{font-size:11px}
+  & .brand-logo{width:31px;height:31px;border-radius:9px}
+  & .head .group{margin-left:auto}
+  & .quick{bottom:78px}
+  & .map{height:calc(100% - 72px)}
+  & .desk-return{bottom:138px}
+  & .modes select{max-width:111px}
+ }
+}
+@media(max-height:600px){#office-atlas[data-theme] .quick{display:none}}
+@supports not (backdrop-filter:blur(1px)){#office-atlas[data-theme]{--glass:var(--paper)}}
+#office-atlas[data-theme] .head .group button[data-edit=start],
+#office-atlas[data-theme] :is(.floors,.quick) button[aria-pressed=true]:not(:disabled){
+ background:#076bea!important;color:white!important;border-color:transparent!important;box-shadow:0 4px 12px #007aff30,inset 0 1px 1px #ffffff55
+}
+#office-atlas[data-theme] .modes button[aria-pressed=true]:not(:disabled){background:var(--paper)!important;color:var(--accent);border-radius:22px;box-shadow:0 2px 6px #26395e18}
+#office-atlas[data-theme] .survey-note:not([hidden]){color:var(--ink);background:var(--glass)}
+#office-atlas[data-theme] .head .group button[data-edit=start]{border-radius:24px}
+#office-atlas[data-theme] .rooms button:not(:disabled),#office-atlas[data-theme] .floors button:not(:disabled){border-color:transparent;border-radius:14px}
+@media(max-width:700px){
+ #office-atlas[data-theme]:not(.folded) .with-panel .map{height:72%}
+ #office-atlas[data-theme]:not(.folded) .with-panel .inspector{max-height:42%}
+ #office-atlas[data-theme] .field input{padding-right:0}
+ #office-atlas[data-theme] .modes{border-radius:23px}
+ #office-atlas[data-theme] .modes select{max-width:110px}
+}
+#office-atlas[data-theme] .route-bar{justify-content:center;padding:0;max-height:20dvh;overflow:auto}
+#office-atlas[data-theme] .route-bar :is(button,select){border-radius:24px;background:var(--glass);box-shadow:var(--shadow);padding:8px 16px}
+#office-atlas[data-theme] .route-controls:not([hidden]){justify-content:center}
+#office-atlas[data-theme] .route-message{color:var(--ink)}
+#office-atlas[data-theme] .route-toggle[aria-pressed=true],#office-atlas[data-theme] .edit-login .login-submit{background:#076bea;color:white}
+#office-atlas[data-theme] dialog.edit-login{border-radius:28px;background:color-mix(in srgb,var(--paper) 90%,transparent);backdrop-filter:blur(24px)}
+#office-atlas[data-theme] .edit-login :is(input,button){border-radius:18px;padding:11px 14px}
 </style>
 <header class="head"><h2><img class="brand-logo" width="40" height="42" alt="" src="data:image/webp;base64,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">ЗАО Алабуга Политех</h2><div class="group"><button class="appearance-toggle" aria-expanded="false" aria-controls="appearance-panel">Оформление</button><span class="small access-mode">Просмотр</span><button data-edit="start">Редактировать</button><button data-edit="download" hidden>Скачать карту</button></div></header>
 <div class="appearance" id="appearance-panel" hidden>
@@ -328,7 +454,7 @@ syncSwatches();
 glowInput.oninput=()=>{syncSwatches();draw()};
 glowInput.onchange=savePreferences;
 firstPerson.checked=preferences.firstPerson===true;
-themeChoice.value=preferences.theme==='light'?'light':'dark';
+themeChoice.value=preferences.theme==='dark'?'dark':'light';
 root.dataset.theme=themeChoice.value;
 function savePreferences(){
   root.dataset.theme=themeChoice.value;
@@ -916,7 +1042,7 @@ function adoptLayout(data){
 applyLayout(committed);
 
 const kindName=o=>o.kind==='lift'?'Лифт':o.kind==='door'?'Дверная створка':o.kind==='room'?'Помещение '+o.label:o.kind==='x'?'Крест на чертеже':o.floor===3?'Отметка СКС':'Розетка по чертежу';
-const state={floor:3,mode:'model',zone:null,selection:null,angle:-.25,elevation:.69,zoom:1,panX:0,panY:0,rooms:true,marks:true,desks:false,computers:false,equipment:false,connections:false,compare:false,overhead:false};
+const state={floor:3,mode:'model',zone:null,selection:null,angle:innerWidth<701?-1.42:-.25,elevation:.69,zoom:1,panX:0,panY:0,rooms:true,marks:false,desks:false,computers:false,equipment:false,connections:false,compare:false,overhead:false};
 const host=window.openai;
 function restore(raw){
   if(editing)return;
@@ -2370,7 +2496,7 @@ function surveyMarks(cam,roomView){
   }
   for(const {label,seat,o,text,active} of labels){
     const {x:labelX,y:yy,w,h}=label;
-    ctx.beginPath();ctx.roundRect(labelX-w/2,yy-h/2,w,h,seat?8:3);ctx.fillStyle=seat?'#205d52':'#79552f';ctx.fill();
+    ctx.beginPath();ctx.roundRect(labelX-w/2,yy-h/2,w,h,seat?8:3);ctx.fillStyle=seat?'#0967d9':'#79552f';ctx.fill();
     ctx.strokeStyle=active?'#102f28':'#fff';ctx.lineWidth=active?2.1:1;ctx.stroke();
     ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,labelX,yy+.4);
     hits.push({x:labelX,y:yy,w,h,o});
@@ -2446,9 +2572,9 @@ function paintPlan(f,cam){
 function badge(x,y,text,active,dark=false){
   ctx.font=(active?'600 ':'500 ')+'12px "Segoe UI",Arial';
   const w=Math.ceil(ctx.measureText(text).width)+10,h=18;
-  ctx.fillStyle=active||dark?'#08776f':'#f1f7ffef';ctx.strokeStyle=active||dark?'#23594d':'#b8c7bb';ctx.lineWidth=.8;
+  ctx.fillStyle=active||dark?'#076ae7':'#ffffffee';ctx.strokeStyle=active||dark?'#ffffff':'#c7d7e8';ctx.lineWidth=.8;
   ctx.beginPath();ctx.roundRect(x-w/2,y-h/2,w,h,4);ctx.fill();ctx.stroke();
-  ctx.fillStyle=active||dark?'#fff':'#27423a';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,x,y+.3);return {x,y,w,h};
+  ctx.fillStyle=active||dark?'#fff':'#183659';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,x,y+.3);return {x,y,w,h};
 }
 function overlays(f,cam){
   const selected=siteById.get(state.selection),onscreen=(x,y)=>x>=3&&y>=4&&x<canvas.clientWidth-3&&y<canvas.clientHeight-3;
@@ -3030,7 +3156,7 @@ const brand=dom('span','ЗАО Алабуга Политех');
 brand.append(dom('small','Интерактивный атлас офиса'));el('h2').lastChild.replaceWith(brand);
 head.insertBefore(spotlight,bar);spotlight.prepend(icon(spotlight.querySelector('button'),'search','Найти'));
 spotlight.append(dom('kbd','Ctrl K'));query.removeAttribute('list');query.autocomplete='off';
-query.placeholder='Поиск по ФИО, кабинету или имени ПК';
+query.placeholder='Поиск по ФИО, кабинету или ПК';
 const suggestions=dom('div',null,'results');suggestions.hidden=true;spotlight.append(suggestions);
 icon(appearanceToggle,'prefs','Настройки оформления');
 icon(el('[data-edit=start]'),'edit','Редактировать',true);
@@ -3044,7 +3170,7 @@ if(hosted){
  bar.append(profile,menu);
  document.addEventListener('click',e=>{if(!profile.contains(e.target)&&!menu.contains(e.target))menu.hidden=true});
 }
-const defaults={chosen:'#2dd4bf',opacity:84,blur:24,size:14,scene:'grid',still:false,simple:false};
+const defaults={chosen:'#007aff',opacity:76,blur:24,size:14,scene:'soft',still:false,simple:false};
 const controls={};
 for(const [key,label,type,min,max] of [
  ['chosen','Акцент','color'],['opacity','Непрозрачность, %','range',55,100],['blur','Размытие, пикс.','range',0,28],
@@ -3068,7 +3194,7 @@ function applyStyle(){
 }
 loadStyle(preferences);
 appearancePanel.append(action('Вернуть стандартные настройки',()=>{
- themeChoice.value='dark';firstPerson.checked=false;glowInput.value=swatches[0][1];syncSwatches();loadStyle(defaults);savePreferences();if(deskVisit)leaveDesk();draw();
+ themeChoice.value='light';firstPerson.checked=false;glowInput.value=swatches[0][1];syncSwatches();loadStyle(defaults);savePreferences();if(deskVisit)leaveDesk();draw();
 }));
 const nav=dom('nav',null,'nav'),smallScreen=matchMedia('(max-width:1000px)');
 el('.workarea').prepend(nav);stage.append(el('.modes'));const floorButtons=el('.floors');el('.toolbar').remove();
@@ -3100,6 +3226,12 @@ function listRooms(){
  if(!rooms.childElementCount)rooms.append(dom('span','Нет совпадений'));
 }
 filter.oninput=listRooms;
+const quick=dom('div',null,'quick');
+for(const n of [0,...plans.map(f=>f.n)]){
+ const button=action(n?n+' этаж':'Все',()=>changeFloor(n));
+ button.dataset.floor=n;quick.append(button);
+}
+stage.append(quick);
 el('.bottom').prepend(el('.caption'));
 const dock=el('.tools');
 for(const [key,title] of Object.entries({in:'Приблизить',out:'Отдалить',left:'Повернуть влево',right:'Повернуть вправо',reverse:'Вид с другой стороны',top:'Вид сверху',fit:'Вписать в экран',lift:'Перейти к лифту',reset:'Сбросить камеру',full:'Полноэкранный режим'})){
