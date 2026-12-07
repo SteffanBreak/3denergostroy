@@ -265,7 +265,9 @@
   <label>Кабинет <select class="edit-room" aria-label="Кабинет для нового рабочего места"></select></label>
   <button data-edit="add">+ Готовое место</button>
   <button data-edit="empty">+ Пустой стол</button>
-  <button data-edit="rotate" title="Повернуть выбранное рабочее место">Повернуть место на 90°</button>
+  <button data-edit="printer" aria-pressed="false">+ Принтер на карте</button>
+  <button data-edit="rotate-left" aria-label="Повернуть стол влево на 90°" title="Повернуть стол влево">↶ 90°</button>
+  <button data-edit="rotate" aria-label="Повернуть стол вправо на 90°" title="Повернуть стол вправо">↷ 90°</button>
   <button data-edit="delete" hidden>Удалить рабочее место</button>
   <div class="save-actions"><button data-edit="commit">Сохранить</button>
   <button data-edit="cancel">Отмена</button></div>
@@ -413,7 +415,7 @@ function surveyedProfile(s){
   return desk;
 }
 const originalSeats=new Map([...survey.seats.map(s=>[s.id,s]),...photoSeats]);
-const belongsToSurvey=o=>o===fieldRoom||o?.kind==='block'||(o?.floor===5&&o.kind==='t'&&inside([o.x,o.y],survey.boundary))||(o?.kind==='seat'&&o.room===fieldRoom.id);
+const belongsToSurvey=o=>o===fieldRoom||(o?.kind==='printer'&&o.floor===5&&inside([o.x,o.y],survey.boundary))||o?.kind==='block'||(o?.floor===5&&o.kind==='t'&&inside([o.x,o.y],survey.boundary))||(o?.kind==='seat'&&o.room===fieldRoom.id);
 for(const b of survey.blocks)addSite({...b,kind:'block',floor:5,label:b.id});
 const catalog={
   monitor:{name:'Монитор',w:.54,h:.18,u:.03,v:-.14},
@@ -600,7 +602,7 @@ function snapshotLayout(rev){
     if(JSON.stringify(o.ports)!==JSON.stringify(o.planPorts||[]))ports[id]=structuredClone(o.ports);
     if(o.x!==base[0]||o.y!==base[1]||(o.angle||0)!==base[2]||o.tag||o.customName||o.use)outlets[id]=[o.x,o.y,o.angle||0,o.tag||'',o.customName||'',o.use||''];
   }
-  return {rev,rows:snapshotRows(),profiles:structuredClone(profiles),outlets,ports,
+  return {rev,rows:snapshotRows(),printers:structuredClone(floorPrinters()),profiles:structuredClone(profiles),outlets,ports,
     removed:[...originalSeats.keys()].filter(id=>!siteById.has(id))};
 }
 function restoreDetails(layout){
@@ -636,6 +638,93 @@ function blockMesh(){
   }
   return mesh;
 }
+const floorPrinters=()=>sites.filter(o=>o.kind==='printer');
+const placeButton=el('[data-edit=printer]');
+let placingPrinter=false;
+function printerMode(active){
+  placingPrinter=active;
+  placeButton.setAttribute('aria-pressed',String(active));
+  placeButton.textContent=active?'Отменить установку':'+ Принтер на карте';
+  canvas.style.cursor=active?'crosshair':'';
+  status(active?'Нажмите на свободное место на плане или в 3D.':'');
+}
+placeButton.onclick=()=>printerMode(editing&&!!state.floor&&!placingPrinter);
+document.addEventListener('keydown',e=>{
+  if(placingPrinter&&e.key==='Escape')printerMode(false);
+});
+function printerFits(x,y){
+  const floor=floors.get(state.floor);
+  if(!floor)return false;
+  const zone=state.mode==='survey'?photoZones.get(state.zone).boundary:state.mode==='room'?survey.boundary:floor.boundary;
+  return corners(x,y,0,-.27,-.24,.27,.24).every(p=>inside(p,zone)&&inside(p,floor.boundary));
+}
+function floorPoint(sx,sy){
+  const {p,k,tilt,cs,sn}=camera(),[ox,oy]=p(0,0);
+  const u=(sx-ox)/k,v=(sy-oy)/(k*tilt);
+  return {x:round(cs*u+sn*v),y:round(-sn*u+cs*v)};
+}
+function placePrinter(sx,sy){
+  const {x,y}=floorPoint(sx,sy);
+  if(!printerFits(x,y)){status('Выберите точку внутри этажа, чуть дальше от края.');return}
+  let n=1;
+  while(siteById.has('printer-'+state.floor+'-'+n))n++;
+  const printer=addSite({kind:'printer',floor:state.floor,id:'printer-'+state.floor+'-'+n,
+    x,y,angle:0,customName:'',model:'',ip:''});
+  printerMode(false);choose(printer);refreshTerms();
+  el('.printer-card input')?.focus({preventScroll:true});
+}
+function restorePrinters(layout){
+  if(!Array.isArray(layout.printers))return;
+  for(const item of layout.printers){
+    if(!item||!floors.has(item.floor)||typeof item.id!=='string'||!/^printer-[345]-[1-9]\d*$/.test(item.id)
+      ||siteById.has(item.id)||![item.x,item.y].every(Number.isFinite)
+      ||!inside([item.x,item.y],floors.get(item.floor).boundary))continue;
+    const {id,floor,x,y}=item;
+    const printer=addSite({kind:'printer',id,floor,x,y,angle:0});
+    for(const key of ['customName','model','ip'])printer[key]=typeof item[key]==='string'?item[key]:'';
+  }
+}
+function printerCard(panel,o){
+  const box=dom('div',null,'seat-fields printer-card');
+  for(const [key,label] of [['customName','Название'],['model','Модель'],['ip','IP']]){
+    if(editing){
+      const input=dom('input');input.value=o[key];input.maxLength=200;
+      input.oninput=()=>{o[key]=input.value};
+      input.onchange=()=>{refreshTerms();caption();draw()};
+      field(box,label,input).classList.add('wide');
+    }else box.append(dom('span',label,'wide'),dom('b',o[key]||'Не указано','wide'));
+  }
+  if(editing)box.append(action('Удалить принтер',()=>{
+    sites.splice(sites.indexOf(o),1);siteById.delete(o.id);
+    state.selection=null;refreshTerms();update();status('Принтер удалён из черновика.');
+  },'remove'));
+  panel.append(box);
+}
+function printerMesh(o){
+  const mesh=[];
+  const part=(u,v,w,d,z,h,color)=>centredBox(mesh,o.x+u,o.y+v,w,d,z,h,0,color);
+  part(0,0,.52,.46,0,.08,'graphite');
+  part(0,0,.54,.48,.08,.65,'pale513');
+  part(0,.242,.43,.012,.38,.025,'steel513');
+  part(0,0,.53,.47,.73,.12,'steel513');
+  part(0,.2,.34,.085,.76,.05,'graphite');
+  part(0,-.04,.51,.38,.85,.07,'pale513');
+  part(.16,.19,.13,.08,.85,.03,'display513');
+  return mesh;
+}
+function printerMarks(cam){
+  for(const o of floorPrinters()){
+    if(o.floor!==state.floor||state.mode==='survey'&&zoneFor(o)?.key!==state.zone||state.mode==='room'&&!belongsToSurvey(o))continue;
+    const plan=state.mode==='plan',selected=state.selection===o.id;
+    const [x,y]=cam.p(o.x,o.y,plan?0:.46);
+    if(plan||selected)polygon(corners(o.x,o.y,0,-.27,-.24,.27,.24).map(p=>cam.p(...p,plan?0:.93)),plan?'#08776f':'#16849244','#075fdf',2);
+    hits.push({o,x,y,w:Math.max(16,cam.k*.54),h:Math.max(16,cam.k*(plan?.48:.48*cam.tilt+.92*cam.rise))});
+    if(editing||state.equipment||selected||cam.k<30){
+      const pos=cam.p(o.x,o.y,plan?0:1);
+      hits.push({...badge(pos[0],pos[1]-10,o.customName||objectCode(o),selected),o});
+    }
+  }
+}
 function registerSeat(room,id,x,y,angle,template){
   return addSite({id,label:id,kind:'seat',room:room.id,floor:room.floor,x,y,angle,profile:profileFor(id,template)});
 }
@@ -643,7 +732,7 @@ const layoutKey='office-atlas.workstations.v1';
 let committed={rev:0,rows:[]},editing=false,editLevel='basic',activeRoom='',foundPC=null;
 function applyLayout(layout){
   for(let i=sites.length-1;i>=0;i--){
-    if(sites[i].kind==='seat'){siteById.delete(sites[i].id);sites.splice(i,1)}
+    if(sites[i].kind==='seat'||sites[i].kind==='printer'){siteById.delete(sites[i].id);sites.splice(i,1)}
   }
   for(const s of originalSeats.values())if(!layout.removed?.includes(s.id))registerSeat(s.roomId?siteById.get(s.roomId):fieldRoom,s.id,s.x,s.y,s.angle);
   for(const [roomID,id,x,y,angle] of layout.rows){
@@ -654,6 +743,7 @@ function applyLayout(layout){
     if(s?.kind==='seat'&&s.room===roomID)Object.assign(s,{x,y,angle});
     else if(!s)registerSeat(room,id,x,y,angle);
   }
+  restorePrinters(layout);
   restoreDetails(layout);
 }
 function snapshotRows(){
@@ -767,7 +857,7 @@ function paintDeskView(w,h){
   }
   faces.sort((a,b)=>b.depth-a.depth).forEach(f=>polygon(f.points,f.color,'#aeb9b1',1));
   const nearby=seats().filter(s=>s.room===desk.room&&Math.hypot(s.x-desk.x,s.y-desk.y)<7);
-  const solids=nearby.flatMap(stationMesh).concat(photoFurniture.get(zoneFor(desk)?.key)||[]);
+  const solids=nearby.flatMap(stationMesh).concat(floorPrinters().filter(o=>o.floor===desk.floor&&Math.hypot(o.x-desk.x,o.y-desk.y)<7).flatMap(printerMesh),photoFurniture.get(zoneFor(desk)?.key)||[]);
   const visible=solids.filter(s=>s.corners.every(([x,y])=>eye(x,y,s.z+s.h)[2]>.14));
   paintSolids(visible,cam,0);
   if(still&&progress<1){
@@ -855,6 +945,7 @@ function roomForPC(name){
 }
 function customName(o){return (o.kind==='seat'?o.profile.name:o.customName||'').trim()}
 function objectCode(o){
+  if(o.kind==='printer')return 'Принтер '+o.floor+'-'+o.id.split('-').at(-1);
   if(o.kind==='seat')return 'Рабочее место '+o.id;
   if(o.kind==='block')return 'Блок розеток '+o.id;
   return o.planTag?'Розетка СКС '+o.planTag:o.label||kindName(o)+' №'+o.number;
@@ -882,7 +973,7 @@ function searchValues(record){
   return values.filter(v=>typeof v==='string'&&v.trim()).map(v=>v.trim());
 }
 function refreshTerms(){
-  const terms=new Set(['Отдел кадров',...sites.map(s=>s.label),...hosts.map(h=>h.name)].filter(Boolean));
+  const terms=new Set(['Отдел кадров',...floorPrinters().flatMap(o=>[o.customName,o.ip,o.model,objectCode(o)]),...sites.map(s=>s.label),...hosts.map(h=>h.name)].filter(Boolean));
   for(const s of seats())for(const record of [s.profile,...s.profile.devices]){
     if(record.employee)terms.add(record.employee);
     for(const value of searchValues(record))terms.add(value);
@@ -910,7 +1001,7 @@ el('form').onsubmit=e=>{
   const lift=['лифт','шахта'].includes(q)?floors.get(state.floor||5).liftTarget:null;
   for(const o of sites){
     const seat=o.kind==='seat',outlet=movableOutlet(o);
-    if(eq(o.label)||eq(o.id)||(outlet&&(eq(o.tag)||eq(o.drawingLabel)||eq(o.planTag)||o.ports.some(p=>eq(p.label))))||((seat||outlet)&&eq(customName(o)))||o===lift
+    if((o.kind==='printer'&&[o.customName,o.ip,o.model,objectCode(o)].some(eq))||eq(o.label)||eq(o.id)||(outlet&&(eq(o.tag)||eq(o.drawingLabel)||eq(o.planTag)||o.ports.some(p=>eq(p.label))))||((seat||outlet)&&eq(customName(o)))||o===lift
       ||(o.kind==='room'&&(o.label===roomQuery||(q==='отдел кадров'&&o.label==='500')))
       ||(seat&&(eq(o.profile.employee)||searchValues(o.profile).some(eq)||eq(o.profile.notes))))results.push({o});
     if(seat)for(const d of o.profile.devices){if(searchValues(d).some(eq)||eq(d.notes))results.push({o,d})}
@@ -923,6 +1014,7 @@ el('form').onsubmit=e=>{
   if(!results.length){
     const words=q.split(' ');
     const matches=value=>value&&words.every(word=>normalize(value).includes(word));
+    for(const o of floorPrinters())if([o.customName,o.ip,o.model,objectCode(o)].some(matches))results.push({o});
     for(const o of roomSites)if(matches(o.label)||matches('кабинет '+o.label)||matches(roomZones.get(o.id)?.title))results.push({o});
     for(const o of seats()){
       const d=o.profile.devices.find(d=>searchValues(d).some(matches));
@@ -1322,7 +1414,7 @@ function seatSummary(seat){
 function renderInspector(){
   draw();
   const o=selectedObject(),seat=o?.kind==='seat',outlet=movableOutlet(o);
-  const panel=el('.inspector'),visible=editing||seat||outlet||o?.kind==='room';
+  const panel=el('.inspector'),visible=editing||seat||outlet||o?.kind==='printer'||o?.kind==='room';
   if(!visible){root.classList.remove('folded');reopen.hidden=true}
   el('.workarea').classList.toggle('with-panel',!!visible);panel.hidden=!visible;
   if(!visible)return;
@@ -1330,7 +1422,7 @@ function renderInspector(){
     lastObject=o?.id;selectedUnit=0;
     panelTab=seat&&!editing&&linksTo(o).length?'links':'equipment';
   }
-  const named=seat||outlet,base=named?objectCode(o):'Объекты этажа',name=named?customName(o):'';
+  const named=seat||outlet||o?.kind==='printer',base=named?objectCode(o):'Объекты этажа',name=named?customName(o):'';
   const head=dom('div',null,'panelhead'),identity=dom('div',null,'object-heading');
   const heading=dom('h3',name||base),code=dom('small',base);code.hidden=!name;
   identity.append(heading,code);head.append(identity);
@@ -1341,6 +1433,7 @@ function renderInspector(){
   if(o?.kind==='room'&&!editing){
     heading.textContent='Кабинет '+o.label;roomInfo(panel,o);computerInfo(panel,o);return;
   }
+  if(o?.kind==='printer'){printerCard(panel,o);return}
   if(seat){compactSeat(panel,o);return}
   if(editing){
     const objects=sites.filter(s=>s.floor===state.floor&&(state.mode!=='survey'||zoneFor(s)?.key===state.zone)&&(state.mode!=='room'||belongsToSurvey(s))&&(s.kind==='seat'||editLevel==='full'&&movableOutlet(s)));
@@ -1394,20 +1487,22 @@ function editUI(){
   picker.value=room?.id||'';
   el('[data-edit=empty]').disabled=el('[data-edit=add]').disabled=!room||!state.floor;
   el('[data-edit=delete]').hidden=!editing||selected?.kind!=='seat';
-  el('[data-edit=rotate]').disabled=selected?.kind!=='seat';
+  el('[data-edit=rotate-left]').disabled=el('[data-edit=rotate]').disabled=selected?.kind!=='seat';
+  placeButton.disabled=!state.floor;
+  if(placingPrinter&&(!editing||!state.floor))printerMode(false);
   el('.hint').textContent=editing?'Тяните стол, розетку или их метку. Пустое место сдвигает вид.':(state.mode==='plan'?'Тяните для сдвига · колесо — масштаб':'Левая кнопка — сдвиг · правая или Shift + перетаскивание — поворот и наклон · колесо — масштаб');
   if(editing&&editLevel==='basic'){
     picker.parentElement.hidden=true;
-    for(const key of ['add','empty','rotate','delete'])el('[data-edit='+key+']').hidden=true;
+    for(const key of ['add','empty','delete'])el('[data-edit='+key+']').hidden=true;
     el('.hint').textContent='Выберите стол, чтобы изменить данные. Перетащите стол, чтобы переместить его.';
-  }else for(const key of ['add','empty','rotate'])el('[data-edit='+key+']').hidden=false;
+  }else for(const key of ['add','empty'])el('[data-edit='+key+']').hidden=false;
   canvas.classList.toggle('editing',editing);
 }
 el('.to-props').onclick=()=>el('.inspector').scrollIntoView({block:'start'});
 function caption(){
   const o=siteById.get(state.selection),roomView=state.mode==='room';
   const base=state.mode==='survey'?photoZones.get(state.zone).title:roomView?'Кабинет 513':state.floor?'Этаж '+state.floor+' · '+(state.mode==='plan'?'Чертёж':'3D'):'Здание · этажи 3–5';
-  const target=state.mode==='survey'&&o?.kind==='room'?'':o&&(o.kind==='seat'||movableOutlet(o))?objectTitle(o):o&&!(roomView&&o===fieldRoom)?(o.kind==='room'?'Помещение '+o.label+(o.label==='500'?' · Отдел кадров':''):o.label||kindName(o)):'';
+  const target=state.mode==='survey'&&o?.kind==='room'?'':o&&(o.kind==='seat'||o.kind==='printer'||movableOutlet(o))?objectTitle(o):o&&!(roomView&&o===fieldRoom)?(o.kind==='room'?'Помещение '+o.label+(o.label==='500'?' · Отдел кадров':''):o.label||kindName(o)):'';
   const pc=foundPC||(o?.kind==='seat'&&hosts.find(h=>h.seat===o.id));
   let info=pc?[pc.name,pc.status==='ok'?pc.os:'Запись AD недоступна',pc.dns,pc.status==='ok'?(pc.enabled?'Учётная запись включена':'Учётная запись отключена'):''].filter(Boolean).join(' · '):'';
   if(!pc&&o?.kind==='room')info=hosts.filter(h=>h.seat.split('-')[0]===o.label).map(h=>h.seat+' '+h.name).join(', ');
@@ -1466,7 +1561,7 @@ function addDesk(template){
 }
 function round(n){return Math.round(n*1000)/1000}
 function endEdit(){
-  editing=false;drag=null;foundPC=null;
+  printerMode(false);editing=false;drag=null;foundPC=null;
   if(!siteById.has(state.selection))state.selection=state.mode==='room'?fieldRoom.id:null;
   refreshTerms();update();
 }
@@ -1509,12 +1604,14 @@ el('[data-edit=delete]').onclick=()=>{
   freeLinks(o);sites.splice(sites.indexOf(o),1);siteById.delete(o.id);state.selection=o.room;foundPC=null;refreshTerms();update();
   status('Рабочее место '+o.id+' удалено из черновика. «Сохранить» подтвердит изменение, «Отмена» вернёт расстановку.');
 };
-el('[data-edit=rotate]').onclick=()=>{
+el('[data-edit=rotate-left]').onclick=()=>rotateDesk(-90);
+el('[data-edit=rotate]').onclick=()=>rotateDesk(90);
+function rotateDesk(delta){
   const s=siteById.get(state.selection);if(!editing||s?.kind!=='seat')return;
-  const angle=(s.angle+90)%360;
+  const angle=(s.angle+delta+360)%360;
   if(!fits(siteById.get(s.room),s.x,s.y,angle,[s.x,s.y],s.profile.chair,s.profile)){status('Для поворота отодвиньте место от стены.');return}
   s.angle=angle;status('');draw();
-};
+}
 el('[data-edit=commit]').onclick=async()=>{
   if(!editing)return;
   const latest=readLocal();
@@ -1979,6 +2076,7 @@ function drawPhotoRoom(cam){
   }
   solids.push(...photoFurniture.get(zone.key));
   for(const seat of seats())if(zoneFor(seat)===zone)solids.push(...stationMesh(seat));
+  for(const o of floorPrinters())if(zoneFor(o)===zone)solids.push(...printerMesh(o));
   paintSolids(solids,cam,0);paintConnections(cam);
   if(state.marks)for(const o of floors.get(zone.floor).targets.filter(isMark)){
     if(zoneFor(o)!==zone)continue;
@@ -1991,7 +2089,7 @@ function drawRoom(cam){
   ctx.save();ctx.shadowBlur=13;ctx.shadowOffsetY=7;ctx.shadowColor='#29473c45';polygon(low,'#96a397');ctx.restore();
   for(let i=0;i<low.length;i++){const j=(i+1)%low.length;polygon([low[i],low[j],top[j],top[i]],'#9ba495')}
   floorFinish(floors.get(5),cam,0);
-  const solids=[...roomShell(cam),...furniture513,...blockMesh(),...seats().filter(belongsToSurvey).flatMap(stationMesh)];
+  const solids=[...roomShell(cam),...furniture513,...blockMesh(),...floorPrinters().filter(belongsToSurvey).flatMap(printerMesh),...seats().filter(belongsToSurvey).flatMap(stationMesh)];
   paintSolids(solids,cam,0);
   paintConnections(cam);
   if(state.marks)for(const o of floors.get(5).targets.filter(belongsToSurvey)){
@@ -2150,7 +2248,7 @@ function model(f,cam,z){
   const [x,y,u,v]=f.arch.lift.shaft;
   polygon([[x,y],[u,y],[u,v],[x,v]].map(pt=>p(...pt,z-.34)),'#50676c');
   ctx.restore();
-  paintSolids([...g.solids,...floorFurniture.get(f.n),...(f.n===5?blockMesh():[]),...seats().filter(s=>s.floor===f.n).flatMap(stationMesh)],cam,z);
+  paintSolids([...g.solids,...floorFurniture.get(f.n),...(f.n===5?blockMesh():[]),...floorPrinters().filter(o=>o.floor===f.n).flatMap(printerMesh),...seats().filter(s=>s.floor===f.n).flatMap(stationMesh)],cam,z);
 }
 
 function paintPlan(f,cam){
@@ -2289,6 +2387,7 @@ function routeGrid(f){
   const [a,b,c,d]=f.arch.lift.shaft;
   rectangle(a,b,c,d);
   for(const [x,y,u,v] of f.arch.stairs)rectangle(x,y,u,v);
+  for(const o of floorPrinters())if(o.floor===f.n)rectangle(o.x-.37,o.y-.34,o.x+.37,o.y+.34);
   for(const seat of seats().filter(s=>s.floor===f.n)){
     const outlines=[tableOutline(seat.x,seat.y,seat.angle,seat.profile),extensionOutline(seat.x,seat.y,seat.angle,seat.profile)];
     for(const outline of outlines.filter(Boolean)){
@@ -2404,6 +2503,9 @@ function walkScene(f){
       const start=dir<0?lower:b,end=dir<0?d:upper;
       box([[l,start],[r,start],[r,end],[l,end]],0,(dir<0?10-i:i+1)*.16,'#758b9c','#cad6de');
     }
+  }
+  for(const o of floorPrinters())if(o.floor===f.n){
+    box(corners(o.x,o.y,0,-.27,-.24,.27,.24),0,.92,'#94a6b7','#e1e9ee');
   }
   for(const s of seats().filter(s=>s.floor===f.n)){
     const h=s.profile.height,active=s.id===routeDesk;
@@ -2535,9 +2637,7 @@ function handleRouteDesk(desk){
   refreshRoute();
 }
 function handleRoutePoint(sx,sy){
-  const {p,k,tilt,cs,sn}=camera(),[ox,oy]=p(0,0);
-  const u=(sx-ox)/k,v=(sy-oy)/(k*tilt);
-  const x=cs*u+sn*v,y=-sn*u+cs*v,f=floors.get(state.floor);
+  const {x,y}=floorPoint(sx,sy),f=floors.get(state.floor);
   if(!routeGrid(f).nearby({x,y},.19).length){
     routeMessage.textContent='Выберите свободную точку на полу или нажмите на стол.';
     return;
@@ -2579,13 +2679,18 @@ function highlightDesk(cam){
   ctx.save();ctx.shadowColor=color;ctx.shadowBlur=8;
   polygon(points,color+'35','#13202d',5);polygon(points,null,color,2.5);ctx.restore();
 }
+function paintMapDetails(cam){
+  highlightDesk(cam);
+  printerMarks(cam);
+  paintRoute(cam);
+}
 function paint(){
   const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
   const dpr=Math.min(window.devicePixelRatio||1,2);
   if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)}
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);hits=[];deskSurfaces=[];if(deskVisit){paintDeskView(w,h);return}const cam=camera();
-  if(state.mode==='survey'){drawPhotoRoom(cam);highlightDesk(cam);paintRoute(cam);return}
-  if(state.mode==='room'){drawRoom(cam);highlightDesk(cam);paintRoute(cam);return}
+  if(state.mode==='survey'){drawPhotoRoom(cam);paintMapDetails(cam);return}
+  if(state.mode==='room'){drawRoom(cam);paintMapDetails(cam);return}
   if(!state.floor){
     for(const f of plans){
       const z=(f.n-3)*13;model(f,cam,z);
@@ -2593,13 +2698,14 @@ function paint(){
       const x=clamp(left[0]-15,29,w-29),y=left[1];hits.push({...badge(x,y,f.n+' этаж',false,true),floor:f.n});
     }
   }else{
-    const f=floors.get(state.floor);if(state.mode==='plan')paintPlan(f,cam);else model(f,cam,0);paintConnections(cam);overlays(f,cam);if(state.mode==='model'||routing||state.rooms||state.marks||state.desks||state.computers||state.equipment)surveyMarks(cam,false);highlightDesk(cam);paintRoute(cam);
+    const f=floors.get(state.floor);if(state.mode==='plan')paintPlan(f,cam);else model(f,cam,0);paintConnections(cam);overlays(f,cam);if(state.mode==='model'||routing||state.rooms||state.marks||state.desks||state.computers||state.equipment)surveyMarks(cam,false);paintMapDetails(cam);
   }
 }
 const nearest=(x,y)=>hits.filter(a=>Math.abs(x-a.x)<=a.w/2+3&&Math.abs(y-a.y)<=a.h/2+3)
   .sort((a,b)=>Math.hypot(x-a.x,y-a.y)-Math.hypot(x-b.x,y-b.y))[0];
 function dragTarget(x,y){
   const hit=nearest(x,y);
+  if(hit?.o?.kind==='printer')return hit.o;
   if(editLevel==='full'&&movableOutlet(hit?.o))return hit.o;
   return deskUnder(x,y);
 }
@@ -2643,7 +2749,7 @@ canvas.onpointerdown=e=>{
   }else if(contacts.size)return;
   if((e.button!==0&&e.button!==2)||drag)return;
   const orbit=state.mode!=='plan'&&(e.button===2||e.shiftKey);
-  const [x,y]=local(e),seat=!orbit&&editing&&state.floor?dragTarget(x,y):null;
+  const [x,y]=local(e),seat=!orbit&&editing&&!placingPrinter&&state.floor?dragTarget(x,y):null;
   drag={x,y,px:state.panX,py:state.panY,moved:false,id:e.pointerId,seat,orbit,azimuth:state.angle,elevation:state.elevation};
   if(seat){
     drag.sx=seat.x;drag.sy=seat.y;drag.angle=seat.angle;drag.cam=camera();state.selection=seat.id;
@@ -2677,7 +2783,10 @@ canvas.onpointermove=e=>{
   }else if(drag.seat&&editing){
     const s=drag.seat,{k,cs,sn,tilt}=drag.cam;
     const wx=round(drag.sx+(cs*dx+sn*dy/tilt)/k),wy=round(drag.sy+(-sn*dx+cs*dy/tilt)/k);
-    if(movableOutlet(s)){dragOutlet(s,wx,wy);status('')}
+    if(s.kind==='printer'){
+      if(printerFits(wx,wy)){s.x=wx;s.y=wy;status('')}
+      else status('Принтер должен остаться внутри этажа.');
+    }else if(movableOutlet(s)){dragOutlet(s,wx,wy);status('')}
     else if(fits(siteById.get(s.room),wx,wy,s.angle,[s.x,s.y],s.profile.chair,s.profile)){s.x=wx;s.y=wy;status('')}
     else status('Рабочее место должно помещаться внутри кабинета.');
   }else{state.panX=drag.px+dx;state.panY=drag.py+dy}
@@ -2687,7 +2796,12 @@ canvas.onpointerup=e=>{
   if(finishContact(e))return;
   if(!drag||drag.id!==e.pointerId)return;
   const previous=drag;drag=null;
+  if(!previous.moved&&!previous.orbit&&placingPrinter&&editing){
+    placePrinter(...local(e));return;
+  }
   if(!previous.moved&&!previous.orbit&&!routing){
+    const hit=nearest(...local(e));
+    if(hit?.o?.kind==='printer'){choose(hit.o);return}
     const point=local(e);
     for(const surface of deskSurfaces.slice().reverse()){
       const printer=surface.printers.find(p=>p.faces.some(face=>inside(point,face)));
