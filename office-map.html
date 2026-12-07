@@ -433,7 +433,8 @@
 const root=document.getElementById('office-atlas'), el=s=>root.querySelector(s);
 const initialShell=root.cloneNode(true);
 const hosted=JSON.parse(document.getElementById('atlas-host-state')?.textContent||'null');
-const canvas=el('.map'),ctx=canvas.getContext('2d');
+const canvas=el('.map');
+let ctx=canvas.getContext('2d'),renderMargin=0;
 const plans=JSON.parse(document.getElementById('office-geometry').textContent);
 const firstPerson=el('.first-person'),themeChoice=el('.theme-choice');
 const prefKey='atlas-appearance-v1';
@@ -1003,7 +1004,13 @@ function registerSeat(room,id,x,y,angle,template){
 }
 const layoutKey='office-atlas.workstations.v1';
 let committed={rev:0,rows:[]},editing=false,editLevel='basic',activeRoom='',foundPC=null;
+const gridsByFloor=new Map();
+let floorCache=null;
+function invalidateFloor(){
+  gridsByFloor.clear();floorCache=null;
+}
 function applyLayout(layout){
+  invalidateFloor();
   for(let i=sites.length-1;i>=0;i--){
     if(sites[i].kind==='seat'||sites[i].kind==='printer'){siteById.delete(sites[i].id);sites.splice(i,1)}
   }
@@ -1038,6 +1045,7 @@ function readLocal(){
 function adoptLayout(data){
   if(editing||!validLayout(data)||data.rev<=committed.rev)return;
   committed=data;applyLayout(data);refreshTerms();
+  if(routing){if(tour.open)tour.close();refreshRoute()}
 }
 applyLayout(committed);
 
@@ -1838,6 +1846,7 @@ function addDesk(template){
 }
 function round(n){return Math.round(n*1000)/1000}
 function endEdit(){
+  invalidateFloor();
   printerMode(false);editing=false;drag=null;foundPC=null;
   if(!siteById.has(state.selection))state.selection=state.mode==='room'?fieldRoom.id:null;
   refreshTerms();update();
@@ -2303,7 +2312,15 @@ function paintSolids(solids,cam,z){
     const own=depth(s);if(!s.deck)return own;
     const top=depth(s.deck);return s.below?Math.min(own,top-.001):Math.max(own,top+.001);
   };
-  solids.sort((a,b)=>order(a)-order(b)||depth(a)-depth(b)).forEach(s=>solid(s,cam,z));
+  const w=canvas.clientWidth,h=canvas.clientHeight,visible=[];
+  for(const s of solids){
+    const [x,y]=cam.p(s.x,s.y,z+s.z+s.h*.5);
+    const radius=cam.k*((s.radius??=Math.hypot(s.corners[0][0]-s.x,s.corners[0][1]-s.y))+s.h*.5);
+    if(x+radius< -renderMargin||x-radius>w+renderMargin||y+radius< -renderMargin||y-radius>h+renderMargin)continue;
+    s.sortKey=order(s);visible.push(s);
+  }
+  visible.sort((a,b)=>a.sortKey-b.sortKey||depth(a)-depth(b));
+  for(const s of visible)solid(s,cam,z);
 }
 function roomFixtures(zone){
   const mesh=[];
@@ -2477,6 +2494,9 @@ function surveyMarks(cam,roomView){
       }
       hits.push({x,y,w:7,h:7,o});continue;
     }
+    // Distant labels can cover the neighbouring desk. Keep the surfaces clickable.
+    if(routing&&seat&&!roomView&&state.zoom<1.65&&!inventory)continue;
+    if(routing&&seat&&(o.id===routeStart?.id||o.id===routeDesk))continue;
     const yy=roomView?(seat?y-14:y+11):y;
     ctx.font='600 12px "Segoe UI",Arial';
     const name=customName(o),text=inventory|| (name?mapName(name,active?126:82):seat?(state.mode==='survey'&&photoZones.get(state.zone).roomIds.length>1?item.id:item.id.slice(-2)):item.id.split('-')[1]);
@@ -2616,11 +2636,22 @@ function distanceToSegment(x,y,a,b,c,d){
 }
 
 function routeGrid(f){
-  const step=.16,[left,top,right,bottom]=f.bounds;
+  if(gridsByFloor.has(f.n))return gridsByFloor.get(f.n);
+  const step=.12,[left,top,right,bottom]=f.bounds;
   const width=Math.ceil((right-left)/step),height=Math.ceil((bottom-top)/step);
   const free=new Uint8Array(width*height);
   const point=i=>[left+(i%width+.5)*step,top+(Math.floor(i/width)+.5)*step];
-  for(let i=0;i<free.length;i++)free[i]=Number(inside(point(i),f.boundary));
+  // Rasterize the boundary one row at a time, including concave sections.
+  for(let row=0;row<height;row++){
+    const y=top+(row+.5)*step,cuts=[];
+    f.boundary.forEach(([a,b],i)=>{
+      const [c,d]=f.boundary[(i+1)%f.boundary.length];
+      if((b>y)!==(d>y))cuts.push(a+(c-a)*(y-b)/(d-b));
+    });
+    cuts.sort((a,b)=>a-b);
+    const index=x=>row*width+clamp(Math.ceil((x-left)/step-.5),0,width);
+    for(let i=1;i<cuts.length;i+=2)free.fill(1,index(cuts[i-1]),index(cuts[i]));
+  }
   const walls=f.arch.lines;
   function block(x1,y1,x2,y2,contains){
     const fromX=Math.max(0,Math.floor((x1-left)/step)),toX=Math.min(width-1,Math.floor((x2-left)/step));
@@ -2644,48 +2675,104 @@ function routeGrid(f){
     const w=o.stand?o.profile.width/2+.1:.37,d=o.stand?o.profile.depth/2+.1:.34;
     rectangle(o.x-w,o.y-d,o.x+w,o.y+d);
   }
+  // Use the same footprints as the map for cupboards, meeting tables and seats.
+  for(const zone of surveyedZones.filter(z=>z.floor===f.n)){
+    for(const [kind,x,y,w,angle] of zone.fixtures){
+      if(kind==='board')continue;
+      const d=kind==='meeting'?.71:kind==='cabinet'?.43:kind==='visitor'?.42:.36;
+      obstacle(corners(x,y,angle,-w/2,-d/2,w/2,d/2));
+    }
+  }
+  function obstacle(outline){
+    if(!outline)return;
+    const xs=outline.map(p=>p[0]),ys=outline.map(p=>p[1]),pad=.09;
+    block(Math.min(...xs)-pad,Math.min(...ys)-pad,Math.max(...xs)+pad,Math.max(...ys)+pad,
+      (x,y)=>inside([x,y],outline)||outline.some(([u,v],i)=>distanceToSegment(x,y,u,v,...outline[(i+1)%outline.length])<pad));
+  }
   for(const seat of seats().filter(s=>s.floor===f.n)){
     const outlines=[tableOutline(seat.x,seat.y,seat.angle,seat.profile),extensionOutline(seat.x,seat.y,seat.angle,seat.profile)];
-    for(const outline of outlines.filter(Boolean)){
-      const xs=outline.map(p=>p[0]),ys=outline.map(p=>p[1]);
-      block(Math.min(...xs)-.06,Math.min(...ys)-.06,Math.max(...xs)+.06,Math.max(...ys)+.06,
-        (x,y)=>inside([x,y],outline)||outline.some(([u,v],i)=>distanceToSegment(x,y,u,v,...outline[(i+1)%outline.length])<.06));
-    }
+    if(seat.profile.chair)outlines.push(chairOutline(seat.x,seat.y,seat.angle,seat.profile));
+    outlines.forEach(obstacle);
   }
   function nearby(target,radius){
     const candidates=[];
-    for(let i=0;i<free.length;i++)if(free[i]){
+    const cx=Math.floor((target.x-left)/step),cy=Math.floor((target.y-top)/step),r=Math.ceil(radius/step);
+    for(let row=Math.max(0,cy-r);row<=Math.min(height-1,cy+r);row++)
+    for(let col=Math.max(0,cx-r);col<=Math.min(width-1,cx+r);col++){
+      const i=row*width+col;if(!free[i])continue;
       const p=point(i),distance=Math.hypot(p[0]-target.x,p[1]-target.y);
       if(distance<=radius)candidates.push({i,distance,p});
     }
     return candidates.sort((a,b)=>a.distance-b.distance).filter(({p})=>!walls.some(([a,b,c,d])=>crosses([target.x,target.y],p,[a,b],[c,d])));
   }
-  return {free,width,point,nearby};
+  // Check every crossed cell, including both neighbours at a diagonal corner.
+  function clearLine(a,b,passable){
+    let i=a;
+    const dx=b%width-a%width,dy=Math.floor(b/width)-Math.floor(a/width);
+    const sx=Math.sign(dx),sy=Math.sign(dy)*width;
+    let u=1,v=1;
+    while(i!==b){
+      const diff=u*Math.abs(dy)-v*Math.abs(dx);
+      if(!diff&&(!passable[i+sx]||!passable[i+sy]))return false;
+      if(diff<=0){i+=sx;u+=2}
+      if(diff>=0){i+=sy;v+=2}
+      if(!passable[i])return false;
+    }
+    return true;
+  }
+  // Prefer a margin on all sides. Retain the original cells for tight doorways.
+  const wide=new Uint8Array(free.length);
+  for(let i=width;i<free.length-width;i++){
+    if(free[i]&&free[i-1]&&free[i+1]&&free[i-width]&&free[i+width]&&
+      free[i-width-1]&&free[i-width+1]&&free[i+width-1]&&free[i+width+1])wide[i]=1;
+  }
+  const grid={free,wide,width,point,nearby,clearLine};
+  gridsByFloor.set(f.n,grid);return grid;
 }
 
 function floorRoute(f,from,to,grid){
-  const {free,width,point,nearby}=grid;
-  const start=nearby(from,from.kind==='seat'?1.25:.32)[0]?.i;
-  const ends=nearby(to,to.kind==='seat'?1.25:.32);
-  if(start===undefined||!ends.length)return null;
-  const previous=new Int32Array(free.length).fill(-1),queue=[start];
+  const candidates=o=>grid.nearby(o,o.kind==='seat'?1.15:.32);
+  const starts=candidates(from),ends=candidates(to);
+  for(const cells of [grid.wide,grid.free]){
+    const origins=starts.filter(o=>cells[o.i]);
+    if(from.kind!=='seat')origins.splice(1);
+    const path=traceRoute(f,grid,cells,origins,ends.filter(o=>cells[o.i]));
+    if(path)return path;
+  }
+  return null;
+}
+function traceRoute(f,grid,free,origins,ends){
+  const {width,point}=grid;
+  if(!origins.length||!ends.length)return null;
+  const previous=new Int32Array(free.length).fill(-1),queue=new Int32Array(free.length);
+  let count=0,end;
   const directions=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
-  previous[start]=start;
-  for(let cursor=0;cursor<queue.length;cursor++){
+  // Start and finish on accessible sides of desks instead of behind them.
+  const goals=new Set(ends.map(o=>o.i));
+  for(const {i} of origins){previous[i]=i;queue[count++]=i}
+  for(let cursor=0;cursor<count;cursor++){
     const i=queue[cursor],col=i%width;
+    if(goals.has(i)){end=i;break}
     for(const [dx,dy] of directions){
       if(col+dx<0||col+dx>=width)continue;
       const next=i+dx+dy*width;
       if(!free[next]||previous[next]!==-1)continue;
       if(dx&&dy&&(!free[i+dx]||!free[i+dy*width]))continue;
-      previous[next]=i;queue.push(next);
+      previous[next]=i;queue[count++]=next;
     }
   }
-  const end=ends.find(({i})=>previous[i]!==-1)?.i;
+
   if(end===undefined)return null;
-  const points=[point(end)];
-  for(let i=end;i!==start;){i=previous[i];points.push(point(i))}
-  return {floor:f.n,points:points.reverse()};
+  const cells=[end];
+  for(let i=end;i!==previous[i];){i=previous[i];cells.push(i)}
+  cells.reverse();
+  const points=[point(cells[0])];
+  for(let i=0;i<cells.length-1;){
+    let j=i+1;
+    while(j+1<cells.length&&grid.clearLine(cells[i],cells[j+1],free))j++;
+    points.push(point(cells[j]));i=j;
+  }
+  return {floor:f.n,points};
 }
 
 function liftLobby(f){
@@ -2709,10 +2796,8 @@ function measureLeg(leg){
   return {...leg,distances,length:distances.at(-1)};
 }
 function planJourney(first,last,from,to){
-  const grids=new Map();
   function section(f,start,end){
-    if(!grids.has(f))grids.set(f,routeGrid(f));
-    const leg=floorRoute(f,start,end,grids.get(f));
+    const leg=floorRoute(f,start,end,routeGrid(f));
     return leg&&measureLeg(leg);
   }
   if(first===last){
@@ -2731,6 +2816,7 @@ function planJourney(first,last,from,to){
 }
 
 // Subdivide long walls so depth sorting also works around corridor turns.
+const startColor='#00965f',goalColor='#e24b16';
 function walkScene(f){
   const faces=[];
   function side(a,b,base,top,color){
@@ -2747,10 +2833,15 @@ function walkScene(f){
   }
   for(const [x,y,u,v,,kind] of f.arch.lines){
     const color=kind==='window'?'#9cc9e1':Math.abs(u-x)>Math.abs(v-y)?'#d7e1e8':'#b7c9d5';
-    side([x,y],[u,v],0,2.85,color);
+    const a=[x,y],b=[u,v];
+    side(a,b,0,.1,'#667b8d');side(a,b,.1,2.85,color);
+    if(kind==='window')for(const z of [.85,2.32])side(a,b,z,z+.055,'#f0f6ff');
   }
   for(const [x,y,w,d] of f.arch.columns)box(corners(x,y,0,-w/2,-d/2,w/2,d/2),0,2.85,'#98adbd','#cddbe3');
-  for(const [a,,b] of f.arch.doors)side(a,b,2.12,2.85,'#899fb2');
+  for(const [a,,b] of f.arch.doors){
+    side(a,b,2.12,2.85,'#899fb2');
+    for(const [x,y] of [a,b])box(corners(x,y,0,-.035,-.035,.035,.035),0,2.12,'#6e543d','#cfaf89');
+  }
   const [x,y,u,v]=f.arch.lift.shaft;
   box([[x,y],[u,y],[u,v],[x,v]],0,2.5,'#788fa1','#aabcca');
   for(const [a,b,c,d,upper,lower,dir] of f.arch.stairs){
@@ -2760,21 +2851,27 @@ function walkScene(f){
       box([[l,start],[r,start],[r,end],[l,end]],0,(dir<0?10-i:i+1)*.16,'#758b9c','#cad6de');
     }
   }
-  for(const o of floorPrinters())if(o.floor===f.n){
-    box(corners(o.x,o.y,0,-.27,-.24,.27,.24),0,.92,'#94a6b7','#e1e9ee');
+  // Keep furniture in compact batches. Only project nearby visible parts.
+  const groups=[];
+  function addGroup(x,y,mesh,seat){
+    const color=seat&&(seat.id===routeDesk?goalColor:seat.id===routeStart?.id?startColor:null);
+    const parts=mesh.map(m=>{
+      const top=m.z+m.h,ring=m.corners;
+      const tint=color&&Math.abs(top-seat.profile.height)<.001?color:null;
+      const bottom=ring.map(([x,y])=>[x,y,m.z]),lid=ring.map(([x,y])=>[x,y,top]);
+      const panels=[{points:lid,color:tint||m.mat[0]}];
+      for(let i=0;i<4;i++){
+        const j=(i+1)%4;
+        panels.push({points:[bottom[i],bottom[j],lid[j],lid[i]],color:tint||m.mat[1+i%2]});
+      }
+      return {panels,size:Math.max(m.h,...[0,1].map(i=>Math.hypot(ring[i][0]-ring[i+1][0],ring[i][1]-ring[i+1][1])))};
+    });
+    groups.push({x,y,parts});
   }
-  for(const s of seats().filter(s=>s.floor===f.n)){
-    const h=s.profile.height,active=s.id===routeDesk;
-    const deskColor=active?'#0763cc':'#96795f',top=active?'#54bdff':'#e1be96';
-    for(const ring of [tableOutline(s.x,s.y,s.angle,s.profile),extensionOutline(s.x,s.y,s.angle,s.profile)].filter(Boolean)){
-      box(ring,h-.09,h,deskColor,top);
-      for(const [a,b] of ring)box(corners(a,b,0,-.026,-.026,.026,.026),0,h-.09,'#536778','#536778');
-    }
-    if(s.profile.devices.some(d=>d.type==='monitor')){
-      box(corners(s.x,s.y,s.angle,-.27,-.16,.27,-.1),h+.08,h+.44,active?'#084caa':'#243b50','#486174');
-    }
-  }
-  return faces;
+  for(const o of floorPrinters())if(o.floor===f.n)addGroup(o.x,o.y,printerMesh(o));
+  for(const seat of seats())if(seat.floor===f.n)addGroup(seat.x,seat.y,stationMesh(seat),seat);
+  for(const m of floorFurniture.get(f.n))addGroup(m.x,m.y,[m]);
+  return {faces,groups,walls:f.arch.lines,depths:new Float32Array(128)};
 }
 function positionAlong(leg,distance){
   const {points,distances}=leg;
@@ -2784,27 +2881,72 @@ function positionAlong(leg,distance){
   const t=(distance-distances[i-1])/(distances[i]-distances[i-1]);
   return points[i-1].map((value,j)=>value+(points[i][j]-value)*t);
 }
-function renderWalk(leg,distance,faces){
+function renderWalk(leg,distance,{faces,groups,walls,depths}){
   const w=screen.width,h=screen.height,focal=Math.min(w*.71,h*1.18);
   const [x,y]=positionAlong(leg,distance);
   const ahead=positionAlong(leg,distance+1.35),behind=positionAlong(leg,distance-.35);
   const target=siteById.get(routeDesk);
   const turn=leg.floor===target.floor?clamp(1-(leg.length-distance)/1.35,0,1):0;
-  const angle=Math.atan2(ahead[1]-behind[1]+turn*(target.y-ahead[1]),ahead[0]-behind[0]+turn*(target.x-ahead[0]));
+  const direction=Math.atan2(ahead[1]-behind[1],ahead[0]-behind[0]);
+  const delta=Math.atan2(target.y-y,target.x-x)-direction;
+  const angle=direction+Math.atan2(Math.sin(delta),Math.cos(delta))*turn*turn*(3-2*turn);
   const c=Math.cos(angle),s=Math.sin(angle),eye=1.55+.025*Math.sin(distance*9);
   const cameraPoint=([a,b,z])=>[(b-y)*c-(a-x)*s,(a-x)*c+(b-y)*s,eye-z];
   // Tilt toward the desk on arrival so its surface stays in view.
-  const pitch=.18+turn*.72,cosPitch=Math.cos(pitch),sinPitch=Math.sin(pitch);
+  const pitch=.16*(1-turn)+turn*Math.atan2(eye-target.profile.height,Math.hypot(target.x-x,target.y-y)),cosPitch=Math.cos(pitch),sinPitch=Math.sin(pitch);
   const project=([right,depth,down])=>{
     const z=Math.max(.04,depth*cosPitch+down*sinPitch);
     return [w/2+right*focal/z,h/2+(down*cosPitch-depth*sinPitch)*focal/z];
   };
   view.fillStyle='#edf4fa';view.fillRect(0,0,w,h);
-  view.fillStyle='#647b8a';view.fillRect(0,h/2-focal*Math.tan(pitch),w,h+focal*Math.tan(pitch));
+  const floorTone=view.createLinearGradient(0,h*.2,0,h);
+  floorTone.addColorStop(0,'#a6b9c8');floorTone.addColorStop(1,'#576e80');
+  view.fillStyle=floorTone;view.fillRect(0,h/2-focal*Math.tan(pitch),w,h+focal*Math.tan(pitch));
+  // Project a metre grid on the floor, using the same camera as the furniture.
+  view.beginPath();
+  for(let k=-10;k<=10;k++){
+    for(const axis of [0,1]){
+      const u=Math.floor(axis?y:x)+k;
+      const a=cameraPoint(axis?[x-12,u,0]:[u,y-12,0]);
+      const b=cameraPoint(axis?[x+12,u,0]:[u,y+12,0]);
+      if(a[1]<.1&&b[1]<.1)continue;
+      if(a[1]<.1||b[1]<.1){
+        const near=a[1]<.1?a:b,far=near===a?b:a;
+        near[0]+=(far[0]-near[0])*(.1-near[1])/(far[1]-near[1]);near[1]=.1;
+      }
+      view.moveTo(...project(a));view.lineTo(...project(b));
+    }
+  }
+  view.strokeStyle='#dceaf324';view.lineWidth=1;view.stroke();
   const visible=[];
-  for(const face of faces){
+  const inView=(a,b,r)=>{
+    const dx=a-x,dy=b-y,depth=dx*c+dy*s;
+    return depth>=-r&&depth<16+r&&Math.abs(dy*c-dx*s)<Math.max(0,depth)*w/(2*focal)+r*2;
+  };
+  // Conservative horizontal depth mask. Leave partial bins open at doorways.
+  depths.fill(Infinity);
+  const scale=depths.length*focal/w;
+  for(const [a,b,u,v] of walls){
+    const d1=(a-x)*c+(b-y)*s,d2=(u-x)*c+(v-y)*s;
+    if(Math.min(d1,d2)<.04||Math.min(d1,d2)>18)continue;
+    const l=depths.length/2+((b-y)*c-(a-x)*s)*scale/d1;
+    const r=depths.length/2+((v-y)*c-(u-x)*s)*scale/d2;
+    const stop=Math.min(depths.length,Math.floor(Math.max(l,r)));
+    for(let i=Math.max(0,Math.ceil(Math.min(l,r)));i<stop;i++)depths[i]=Math.min(depths[i],Math.max(d1,d2));
+  }
+  function hidden(a,b,r){
+    const depth=(a-x)*c+(b-y)*s;
+    if(depth<=r)return false;
+    const side=(b-y)*c-(a-x)*s;
+    const mid=depths.length/2+side*scale/depth;
+    const span=scale*r*(1+Math.abs(side)/depth)/(depth-r);
+    const stop=Math.min(depths.length,Math.ceil(mid+span));
+    for(let i=Math.max(0,Math.floor(mid-span));i<stop;i++)if(depths[i]>=depth-r)return false;
+    return true;
+  }
+  function projectFace(face){
     const [a,b]=face.points[0];
-    if((a-x)**2+(b-y)**2>225)continue;
+    if(!inView(a,b,1.6)||hidden(a,b,1.6))return;
     const vertices=face.points.map(cameraPoint),clipped=[];
     for(let i=0;i<vertices.length;i++){
       const a=vertices[i],b=vertices[(i+1)%vertices.length];
@@ -2814,28 +2956,42 @@ function renderWalk(leg,distance,faces){
         clipped.push(a.map((v,j)=>v+(b[j]-v)*t));
       }
     }
-    if(clipped.length<3)continue;
+    if(clipped.length<3)return;
     const poly=clipped.map(project);
-    if(poly.every(p=>p[0]<0)||poly.every(p=>p[0]>w))continue;
+    if(poly.every(p=>p[0]<0)||poly.every(p=>p[0]>w)||poly.every(p=>p[1]<0)||poly.every(p=>p[1]>h))return;
     visible.push({poly,color:face.color,depth:clipped.reduce((sum,p)=>sum+p[1],0)/clipped.length});
   }
-  visible.sort((a,b)=>b.depth-a.depth);
-  for(const {poly,color,depth} of visible){
-    view.beginPath();poly.forEach(p=>view.lineTo(...p));view.closePath();
-    view.fillStyle=color;view.fill();
-    view.fillStyle='rgba(36,60,78,'+Math.min(.36,depth*.022)+')';view.fill();
-    view.strokeStyle='#30485e33';view.lineWidth=1;view.stroke();
+  for(const face of faces)projectFace(face);
+  for(const group of groups){
+    if(!inView(group.x,group.y,2)||hidden(group.x,group.y,2))continue;
+    const dist=Math.hypot(group.x-x,group.y-y);
+    for(const {panels,size} of group.parts){
+      if(size<dist*.034)continue;
+      for(const face of panels){
+        const [a,b]=face.points;
+        if(face!==panels[0]&&(b[0]-a[0])*(y-a[1])>(b[1]-a[1])*(x-a[0]))continue;
+        projectFace(face);
+      }
+    }
   }
+  visible.sort((a,b)=>b.depth-a.depth);
+  // Paint the trail on the floor first so walls and furniture occlude it.
   for(let d=distance+.5;d<Math.min(leg.length,distance+5);d+=.38){
     const p=cameraPoint([...positionAlong(leg,d),.035]);
     if(p[1]<.15)continue;
     view.beginPath();view.arc(...project(p),focal*.055/p[1],0,Math.PI*2);
     view.fillStyle='#35ecff';view.fill();view.strokeStyle='#1267a9';view.stroke();
   }
+  for(const {poly,color,depth} of visible){
+    view.beginPath();poly.forEach(p=>view.lineTo(...p));view.closePath();
+    view.fillStyle=color;view.fill();
+    if(depth<6){view.strokeStyle='#30485e22';view.lineWidth=.75;view.stroke()}
+  }
+
 }
 let walkFrame=0,paused=false,elapsed=0,previousTime=0,walkScenes=[];
 function walkTick(now){
-  if(!tour.open||paused)return;
+  if(!tour.open||paused||!routeLegs.length)return;
   elapsed+=Math.min((now-previousTime)/1000,.1);previousTime=now;
   const first=routeLegs[0],second=routeLegs[1],speed=1.35;
   const firstTime=first.length/speed,transfer=second?2.4:0;
@@ -2851,13 +3007,17 @@ function walkTick(now){
     walkInfo.textContent='Переход на '+second.floor+' этаж';
   }else{
     renderWalk(leg,distance,walkScenes[index]);
-    walkInfo.textContent='Этаж '+leg.floor+' · '+(elapsed>=total?'Вы у цели · ': 'До цели · ')+objectTitle(siteById.get(routeDesk));
+    const left=Math.ceil(leg.length-distance+(index?0:second?.length||0));
+    const info='Этаж '+leg.floor+' · '+(elapsed>=total?'Вы у цели · ':'Осталось ≈ '+left+' м · ')+objectTitle(siteById.get(routeDesk));
+    if(walkInfo.textContent!==info)walkInfo.textContent=info;
   }
   if(elapsed>=total){pauseWalk.disabled=true;return}
   walkFrame=requestAnimationFrame(walkTick);
 }
 walkButton.onclick=()=>{
   if(!routeLegs.length||tour.open)return;
+  screen.width=Math.min(1280,Math.max(640,Math.round(innerWidth*.92*Math.min(devicePixelRatio,2))));
+  screen.height=Math.round(screen.width*9/16);
   walkScenes=routeLegs.map(leg=>walkScene(floors.get(leg.floor)));
   paused=false;elapsed=0;pauseWalk.disabled=false;pauseWalk.textContent='Пауза';
   tour.showModal();previousTime=performance.now();walkFrame=requestAnimationFrame(walkTick);
@@ -2873,6 +3033,7 @@ tour.onclose=()=>{cancelAnimationFrame(walkFrame);walkScenes=[]};
 function refreshRoute(){
   routeLegs=[];
   const from=routeStart?.kind==='seat'?siteById.get(routeStart.id):routeStart,to=siteById.get(routeDesk);
+  if(!routing){walkButton.disabled=true;draw();return}
   if(pickingStart)routeMessage.textContent='Укажите на карте точку старта или нажмите на стол.';
   else if(!from||!to)routeMessage.textContent=from?'Старт: этаж '+from.floor+'. Нажмите на стол назначения.':'Нажмите «Указать старт», затем выберите точку на карте.';
   else if(from.id&&from.id===to.id)routeMessage.textContent='Вы уже у выбранного стола.';
@@ -2880,8 +3041,10 @@ function refreshRoute(){
     const first=floors.get(from.floor),last=floors.get(to.floor);
     const travel=transport.value==='lift'?'лифт':'лестница';
     routeLegs=planJourney(first,last,from,to);
+    const uncertain=[from,to].find(o=>o.kind==='seat'&&zoneFor(o)?.note?.includes('положение входа'));
     routeMessage.textContent=routeLegs.length
-      ? 'До '+objectTitle(to)+(first!==last?' · '+travel+' с '+first.n+' на '+last.n+' этаж. Переключайте этажи, чтобы увидеть обе части маршрута.':' · этаж '+last.n+'.')
+      ? '≈ '+Math.round(routeLegs.reduce((sum,l)=>sum+l.length,0))+' м по этажам · До '+objectTitle(to)+(first!==last?' · '+travel+' с '+first.n+' на '+last.n+' этаж. Переключайте этажи, чтобы увидеть обе части маршрута.':' · этаж '+last.n+'.')
+      : uncertain?'Вход в '+zoneFor(uncertain).title+' требует сверки с планом. Маршрут не построен.'
       : 'Маршрут до '+objectTitle(to)+' не найден по плану. Попробуйте выбрать старт в проходе.';
   }
   walkButton.disabled=!routeLegs.length;
@@ -2902,7 +3065,33 @@ function handleRoutePoint(sx,sy){
 }
 function paintRoute(cam){
   const leg=routeLegs.find(l=>l.floor===state.floor);
-  if(!routing||editing||!leg)return;
+  if(!routing||editing)return;
+  const from=siteById.get(routeStart?.id),to=siteById.get(routeDesk);
+  function endpoint(desk,color,label){
+    if(!desk||desk.floor!==state.floor)return;
+    const z=state.mode==='plan'?0:desk.profile.height+.035;
+    ctx.save();
+    for(const outline of [tableOutline,extensionOutline]){
+      const ring=outline(desk.x,desk.y,desk.angle,desk.profile);
+      if(!ring)continue;
+      const poly=ring.map(([x,y])=>cam.p(x,y,z));
+      polygon(poly,color+'a0','#fff',5);polygon(poly,null,color,3);
+    }
+    const [x,y]=cam.p(desk.x,desk.y,z);
+    ctx.font='600 12px "Segoe UI",sans-serif';ctx.textBaseline='middle';ctx.textAlign='center';
+    if(x<0||x>canvas.clientWidth||y<0||y>canvas.clientHeight){ctx.restore();return}
+    const text=label+' · '+desk.id,w=ctx.measureText(text).width+16;
+    const cx=clamp(x,w/2+2,canvas.clientWidth-w/2-2),cy=clamp(y+(label==='Старт'?-30:30),14,canvas.clientHeight-14);
+    stroke([x,y],[cx,cy],color,2);
+    ctx.beginPath();ctx.roundRect(cx-w/2,cy-11,w,22,11);ctx.fillStyle=color;ctx.fill();
+    ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.stroke();ctx.fillStyle='#fff';ctx.fillText(text,cx,cy);
+    ctx.restore();
+  }
+  function endpoints(){
+    endpoint(from,startColor,'Старт');
+    if(to!==from)endpoint(to,goalColor,'Цель');
+  }
+  if(!leg){endpoints();return}
   const points=leg.points.map(([x,y])=>cam.p(x,y,.035));
   ctx.save();
   ctx.lineJoin='round';ctx.lineCap='round';
@@ -2910,12 +3099,17 @@ function paintRoute(cam){
     ctx.beginPath();ctx.moveTo(...points[0]);points.slice(1).forEach(p=>ctx.lineTo(...p));
     ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
   }
+  for(let d=2;d<leg.length-.8;d+=3){
+    const p=cam.p(...positionAlong(leg,d),.035),q=cam.p(...positionAlong(leg,d+.12),.035);
+    ctx.save();ctx.translate(...p);ctx.rotate(Math.atan2(q[1]-p[1],q[0]-p[0]));
+    polygon([[-5,-5],[5,0],[-5,5]],'#075fdf','#fff',1.4);ctx.restore();
+  }
   const transferLabel=transport.value==='lift'?'Лифт':'Лестница';
   for(const [point,label] of [[points[0],leg.floor===routeStart.floor?'Старт':transferLabel],[points.at(-1),leg.floor===siteById.get(routeDesk)?.floor?'Стол':transferLabel]]){
     ctx.beginPath();ctx.arc(...point,5,0,Math.PI*2);ctx.fillStyle='#075fdf';ctx.fill();
-    badge(point[0],point[1]-15,label,true);
+    if(label===transferLabel||(!from&&label==='Старт'))badge(point[0],point[1]-15,label,true);
   }
-  ctx.restore();
+  ctx.restore();endpoints();
 }
 routeToggle.onclick=()=>{
   leaveDesk();
@@ -2941,9 +3135,37 @@ function paintMapDetails(cam){
   paintOutlets(cam);
   paintRoute(cam);
 }
+// A single backing layer keeps labels, routes and hover independent of the model.
+function floorModel(f,cam,dpr){
+  const {width,height}=canvas;
+  const pad=Math.round(Math.min(160*dpr,width*.2,height*.25));
+  if(editing||cameraTween||drag?.orbit||(width+2*pad)*(height+2*pad)>6000000){
+    model(f,cam,0);return;
+  }
+  const key=[f.n,width,height,dpr,state.zoom,state.angle,state.elevation,state.overhead,!!pictures.get(f.n)?.naturalWidth].join('/');
+  let dx=0,dy=0;
+  if(floorCache?.key===key){
+    dx=Math.round((state.panX-floorCache.x)*dpr);
+    dy=Math.round((state.panY-floorCache.y)*dpr);
+  }
+  if(floorCache?.key!==key||Math.abs(dx)>pad||Math.abs(dy)>pad){
+    // Overscan a small margin so short pans only move an existing bitmap.
+    const image=floorCache?.image||document.createElement('canvas'),main=ctx;
+    if(image.width!==width+2*pad||image.height!==height+2*pad){
+      image.width=width+2*pad;image.height=height+2*pad;
+    }
+    try{
+      ctx=image.getContext('2d');ctx.resetTransform();ctx.clearRect(0,0,image.width,image.height);
+      ctx.setTransform(dpr,0,0,dpr,pad,pad);renderMargin=pad/dpr;
+      model(f,cam,0);
+    }finally{ctx=main;renderMargin=0}
+    floorCache={key,image,x:state.panX,y:state.panY};dx=dy=0;
+  }
+  ctx.save();ctx.resetTransform();ctx.drawImage(floorCache.image,dx-pad,dy-pad);ctx.restore();
+}
 function paint(){
   const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
-  const dpr=Math.min(window.devicePixelRatio||1,2);
+  const dpr=Math.min(window.devicePixelRatio||1,preferences.simple?1:2);
   if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)}
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);hits=[];deskSurfaces=[];if(deskVisit){paintDeskView(w,h);return}const cam=camera();
   if(state.mode==='survey'){drawPhotoRoom(cam);paintMapDetails(cam);return}
@@ -2955,7 +3177,7 @@ function paint(){
       const x=clamp(left[0]-15,29,w-29),y=left[1];hits.push({...badge(x,y,f.n+' этаж',false,true),floor:f.n});
     }
   }else{
-    const f=floors.get(state.floor);if(state.mode==='plan')paintPlan(f,cam);else model(f,cam,0);overlays(f,cam);if(state.mode==='model'||routing||state.rooms||state.marks||state.desks||state.computers||state.equipment)surveyMarks(cam,false);paintMapDetails(cam);
+    const f=floors.get(state.floor);if(state.mode==='plan')paintPlan(f,cam);else floorModel(f,cam,dpr);overlays(f,cam);if(state.mode==='model'||routing||state.rooms||state.marks||state.desks||state.computers||state.equipment)surveyMarks(cam,false);paintMapDetails(cam);
   }
 }
 const nearest=(x,y)=>hits.filter(a=>Math.abs(x-a.x)<=a.w/2+3&&Math.abs(y-a.y)<=a.h/2+3)
@@ -2967,6 +3189,10 @@ function dragTarget(x,y){
   return deskUnder(x,y);
 }
 function deskUnder(x,y){
+  if(routing&&!editing){
+    const surface=deskSurfaces.findLast(s=>inside([x,y],s.polys[0]));
+    if(surface)return surface.o;
+  }
   const label=hits.filter(h=>h.o?.kind==='seat'&&Math.abs(x-h.x)<=h.w/2+3&&Math.abs(y-h.y)<=h.h/2+3)
     .sort((a,b)=>Math.hypot(x-a.x,y-a.y)-Math.hypot(x-b.x,y-b.y))[0];
   if(label)return label.o;
@@ -3087,6 +3313,7 @@ canvas.onlostpointercapture=canvas.onpointercancel=e=>{
 };
 let wheelSave;canvas.addEventListener('wheel',e=>{e.preventDefault();zoomAt(Math.exp(-clamp(e.deltaY,-120,120)*.0024),...local(e));clearTimeout(wheelSave);wheelSave=setTimeout(save,250)},{passive:false});
 function update(){
+  if(state.floor)loadPlan(floors.get(state.floor));
   el('.route-bar').hidden=editing;
   if(editing&&routing){
     routing=false;pickingStart=false;routeStart=null;routeDesk=null;routeLegs=[];
@@ -3117,7 +3344,12 @@ function update(){
   if(!editing&&!selectedObject()){root.classList.remove('folded');reopen.hidden=true}
   listRooms();editUI();caption();renderInspector();draw();
 }
-for(const f of plans){const im=new Image();pictures.set(f.n,im);im.onload=draw;im.src=f.img}
+function loadPlan(f){
+  if(pictures.has(f.n))return;
+  const im=new Image();pictures.set(f.n,im);im.decoding='async';
+  im.onload=()=>{if(state.floor===f.n)draw()};
+  im.src=f.img;
+}
 const embedded=document.getElementById('office-layout-seed');
 if(embedded)try{adoptLayout(JSON.parse(embedded.textContent))}catch{}
 adoptLayout(readLocal());restore(host?.widgetState);
