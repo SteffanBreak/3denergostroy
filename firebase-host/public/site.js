@@ -43,7 +43,8 @@ $('login').onsubmit=async e=>{
   e.preventDefault();
   const form=e.currentTarget,button=form.querySelector('button');
   if(button.disabled)return;
-  button.disabled=true;$('notice').textContent='Входим…';
+  button.disabled=true;button.setAttribute('aria-busy','true');
+  button.textContent='Входим…';$('notice').textContent='';
   try {
     const role=form.username.value.trim().toLowerCase();
     if(!['admin','viewer'].includes(role))throw new Error('Проверьте логин и пароль.');
@@ -57,7 +58,7 @@ $('login').onsubmit=async e=>{
       endpoint:'https://firestore.googleapis.com/v1/projects/'+projectId+'/databases/(default)/documents/atlas/'};
     await load(session);form.password.value='';$('notice').textContent='';
   }catch(err){session=null;$('notice').textContent=err.message}
-  finally{button.disabled=false}
+  finally{button.disabled=false;button.removeAttribute('aria-busy');button.textContent='Войти'}
 };
 $('logout').onclick=()=>{session=null;frame.removeAttribute('srcdoc');$('workspace').hidden=true;$('gate').hidden=false;$('login').password.focus()};
 window.addEventListener('message',async e=>{

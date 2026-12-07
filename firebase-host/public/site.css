@@ -7,3 +7,10 @@ input{min-width:0;background:#080f1e80;color:inherit}
 button{background:#2dd4bf;color:#082236;font-weight:600}
 :focus-visible{outline:2px solid #38bdf8;outline-offset:3px}
 #notice{color:#ff9bae;font-size:14px}
+
+#login button{display:flex;justify-content:center;align-items:center;gap:9px;min-height:48px;border-color:transparent}
+#login button[aria-busy=true]{opacity:1;cursor:progress;background:#5eead4}
+#login button[aria-busy=true]::before{content:"";width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:login-spin .75s linear infinite}
+@keyframes login-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#login button[aria-busy=true]::before{animation:none}}
+#notice:not(:empty){margin:14px 0 0;padding:10px 12px;border:1px solid #fb718540;background:#fb718512;border-radius:12px}

@@ -255,6 +255,19 @@
  }
 }
 
+#office-atlas dialog.edit-login{width:min(360px,92vw);padding:24px;border:1px solid var(--edge);border-radius:22px;color:var(--ink);background:var(--paper);box-shadow:0 20px 60px #02081755}
+#office-atlas .edit-login::backdrop{background:#02081788;backdrop-filter:blur(6px)}
+#office-atlas .edit-login form{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#office-atlas .edit-login :is(h3,label,p){grid-column:1/-1;margin:0}
+#office-atlas .edit-login label{display:grid;gap:6px;color:var(--soft);font-size:13px}
+#office-atlas .edit-login input{width:100%;min-width:0;padding:11px 14px;border-radius:12px;border:1px solid var(--line);background:var(--base);color:var(--ink);font:inherit;font-size:16px}
+#office-atlas .edit-login input:focus{outline:2px solid var(--accent);outline-offset:2px}
+#office-atlas .edit-login p{font-size:13px;color:var(--error)}
+#office-atlas .edit-login p:empty{display:none}
+#office-atlas .edit-login .login-submit{background:var(--accent);color:var(--paper);font-weight:600;border:0}
+#office-atlas .edit-login .login-submit[aria-busy=true]::before{content:'';display:inline-block;width:12px;height:12px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;margin-right:6px;animation:atlas-login-spin .75s linear infinite}
+@keyframes atlas-login-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#office-atlas .edit-login .login-submit[aria-busy=true]::before{animation:none}}
 </style>
 <header class="head"><h2><img class="brand-logo" width="40" height="42" alt="" src="data:image/webp;base64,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">ЗАО Алабуга Политех</h2><div class="group"><button class="appearance-toggle" aria-expanded="false" aria-controls="appearance-panel">Оформление</button><span class="small access-mode">Просмотр</span><button data-edit="start">Редактировать</button><button data-edit="download" hidden>Скачать карту</button></div></header>
 <div class="appearance" id="appearance-panel" hidden>
@@ -1669,7 +1682,9 @@ el('.edit-room').onchange=e=>{
 el('.edit-level').onchange=e=>{editLevel=e.target.value;update()};
 const editLogin=dom('dialog'),editForm=dom('form'),editPassword=dom('input');
 const loginError=dom('p','','panelnote'),loginSubmit=dom('button','Войти');
+editLogin.className='edit-login';loginSubmit.className='login-submit';
 editLogin.setAttribute('aria-label','Вход в редактирование');
+editForm.append(dom('h3','Вход в редактирование'));
 editPassword.type='password';editPassword.required=true;editPassword.autocomplete='current-password';
 loginError.setAttribute('role','alert');
 field(editForm,'Пароль администратора',editPassword);
@@ -1678,9 +1693,18 @@ editLogin.append(editForm);root.append(editLogin);
 editLogin.onclose=()=>{editForm.reset();loginError.textContent=''};
 editForm.onsubmit=async e=>{
   e.preventDefault();
-  if(hosted||!editLogin.open)return;
-  const bytes=new TextEncoder().encode(editPassword.value);
-  const digest=await crypto.subtle.digest('SHA-256',bytes);
+  if(hosted||!editLogin.open||loginSubmit.disabled)return;
+  loginError.textContent='';loginSubmit.disabled=true;
+  loginSubmit.setAttribute('aria-busy','true');loginSubmit.textContent='Входим…';
+  let digest;
+  try{
+    const bytes=new TextEncoder().encode(editPassword.value);
+    digest=await crypto.subtle.digest('SHA-256',bytes);
+  }catch{
+    loginError.textContent='Не удалось проверить пароль. Откройте карту через localhost или HTTPS.';return;
+  }finally{
+    loginSubmit.disabled=false;loginSubmit.removeAttribute('aria-busy');loginSubmit.textContent='Войти';
+  }
   if(!editLogin.open)return;
   const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
   if(hash!=='8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918'){
