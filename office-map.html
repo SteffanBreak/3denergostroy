@@ -1667,13 +1667,37 @@ el('.edit-room').onchange=e=>{
   if(activeRoom)choose(siteById.get(activeRoom),true);else{state.selection=null;update()}
 };
 el('.edit-level').onchange=e=>{editLevel=e.target.value;update()};
+const editLogin=dom('dialog'),editForm=dom('form'),editPassword=dom('input');
+const loginError=dom('p','','panelnote'),loginSubmit=dom('button','Войти');
+editLogin.setAttribute('aria-label','Вход в редактирование');
+editPassword.type='password';editPassword.required=true;editPassword.autocomplete='current-password';
+loginError.setAttribute('role','alert');
+field(editForm,'Пароль администратора',editPassword);
+editForm.append(loginError,loginSubmit,action('Отмена',()=>editLogin.close()));
+editLogin.append(editForm);root.append(editLogin);
+editLogin.onclose=()=>{editForm.reset();loginError.textContent=''};
+editForm.onsubmit=async e=>{
+  e.preventDefault();
+  if(hosted||!editLogin.open)return;
+  const bytes=new TextEncoder().encode(editPassword.value);
+  const digest=await crypto.subtle.digest('SHA-256',bytes);
+  if(!editLogin.open)return;
+  const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+  if(hash!=='8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918'){
+    loginError.textContent='Неверный пароль';editPassword.select();return;
+  }
+  editLogin.close();startEditing();
+};
 el('[data-edit=start]').onclick=()=>{
-  if(hosted&&hosted.role!=='admin')return;
+  if(hosted){if(hosted.role==='admin')startEditing();return}
+  editLogin.showModal();editPassword.focus();
+};
+function startEditing(){
   if(deskVisit){const desk=deskVisit.desk;leaveDesk();state.floor=desk.floor;state.selection=desk.id;if((state.mode==='survey'&&zoneFor(desk)?.key!==state.zone)||(state.mode==='room'&&!belongsToSurvey(desk)))state.mode='model'}
   root.classList.remove('folded');reopen.hidden=true;adoptLayout(readLocal());editLevel='basic';el('.edit-level').value=editLevel;editing=true;state.rooms=true;state.marks=true;
   if(!state.floor)changeFloor(5);
   status('');update();
-};
+}
 el('[data-edit=cancel]').onclick=()=>{
   if(!editing)return;
   applyLayout(committed);endEdit();adoptLayout(readLocal());update();save();status('Изменения отменены.');
