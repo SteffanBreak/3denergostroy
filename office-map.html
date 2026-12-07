@@ -268,8 +268,15 @@
 #office-atlas .edit-login .login-submit[aria-busy=true]::before{content:'';display:inline-block;width:12px;height:12px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;margin-right:6px;animation:atlas-login-spin .75s linear infinite}
 @keyframes atlas-login-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#office-atlas .edit-login .login-submit[aria-busy=true]::before{animation:none}}
-/* Liquid Glass preview */
-#office-atlas[data-theme]{
+#office-atlas .quick{display:none}
+#office-atlas[data-design=glass] .route-bar{max-height:20dvh;overflow:auto}
+#office-atlas[data-theme] .design-picker{display:grid;grid-template-columns:1fr 1fr;gap:6px;border:0;padding:0;margin:0;min-width:0}
+#office-atlas .design-picker legend{padding:0 0 8px;font-weight:600}
+#office-atlas[data-theme] .design-picker button{display:grid;gap:7px;padding:7px;font-weight:600;font-size:13px}
+#office-atlas .design-picker button:before{content:"";height:38px;border-radius:8px;background:linear-gradient(135deg,#a2dcff,#c3caff 55%,#ffdfcc)}
+#office-atlas .design-picker button[data-style=glass]:before{background:linear-gradient(135deg,#080f1e,#16435a 65%,#2dd4bf)}
+/* Liquid Glass */
+#office-atlas[data-theme]:where([data-design=ios]){
  --gap:16px;--radius:30px;--unit:42px;--edge:#ffffff72;
  --shadow:inset 0 1px 1px #ffffffb0,inset 1px 0 1px #ffffff40,0 8px 28px #243b7417,0 2px 5px #28457b09;
  --glass:color-mix(in srgb,var(--paper) calc(var(--opacity) * .74),transparent);
@@ -330,7 +337,7 @@
  &.simple .map{filter:none}
 }
 @media(max-width:1000px){
- #office-atlas[data-theme]{
+ #office-atlas[data-theme]:where([data-design=ios]){
   --gap:9px;
   & .quick{display:flex;position:absolute;bottom:87px;left:50%;transform:translateX(-50%);width:max-content;max-width:100%;justify-content:center}
   & .quick button{padding:9px 12px}
@@ -356,7 +363,7 @@
  }
 }
 @media(max-width:700px){
- #office-atlas[data-theme]{
+ #office-atlas[data-theme]:where([data-design=ios]){
   &.compact .nav{padding:4px;top:4px;left:0;border-radius:50%}
   & .nav-title:first-child{padding:0}
   & .nav-title .icon{background:none;width:34px;height:34px}
@@ -370,30 +377,30 @@
   & .modes select{max-width:111px}
  }
 }
-@media(max-height:600px){#office-atlas[data-theme] .quick{display:none}}
-@supports not (backdrop-filter:blur(1px)){#office-atlas[data-theme]{--glass:var(--paper)}}
-#office-atlas[data-theme] .head .group button[data-edit=start],
-#office-atlas[data-theme] :is(.floors,.quick) button[aria-pressed=true]:not(:disabled){
+@media(max-height:600px){#office-atlas[data-theme]:where([data-design=ios]) .quick{display:none}}
+@supports not (backdrop-filter:blur(1px)){#office-atlas[data-theme]:where([data-design=ios]){--glass:var(--paper)}}
+#office-atlas[data-theme]:where([data-design=ios]) .head .group button[data-edit=start],
+#office-atlas[data-theme]:where([data-design=ios]) :is(.floors,.quick) button[aria-pressed=true]:not(:disabled){
  background:#076bea!important;color:white!important;border-color:transparent!important;box-shadow:0 4px 12px #007aff30,inset 0 1px 1px #ffffff55
 }
-#office-atlas[data-theme] .modes button[aria-pressed=true]:not(:disabled){background:var(--paper)!important;color:var(--accent);border-radius:22px;box-shadow:0 2px 6px #26395e18}
-#office-atlas[data-theme] .survey-note:not([hidden]){color:var(--ink);background:var(--glass)}
-#office-atlas[data-theme] .head .group button[data-edit=start]{border-radius:24px}
-#office-atlas[data-theme] .rooms button:not(:disabled),#office-atlas[data-theme] .floors button:not(:disabled){border-color:transparent;border-radius:14px}
+#office-atlas[data-theme]:where([data-design=ios]) .modes button[aria-pressed=true]:not(:disabled){background:var(--paper)!important;color:var(--accent);border-radius:22px;box-shadow:0 2px 6px #26395e18}
+#office-atlas[data-theme]:where([data-design=ios]) .survey-note:not([hidden]){color:var(--ink);background:var(--glass)}
+#office-atlas[data-theme]:where([data-design=ios]) .head .group button[data-edit=start]{border-radius:24px}
+#office-atlas[data-theme]:where([data-design=ios]) .rooms button:not(:disabled),#office-atlas[data-theme]:where([data-design=ios]) .floors button:not(:disabled){border-color:transparent;border-radius:14px}
 @media(max-width:700px){
- #office-atlas[data-theme]:not(.folded) .with-panel .map{height:72%}
- #office-atlas[data-theme]:not(.folded) .with-panel .inspector{max-height:42%}
- #office-atlas[data-theme] .field input{padding-right:0}
- #office-atlas[data-theme] .modes{border-radius:23px}
- #office-atlas[data-theme] .modes select{max-width:110px}
+ #office-atlas[data-theme]:where([data-design=ios]):not(.folded) .with-panel .map{height:72%}
+ #office-atlas[data-theme]:where([data-design=ios]):not(.folded) .with-panel .inspector{max-height:42%}
+ #office-atlas[data-theme]:where([data-design=ios]) .field input{padding-right:0}
+ #office-atlas[data-theme]:where([data-design=ios]) .modes{border-radius:23px}
+ #office-atlas[data-theme]:where([data-design=ios]) .modes select{max-width:110px}
 }
-#office-atlas[data-theme] .route-bar{justify-content:center;padding:0;max-height:20dvh;overflow:auto}
-#office-atlas[data-theme] .route-bar :is(button,select){border-radius:24px;background:var(--glass);box-shadow:var(--shadow);padding:8px 16px}
-#office-atlas[data-theme] .route-controls:not([hidden]){justify-content:center}
-#office-atlas[data-theme] .route-message{color:var(--ink)}
-#office-atlas[data-theme] .route-toggle[aria-pressed=true],#office-atlas[data-theme] .edit-login .login-submit{background:#076bea;color:white}
-#office-atlas[data-theme] dialog.edit-login{border-radius:28px;background:color-mix(in srgb,var(--paper) 90%,transparent);backdrop-filter:blur(24px)}
-#office-atlas[data-theme] .edit-login :is(input,button){border-radius:18px;padding:11px 14px}
+#office-atlas[data-theme]:where([data-design=ios]) .route-bar{justify-content:center;padding:0;max-height:20dvh;overflow:auto}
+#office-atlas[data-theme]:where([data-design=ios]) .route-bar :is(button,select){border-radius:24px;background:var(--glass);box-shadow:var(--shadow);padding:8px 16px}
+#office-atlas[data-theme]:where([data-design=ios]) .route-controls:not([hidden]){justify-content:center}
+#office-atlas[data-theme]:where([data-design=ios]) .route-message{color:var(--ink)}
+#office-atlas[data-theme]:where([data-design=ios]) .route-toggle[aria-pressed=true],#office-atlas[data-theme]:where([data-design=ios]) .edit-login .login-submit{background:#076bea;color:white}
+#office-atlas[data-theme]:where([data-design=ios]) dialog.edit-login{border-radius:28px;background:color-mix(in srgb,var(--paper) 90%,transparent);backdrop-filter:blur(24px)}
+#office-atlas[data-theme]:where([data-design=ios]) .edit-login :is(input,button){border-radius:18px;padding:11px 14px}
 </style>
 <header class="head"><h2><img class="brand-logo" width="40" height="42" alt="" src="data:image/webp;base64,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">ЗАО Алабуга Политех</h2><div class="group"><button class="appearance-toggle" aria-expanded="false" aria-controls="appearance-panel">Оформление</button><span class="small access-mode">Просмотр</span><button data-edit="start">Редактировать</button><button data-edit="download" hidden>Скачать карту</button></div></header>
 <div class="appearance" id="appearance-panel" hidden>
@@ -2516,7 +2523,7 @@ function surveyMarks(cam,roomView){
   }
   for(const {label,seat,o,text,active} of labels){
     const {x:labelX,y:yy,w,h}=label;
-    ctx.beginPath();ctx.roundRect(labelX-w/2,yy-h/2,w,h,seat?8:3);ctx.fillStyle=seat?'#0967d9':'#79552f';ctx.fill();
+    ctx.beginPath();ctx.roundRect(labelX-w/2,yy-h/2,w,h,seat?8:3);ctx.fillStyle=seat?(preferences.design==='glass'?'#205d52':'#0967d9'):'#79552f';ctx.fill();
     ctx.strokeStyle=active?'#102f28':'#fff';ctx.lineWidth=active?2.1:1;ctx.stroke();
     ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,labelX,yy+.4);
     hits.push({x:labelX,y:yy,w,h,o});
@@ -2592,7 +2599,7 @@ function paintPlan(f,cam){
 function badge(x,y,text,active,dark=false){
   ctx.font=(active?'600 ':'500 ')+'12px "Segoe UI",Arial';
   const w=Math.ceil(ctx.measureText(text).width)+10,h=18;
-  ctx.fillStyle=active||dark?'#076ae7':'#ffffffee';ctx.strokeStyle=active||dark?'#ffffff':'#c7d7e8';ctx.lineWidth=.8;
+  ctx.fillStyle=active||dark?(preferences.design==='glass'?'#08776f':'#076ae7'):'#ffffffee';ctx.strokeStyle=active||dark?'#ffffff':'#c7d7e8';ctx.lineWidth=.8;
   ctx.beginPath();ctx.roundRect(x-w/2,y-h/2,w,h,4);ctx.fill();ctx.stroke();
   ctx.fillStyle=active||dark?'#fff':'#183659';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,x,y+.3);return {x,y,w,h};
 }
@@ -3424,9 +3431,34 @@ function applyStyle(){
  root.dataset.scene=preferences.scene;
  for(const key of ['simple','still'])root.classList.toggle(key,preferences[key]);
 }
+const designs={
+ ios:{name:'iOS 27',theme:'light',chosen:'#007aff',opacity:76,scene:'soft'},
+ glass:{name:'Glass Edition',theme:'dark',chosen:'#2dd4bf',opacity:84,scene:'grid'}
+};
+const designPicker=dom('fieldset',null,'design-picker');
+designPicker.append(dom('legend','Дизайн интерфейса'));
+appearancePanel.prepend(designPicker);
+function selectDesign(key){
+ preferences.design=key;root.dataset.design=key;
+ for(const button of designPicker.querySelectorAll('button'))button.setAttribute('aria-pressed',String(button.dataset.style===key));
+}
+for(const [key,design] of Object.entries(designs)){
+ const button=action(design.name,()=>{
+   if(key===preferences.design)return;
+   const {chosen,opacity,scene,blur}=preferences;
+   preferences.styles[preferences.design]={theme:themeChoice.value,chosen,opacity,scene,blur};
+   const next=preferences.styles[key]||design;
+   selectDesign(key);
+   themeChoice.value=next.theme||design.theme;
+   loadStyle({...preferences,blur:defaults.blur,...next});savePreferences();
+ });
+ button.dataset.style=key;designPicker.append(button);
+}
+preferences.styles=preferences.styles&&typeof preferences.styles==='object'?preferences.styles:{};
+selectDesign(preferences.design==='glass'?'glass':'ios');
 loadStyle(preferences);
 appearancePanel.append(action('Вернуть стандартные настройки',()=>{
- themeChoice.value='light';firstPerson.checked=false;glowInput.value=swatches[0][1];syncSwatches();loadStyle(defaults);savePreferences();if(deskVisit)leaveDesk();draw();
+ preferences.styles={};selectDesign('ios');themeChoice.value='light';firstPerson.checked=false;glowInput.value=swatches[0][1];syncSwatches();loadStyle(defaults);savePreferences();if(deskVisit)leaveDesk();draw();
 }));
 const nav=dom('nav',null,'nav'),smallScreen=matchMedia('(max-width:1000px)');
 el('.workarea').prepend(nav);stage.append(el('.modes'));const floorButtons=el('.floors');el('.toolbar').remove();
