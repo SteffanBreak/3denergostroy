@@ -280,6 +280,7 @@
   <label>Кабинет <select class="edit-room" aria-label="Кабинет для нового рабочего места"></select></label>
   <button data-edit="add">+ Готовое место</button>
   <button data-edit="empty">+ Пустой стол</button>
+  <button data-edit="stand" aria-pressed="false">+ Тумба</button>
   <button data-edit="printer" aria-pressed="false">+ Принтер на карте</button>
   <button data-edit="rotate-left" aria-label="Повернуть стол влево на 90°" title="Повернуть стол влево">↶ 90°</button>
   <button data-edit="rotate" aria-label="Повернуть стол вправо на 90°" title="Повернуть стол вправо">↷ 90°</button>
@@ -473,7 +474,7 @@ function extensionOutline(x,y,angle,desk){
 function chairOutline(x,y,angle,desk){
   return corners(x,y,angle,-.25,desk.depth/2+.11,.25,desk.depth/2+.61);
 }
-const recordKeys=['name','serial','asset','number','notes','ip'];
+const recordKeys=['name','serial','asset','number','notes','ip','printerKind'];
 function inventoryRecord(source={}){
   return Object.fromEntries(recordKeys.map(k=>[k,typeof source[k]==='string'?source[k]:'']));
 }
@@ -731,24 +732,30 @@ function blockMesh(){
   return mesh;
 }
 const floorPrinters=()=>sites.filter(o=>o.kind==='printer');
-const placeButton=el('[data-edit=printer]');
+const placeButton=el('[data-edit=printer]'),standButton=el('[data-edit=stand]');
+const isStand=o=>!!(o?.stand||o?.kind==='seat'&&originalSeats.get(o.id)?.stand);
+const standProfile=()=>({...standardDesk,width:1.04,depth:.56,height:.64,finish:'pale',chair:false,devices:[]});
 let placingPrinter=false;
 function printerMode(active){
   placingPrinter=active;
-  placeButton.setAttribute('aria-pressed',String(active));
-  placeButton.textContent=active?'Отменить установку':'+ Принтер на карте';
+  placeButton.setAttribute('aria-pressed',String(active==='printer'));
+  standButton.setAttribute('aria-pressed',String(active==='stand'));
+  placeButton.textContent=active==='printer'?'Отменить установку':'+ Принтер на карте';
+  standButton.textContent=active==='stand'?'Отменить установку':'+ Тумба';
   canvas.style.cursor=active?'crosshair':'';
   status(active?'Нажмите на свободное место на плане или в 3D.':'');
 }
-placeButton.onclick=()=>printerMode(editing&&!!state.floor&&!placingPrinter);
+placeButton.onclick=()=>printerMode(editing&&state.floor&&placingPrinter!=='printer'?'printer':false);
+standButton.onclick=()=>printerMode(editing&&state.floor&&placingPrinter!=='stand'?'stand':false);
 document.addEventListener('keydown',e=>{
   if(placingPrinter&&e.key==='Escape')printerMode(false);
 });
-function printerFits(x,y){
+function printerFits(x,y,stand=false){
   const floor=floors.get(state.floor);
   if(!floor)return false;
   const zone=state.mode==='survey'?photoZones.get(state.zone).boundary:state.mode==='room'?survey.boundary:floor.boundary;
-  return corners(x,y,0,-.27,-.24,.27,.24).every(p=>inside(p,zone)&&inside(p,floor.boundary));
+  const w=stand?.52:.27,d=stand?.28:.24;
+  return corners(x,y,0,-w,-d,w,d).every(p=>inside(p,zone)&&inside(p,floor.boundary));
 }
 function floorPoint(sx,sy){
   const {p,k,tilt,cs,sn}=camera(),[ox,oy]=p(0,0);
@@ -757,11 +764,12 @@ function floorPoint(sx,sy){
 }
 function placePrinter(sx,sy){
   const {x,y}=floorPoint(sx,sy);
-  if(!printerFits(x,y)){status('Выберите точку внутри этажа, чуть дальше от края.');return}
+  const stand=placingPrinter==='stand';
+  if(!printerFits(x,y,stand)){status('Выберите точку внутри этажа, чуть дальше от края.');return}
   let n=1;
   while(siteById.has('printer-'+state.floor+'-'+n))n++;
   const printer=addSite({kind:'printer',floor:state.floor,id:'printer-'+state.floor+'-'+n,
-    x,y,angle:0,customName:'',model:'',ip:''});
+    x,y,angle:0,customName:'',model:'',ip:'',...(stand?{stand:true,profile:standProfile()}:{})});
   printerMode(false);choose(printer);refreshTerms();
   el('.printer-card input')?.focus({preventScroll:true});
 }
@@ -773,8 +781,52 @@ function restorePrinters(layout){
       ||!inside([item.x,item.y],floors.get(item.floor).boundary))continue;
     const {id,floor,x,y}=item;
     const printer=addSite({kind:'printer',id,floor,x,y,angle:0});
+    if(item.stand===true){printer.stand=true;printer.profile=readProfile(item.profile,standProfile())||standProfile()}
     for(const key of ['customName','model','ip'])printer[key]=typeof item[key]==='string'?item[key]:'';
   }
+}
+function standCard(panel,o){
+  const form=dom('div',null,'seat-form');
+  const printers=o.profile.devices.filter(d=>d.type==='printer');
+  function refresh(){stationMeshes.delete(o);refreshTerms();renderInspector()}
+  for(const d of printers){
+    const type=d.printerKind||(originalSeats.get(o.id)?.name?.includes('МФУ')?'МФУ':'Принтер');
+    const box=dom('details',null,'seat-printer');
+    box.append(dom('summary',[type,d.name].filter(Boolean).join(' · ')));
+    box.open=printers.length===1||selectedUnit===d.id;
+    const fields=dom('div',null,'seat-fields');
+    for(const [key,label] of [['name','Название'],['model','Модель'],['ip','IP']]){
+      if(editing){
+        const input=dom('input');input.value=d[key]||'';input.maxLength=200;
+        input.oninput=()=>{d[key]=input.value};
+        input.onchange=()=>{box.firstChild.textContent=[type,d.name].filter(Boolean).join(' · ');refreshTerms()};
+        field(fields,label,input).classList.add('wide');
+      }else if(d[key])fields.append(dom('span',label),dom('b',d[key]));
+    }
+    if(editing)fields.append(action('Убрать '+type.toLowerCase(),()=>{
+      if(o.kind==='seat')freeLinks(o,diskUnit(d));
+      o.profile.devices.splice(o.profile.devices.indexOf(d),1);refresh();
+    },'remove'));
+    box.append(fields);form.append(box);
+  }
+  if(!printers.length)form.append(dom('p','Тумба пуста.','panelnote'));
+  if(editing){
+    for(const type of ['Принтер','МФУ'])form.append(action('+ '+type,()=>{
+      if(printers.length>=Math.floor(o.profile.width/.42)){
+        status('На тумбе больше нет места.');return;
+      }
+      const count=o.profile.devices.length;
+      addDevice(o,'printer');
+      if(o.profile.devices.length>count)o.profile.devices.at(-1).printerKind=type;
+      refresh();
+    }));
+    form.append(action('Удалить тумбу',()=>{
+      if(o.kind==='seat')freeLinks(o);
+      sites.splice(sites.indexOf(o),1);siteById.delete(o.id);
+      state.selection=null;refreshTerms();update();
+    },'remove'));
+  }
+  panel.append(form);
 }
 function printerCard(panel,o){
   const box=dom('div',null,'seat-fields printer-card');
@@ -793,6 +845,7 @@ function printerCard(panel,o){
   panel.append(box);
 }
 function printerMesh(o){
+  if(o.stand)return stationMesh(o);
   const mesh=[];
   const part=(u,v,w,d,z,h,color)=>centredBox(mesh,o.x+u,o.y+v,w,d,z,h,0,color);
   part(0,0,.52,.46,0,.08,'graphite');
@@ -809,8 +862,10 @@ function printerMarks(cam){
     if(o.floor!==state.floor||state.mode==='survey'&&zoneFor(o)?.key!==state.zone||state.mode==='room'&&!belongsToSurvey(o))continue;
     const plan=state.mode==='plan',selected=state.selection===o.id;
     const [x,y]=cam.p(o.x,o.y,plan?0:.46);
-    if(plan||selected)polygon(corners(o.x,o.y,0,-.27,-.24,.27,.24).map(p=>cam.p(...p,plan?0:.93)),plan?'#08776f':'#16849244','#075fdf',2);
-    hits.push({o,x,y,w:Math.max(16,cam.k*.54),h:Math.max(16,cam.k*(plan?.48:.48*cam.tilt+.92*cam.rise))});
+    const width=o.stand?o.profile.width:.54,depth=o.stand?o.profile.depth:.48;
+    const ring=corners(o.x,o.y,0,-width/2,-depth/2,width/2,depth/2);
+    if(plan||selected)polygon(ring.map(p=>cam.p(...p,plan?0:o.stand?o.profile.height:.93)),plan?'#08776f':'#16849244','#075fdf',2);
+    hits.push({o,x,y,w:Math.max(16,cam.k*width),h:Math.max(16,cam.k*(plan?depth:depth*cam.tilt+.92*cam.rise))});
     if(editing||state.equipment||selected||cam.k<30){
       const pos=cam.p(o.x,o.y,plan?0:1);
       hits.push({...badge(pos[0],pos[1]-10,o.customName||objectCode(o),selected),o});
@@ -963,7 +1018,7 @@ el('.desk-return').onclick=()=>leaveDesk();
 function choose(o,focus=false,pc=null){
   if(routing&&!editing&&o?.kind==='seat'){if(o.floor!==state.floor)changeFloor(o.floor);handleRouteDesk(o);return}
   root.classList.remove('folded');reopen.hidden=true;if(focus)transitionScene();
-  if(o?.kind==='seat'&&!editing&&!state.connections&&firstPerson.checked){enterDesk(o,pc);return}
+  if(o?.kind==='seat'&&!isStand(o)&&!editing&&!state.connections&&firstPerson.checked){enterDesk(o,pc);return}
   leaveDesk(false);
   foundPC=pc;
   if(!o)return;
@@ -1037,6 +1092,7 @@ function roomForPC(name){
 }
 function customName(o){return (o.kind==='seat'?o.profile.name:o.customName||'').trim()}
 function objectCode(o){
+  if(isStand(o))return o.kind==='seat'?'Тумба '+o.id:'Тумба '+o.floor+'-'+o.id.split('-').at(-1);
   if(o.kind==='printer')return 'Принтер '+o.floor+'-'+o.id.split('-').at(-1);
   if(o.kind==='seat')return 'Рабочее место '+o.id;
   if(o.kind==='block')return 'Блок розеток '+o.id;
@@ -1525,6 +1581,7 @@ function renderInspector(){
   if(o?.kind==='room'&&!editing){
     heading.textContent='Кабинет '+o.label;roomInfo(panel,o);computerInfo(panel,o);return;
   }
+  if(isStand(o)){standCard(panel,o);return}
   if(o?.kind==='printer'){printerCard(panel,o);return}
   if(seat){compactSeat(panel,o);return}
   if(editing){
@@ -1581,7 +1638,7 @@ function editUI(){
   el('[data-edit=empty]').disabled=el('[data-edit=add]').disabled=!room||!state.floor;
   el('[data-edit=delete]').hidden=!editing||selected?.kind!=='seat';
   el('[data-edit=rotate-left]').disabled=el('[data-edit=rotate]').disabled=selected?.kind!=='seat';
-  placeButton.disabled=!state.floor;
+  placeButton.disabled=standButton.disabled=!state.floor;
   if(placingPrinter&&(!editing||!state.floor))printerMode(false);
   el('.hint').textContent=editing?'Тяните стол, розетку или их метку. Пустое место сдвигает вид.':(state.mode==='plan'?'Тяните для сдвига · колесо — масштаб':'Левая кнопка — сдвиг · правая или Shift + перетаскивание — поворот и наклон · колесо — масштаб');
   if(editing&&editLevel==='basic'){
@@ -2457,7 +2514,10 @@ function routeGrid(f){
   const [a,b,c,d]=f.arch.lift.shaft;
   rectangle(a,b,c,d);
   for(const [x,y,u,v] of f.arch.stairs)rectangle(x,y,u,v);
-  for(const o of floorPrinters())if(o.floor===f.n)rectangle(o.x-.37,o.y-.34,o.x+.37,o.y+.34);
+  for(const o of floorPrinters())if(o.floor===f.n){
+    const w=o.stand?o.profile.width/2+.1:.37,d=o.stand?o.profile.depth/2+.1:.34;
+    rectangle(o.x-w,o.y-d,o.x+w,o.y+d);
+  }
   for(const seat of seats().filter(s=>s.floor===f.n)){
     const outlines=[tableOutline(seat.x,seat.y,seat.angle,seat.profile),extensionOutline(seat.x,seat.y,seat.angle,seat.profile)];
     for(const outline of outlines.filter(Boolean)){
@@ -2855,7 +2915,7 @@ canvas.onpointermove=e=>{
     const s=drag.seat,{k,cs,sn,tilt}=drag.cam;
     const wx=round(drag.sx+(cs*dx+sn*dy/tilt)/k),wy=round(drag.sy+(-sn*dx+cs*dy/tilt)/k);
     if(s.kind==='printer'){
-      if(printerFits(wx,wy)){s.x=wx;s.y=wy;status('')}
+      if(printerFits(wx,wy,s.stand)){s.x=wx;s.y=wy;status('')}
       else status('Принтер должен остаться внутри этажа.');
     }else if(movableOutlet(s)){dragOutlet(s,wx,wy);status('')}
     else if(fits(siteById.get(s.room),wx,wy,s.angle,[s.x,s.y],s.profile.chair,s.profile)){s.x=wx;s.y=wy;status('')}
