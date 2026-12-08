@@ -1870,16 +1870,13 @@ function moveDesk(desk,x,y){
   }
   const startX=desk.x,startY=desk.y;
   const steps=Math.max(1,Math.ceil(Math.hypot(x-startX,y-startY)/.10));
-  let clear=true;
   for(let i=1;i<=steps;i++){
     const u=startX+(x-startX)*i/steps,v=startY+(y-startY)*i/steps;
     if(tryMove(u,v))continue;
-    clear=false;
     const oldX=desk.x,oldY=desk.y;
     tryMove(u,desk.y);tryMove(desk.x,v);
     if(Math.hypot(desk.x-oldX,desk.y-oldY)<.00001)break;
   }
-  return clear;
 }
 function addDesk(template){
   const room=selectRoom();if(!editing||!room)return;
@@ -3334,7 +3331,7 @@ canvas.onpointermove=e=>{
       if(printerFits(wx,wy,s.stand)){s.x=wx;s.y=wy;status('')}
       else status('Принтер должен остаться внутри этажа.');
     }else if(movableOutlet(s)){dragOutlet(s,wx,wy);status('')}
-    else status(moveDesk(s,wx,wy)?'':'Стол упёрся в стену или соседний стол.');
+    else moveDesk(s,wx,wy);
   }else{state.panX=drag.px+dx;state.panY=drag.py+dy}
   draw();
 };
