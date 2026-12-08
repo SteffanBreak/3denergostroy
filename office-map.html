@@ -1842,7 +1842,17 @@ function overlapDepth(a,b){
   return depth;
 }
 function deskObstacles(desk){
-  return seats().filter(other=>other!==desk&&other.floor===desk.floor).flatMap(other=>deskFootprint(other));
+  const floor=desk.floor;
+  const height=Math.max(desk.profile.height,...stationMesh(desk).map(s=>s.z+s.h));
+  const solidFootprints=solids=>solids
+    .filter(s=>s.z<height&&s.z+s.h>0&&s.mat!==palette.sill)
+    .map(s=>s.corners);
+  const fixed=solidFootprints([...geometry.get(floor).solids,...floorFurniture.get(floor),
+    ...(floor===5?blockMesh():[])]);
+  const nearby=seats().filter(other=>other!==desk&&other.floor===floor);
+  const workstations=nearby.flatMap(other=>[...deskFootprint(other),...solidFootprints(stationMesh(other))]);
+  const printers=floorPrinters().filter(other=>other.floor===floor).flatMap(other=>solidFootprints(printerMesh(other)));
+  return [...fixed,...workstations,...printers];
 }
 function moveDesk(desk,x,y){
   const room=siteById.get(desk.room),margin=desk.profile.width+desk.profile.depth;
@@ -1989,8 +1999,10 @@ function rotateDesk(delta){
   const s=siteById.get(state.selection);if(!editing||s?.kind!=='seat')return;
   const angle=(s.angle+delta+360)%360;
   if(!fits(siteById.get(s.room),s.x,s.y,angle,[s.x,s.y],s.profile.chair,s.profile)){status('Для поворота отодвиньте место от стены.');return}
-  if(deskFootprint(s,s.x,s.y,angle).some(a=>deskObstacles(s).some(b=>overlapDepth(a,b)>0))){
-    status('Соседний стол мешает повороту.');return;
+  const before=deskFootprint(s),after=deskFootprint(s,s.x,s.y,angle);
+  if(deskObstacles(s).some(b=>Math.max(...after.map(a=>overlapDepth(a,b)))>
+    Math.max(...before.map(a=>overlapDepth(a,b)))+.00001)){
+    status('Мебель или другой объект мешает повороту.');return;
   }
   s.angle=angle;status('');draw();
 }
