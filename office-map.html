@@ -503,6 +503,19 @@
 #office-atlas[data-theme] .employee-move .stack{display:grid;gap:6px;margin-bottom:12px}
 #office-atlas[data-theme] .employee-move :is(select,input){width:100%;min-width:0}
 #office-atlas .employee-move-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#office-atlas .walk-bar,#office-atlas .walk-pad,#office-atlas .walk-help{display:none}
+#office-atlas[data-theme] dialog.exploring{width:100vw;height:100dvh;max-width:none;max-height:none;padding:0;border:0;border-radius:0;background:#152439;overflow:hidden;color:white}
+#office-atlas .exploring :is(.walk-pause,.walk-progress,.walk-info){display:none}
+#office-atlas .exploring .walk-screen{width:100%;height:100%;max-height:none;touch-action:none;margin:0;cursor:grab;outline:none;border-radius:0}
+#office-atlas .exploring :is(.walk-bar,.walk-help,.walk-exit,.walk-pad){display:flex;position:absolute;align-items:center;gap:6px;border-radius:20px;background:#10243bd9;color:white;border:1px solid #ffffff50}
+#office-atlas .exploring .walk-bar{top:12px;left:12px;padding:4px}
+#office-atlas .exploring .walk-exit{right:12px;top:12px;padding:12px}
+#office-atlas .exploring .walk-help{bottom:18px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:9px 16px}
+#office-atlas .exploring .walk-pad{bottom:24px;left:24px;width:108px;height:108px;justify-content:center;touch-action:none;border-radius:50%;background:#10243b77}
+#office-atlas .walk-pad span{width:38px;height:38px;border-radius:50%;background:#ffffffdb;pointer-events:none}
+@media(max-width:930px){#office-atlas .exploring .walk-help{display:none}#office-atlas .exploring .walk-exit{font-size:12px;padding:9px}#office-atlas .exploring .walk-bar :is(button,select){font-size:12px;padding:7px}}
+@media(max-width:420px){#office-atlas .exploring .walk-exit{top:auto;bottom:22px}}
+#office-atlas[data-theme] dialog.exploring button.walk-exit{background:#10243be8;color:white;border-radius:22px;padding:10px 14px}
 </style>
 <header class="head"><h2><img class="brand-logo" width="40" height="42" alt="" src="data:image/webp;base64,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">ЗАО Алабуга Политех</h2><div class="group"><button class="appearance-toggle" aria-expanded="false" aria-controls="appearance-panel">Оформление</button><span class="small access-mode">Просмотр</span><button data-edit="start">Редактировать</button><button data-edit="download" hidden>Скачать карту</button></div></header>
 <div class="appearance" id="appearance-panel" hidden>
@@ -3132,7 +3145,11 @@ function routeGrid(f){
     if(free[i]&&free[i-1]&&free[i+1]&&free[i-width]&&free[i+width]&&
       free[i-width-1]&&free[i-width+1]&&free[i+width-1]&&free[i+width+1])wide[i]=1;
   }
-  const grid={free,wide,width,point,nearby,clearLine};
+  function index(x,y){
+    const col=Math.floor((x-left)/step),row=Math.floor((y-top)/step);
+    return col<0||row<0||col>=width||row>=height?-1:row*width+col;
+  }
+  const grid={free,wide,width,point,nearby,clearLine,index};
   gridsByFloor.set(f.n,grid);return grid;
 }
 
@@ -3287,8 +3304,7 @@ function positionAlong(leg,distance){
   const t=(distance-distances[i-1])/(distances[i]-distances[i-1]);
   return points[i-1].map((value,j)=>value+(points[i][j]-value)*t);
 }
-function renderWalk(leg,distance,{faces,groups,walls,depths}){
-  const w=screen.width,h=screen.height,focal=Math.min(w*.71,h*1.18);
+function guidedView(leg,distance){
   const [x,y]=positionAlong(leg,distance);
   const ahead=positionAlong(leg,distance+1.35),behind=positionAlong(leg,distance-.35);
   const target=siteById.get(routeDesk);
@@ -3296,10 +3312,15 @@ function renderWalk(leg,distance,{faces,groups,walls,depths}){
   const direction=Math.atan2(ahead[1]-behind[1],ahead[0]-behind[0]);
   const delta=Math.atan2(target.y-y,target.x-x)-direction;
   const angle=direction+Math.atan2(Math.sin(delta),Math.cos(delta))*turn*turn*(3-2*turn);
-  const c=Math.cos(angle),s=Math.sin(angle),eye=1.55+.025*Math.sin(distance*9);
+  const eye=1.55+.025*Math.sin(distance*9);
+  return {x,y,angle,eye,pitch:.16*(1-turn)+turn*Math.atan2(eye-target.profile.height,Math.hypot(target.x-x,target.y-y))};
+}
+function renderWalk(leg,distance,{faces,groups,walls,depths},pose=guidedView(leg,distance)){
+  const w=screen.width,h=screen.height,focal=leg?Math.min(w*.71,h*1.18):Math.min(w*.86,h*.92);
+  const {x,y,angle,eye,pitch}=pose;
+  const c=Math.cos(angle),s=Math.sin(angle);
   const cameraPoint=([a,b,z])=>[(b-y)*c-(a-x)*s,(a-x)*c+(b-y)*s,eye-z];
-  // Tilt toward the desk on arrival so its surface stays in view.
-  const pitch=.16*(1-turn)+turn*Math.atan2(eye-target.profile.height,Math.hypot(target.x-x,target.y-y)),cosPitch=Math.cos(pitch),sinPitch=Math.sin(pitch);
+  const cosPitch=Math.cos(pitch),sinPitch=Math.sin(pitch);
   const project=([right,depth,down])=>{
     const z=Math.max(.04,depth*cosPitch+down*sinPitch);
     return [w/2+right*focal/z,h/2+(down*cosPitch-depth*sinPitch)*focal/z];
@@ -3382,7 +3403,7 @@ function renderWalk(leg,distance,{faces,groups,walls,depths}){
   }
   visible.sort((a,b)=>b.depth-a.depth);
   // Paint the trail on the floor first so walls and furniture occlude it.
-  for(let d=distance+.5;d<Math.min(leg.length,distance+5);d+=.38){
+  for(let d=distance+.5;leg&&d<Math.min(leg.length,distance+5);d+=.38){
     const p=cameraPoint([...positionAlong(leg,d),.035]);
     if(p[1]<.15)continue;
     view.beginPath();view.arc(...project(p),focal*.055/p[1],0,Math.PI*2);
@@ -3394,6 +3415,7 @@ function renderWalk(leg,distance,{faces,groups,walls,depths}){
     if(depth<6){view.strokeStyle='#30485e22';view.lineWidth=.75;view.stroke()}
   }
 
+  if(player?.third&&pose.back!==undefined)drawWalker(pt=>project(cameraPoint(pt)),focal,pose.back);
 }
 let walkFrame=0,paused=false,elapsed=0,previousTime=0,walkScenes=[];
 function walkTick(now){
@@ -3434,7 +3456,179 @@ pauseWalk.onclick=()=>{
   if(!paused){previousTime=performance.now();walkFrame=requestAnimationFrame(walkTick)}
 };
 el('.walk-exit').onclick=()=>tour.close();
-tour.onclose=()=>{cancelAnimationFrame(walkFrame);walkScenes=[]};
+tour.onclose=()=>{
+  cancelAnimationFrame(walkFrame);walkScenes=[];
+  stopControls();player=null;tour.classList.remove('exploring');
+  tour.setAttribute('aria-label','Проход от первого лица');
+};
+const explore=action('Прогулка',startExplore,'explore');
+routeToggle.after(explore);
+const walkBar=dom('div',null,'walk-bar'),level=dom('select'),cameraButton=action('',switchCamera);
+level.setAttribute('aria-label','Этаж прогулки');
+for(const f of plans)level.add(new Option(f.n+' этаж',f.n));
+walkBar.append(level,cameraButton);
+const pad=dom('div',null,'walk-pad'),knob=dom('span');
+pad.append(knob);
+const help=dom('div','WASD — движение · стрелки или перетаскивание — обзор · V — камера · Esc — выход','walk-help');
+tour.append(walkBar,pad,help);
+let player=null,look=null,stick=null,freeFrame=0,lastTick=0;
+const held=new Set();
+function reachable(x,y){
+  const grid=player.grid,i=grid.index(x,y);
+  return i>=0&&grid.free[i]&&grid.clearLine(grid.index(player.x,player.y),i,grid.free);
+}
+function startExplore(){
+  if(editing||tour.open)return;
+  const f=floors.get(state.floor||plans[0].n);
+  level.value=f.n;
+  tour.classList.add('exploring');
+  tour.setAttribute('aria-label','Свободная прогулка');
+  tour.showModal();
+  enterFloor(f,selectedObject());
+  screen.focus();
+}
+function enterFloor(f,source){
+  const grid=routeGrid(f),lobby=liftLobby(f);
+  const origin=source?.floor===f.n?source:lobby;
+  const candidates=grid.nearby(origin,3);
+  const spawn=candidates.find(o=>grid.wide[o.i])||candidates[0]||grid.nearby(lobby,2)[0];
+  if(!spawn){tour.close();status('Не удалось найти свободное место для старта.');return}
+  stopControls();
+  const [x,y]=spawn.p;
+  player={x,y,grid,angle:0,pitch:.12,third:player?.third??true,phase:0,stride:0,scene:walkScene(f)};
+  let best=0;
+  for(let i=0;i<32;i++){
+    const angle=i*Math.PI/16;
+    let d=.1;
+    while(d<7&&reachable(x+Math.cos(angle)*d,y+Math.sin(angle)*d))d+=.1;
+    if(d>best){best=d;player.angle=angle}
+  }
+  if(source?.kind==='seat')player.angle=Math.atan2(source.y-y,source.x-x);
+  if(origin===lobby&&best>3){
+    player.x+=Math.cos(player.angle)*1.8;
+    player.y+=Math.sin(player.angle)*1.8;
+  }
+  walkInfo.textContent='Прогулка';
+  resizeExplore();
+}
+level.onchange=()=>{enterFloor(floors.get(Number(level.value)));screen.focus()};
+function resizeExplore(){
+  if(!player)return;
+  const scale=Math.min(1.5,devicePixelRatio,1440/Math.max(screen.clientWidth,screen.clientHeight,1));
+  screen.width=Math.max(1,Math.round(screen.clientWidth*scale));
+  screen.height=Math.max(1,Math.round(screen.clientHeight*scale));
+  showExplore();
+}
+window.addEventListener('resize',resizeExplore);
+function switchCamera(){
+  if(!player)return;
+  player.third=!player.third;showExplore();
+}
+function showExplore(){
+  const p=player;
+  if(cameraButton.dataset.third!==String(p.third))cameraButton.textContent=p.third?'От 1-го лица':'От 3-го лица';
+  cameraButton.dataset.third=String(p.third);
+  let back=0;
+  if(p.third){
+    for(let d=.05;d<2.55;d+=.05){
+      const x=p.x-Math.cos(p.angle)*d,y=p.y-Math.sin(p.angle)*d;
+      if(p.scene.walls.some(([a,b,u,v,w])=>distanceToSegment(x,y,a,b,u,v)<w/2+.1))break;
+      const [a,b,u,v]=floors.get(Number(level.value)).arch.lift.shaft;
+      if(x>=a&&x<=u&&y>=b&&y<=v)break;
+      back=d;
+    }
+  }
+  const eye=p.third?2.55-.12*back:1.6;
+  const pitch=p.pitch+(p.third?Math.atan2(eye-1.08,Math.max(back,.1))-.1:0);
+  renderWalk(null,0,p.scene,{x:p.x-back*Math.cos(p.angle),y:p.y-back*Math.sin(p.angle),angle:p.angle,eye,pitch,back});
+}
+function drawWalker(projectWorld,focal,back){
+  const p=player,c=Math.cos(p.angle),s=Math.sin(p.angle);
+  const at=(u,v,z)=>projectWorld([p.x-s*u+c*v,p.y+c*u+s*v,z]);
+  const unit=focal/Math.hypot(back,1.55);
+  function limb(a,b,width,color){
+    view.beginPath();view.moveTo(...a);view.lineTo(...b);view.strokeStyle=color;view.lineWidth=width*unit;view.stroke();
+  }
+  view.save();view.lineCap='round';
+  const swing=Math.sin(p.phase)*p.stride;
+  const bob=.025*Math.abs(swing);
+  for(const sign of [-1,1]){
+    const hip=at(sign*.105,0,.91+bob),foot=at(sign*.115,sign*swing*.29,.09+Math.max(0,sign*Math.cos(p.phase))*p.stride*.1);
+    const knee=at(sign*.11,sign*swing*.15+.07,.5+bob);
+    limb(hip,knee,.17,'#24364d');limb(knee,foot,.135,'#30445b');
+    limb(foot,at(sign*.115,sign*swing*.29+.12,.07),.13,'#152033');
+  }
+  limb(at(0,0,.98+bob),at(0,0,1.31+bob),.41,'#225995');
+  limb(at(0,0,1.41+bob),at(0,0,1.57+bob),.15,'#b67c56');
+  limb(at(0,0,1.56+bob),at(0,0,1.66+bob),.245,'#302c32');
+  for(const sign of [-1,1]){
+    const shoulder=at(sign*.205,0,1.39+bob),elbow=at(sign*.27,-sign*swing*.12-.04,1.11+bob);
+    const hand=at(sign*.26,.08-sign*swing*.27,.87+bob);
+    limb(shoulder,elbow,.15,'#3174ba');limb(elbow,hand,.115,'#295f9e');
+    limb(hand,at(sign*.26,.1-sign*swing*.27,.8+bob),.095,'#cf936c');
+  }
+  limb(at(-.14,-.2,1.31+bob),at(.14,-.2,1.31+bob),.027,'#79e5dd');
+  view.restore();
+}
+function stepExplore(now){
+  freeFrame=0;
+  if(!player||!tour.open)return;
+  const p=player,dt=Math.min(.05,(now-lastTick)/1000);lastTick=now;
+  const key=k=>Number(held.has(k));
+  p.angle+=(key('ArrowRight')-key('ArrowLeft'))*dt*2;
+  p.pitch=clamp(p.pitch+(key('ArrowDown')-key('ArrowUp'))*dt,-.45,.55);
+  const forward=key('KeyW')-key('KeyS')-(stick?.y||0),side=key('KeyD')-key('KeyA')+(stick?.x||0);
+  const speed=dt*(key('ShiftLeft')?3.2:1.75)/Math.max(1,Math.hypot(forward,side));
+  const dx=(Math.cos(p.angle)*forward-Math.sin(p.angle)*side)*speed;
+  const dy=(Math.sin(p.angle)*forward+Math.cos(p.angle)*side)*speed;
+  const x=p.x,y=p.y;
+  if(reachable(x+dx,y))p.x+=dx;
+  if(reachable(p.x,y+dy))p.y+=dy;
+  const distance=Math.hypot(p.x-x,p.y-y);
+  p.phase+=distance*5.4;p.stride=distance>0?1:0;
+  showExplore();
+  if(held.size||stick)freeFrame=requestAnimationFrame(stepExplore);
+}
+function wake(){
+  if(!freeFrame){lastTick=performance.now();freeFrame=requestAnimationFrame(stepExplore)}
+}
+function stopControls(){
+  held.clear();look=stick=null;knob.style.transform='';
+  cancelAnimationFrame(freeFrame);freeFrame=0;
+}
+window.addEventListener('blur',stopControls);
+tour.addEventListener('keydown',e=>{
+  if(!player||e.target===level)return;
+  if(e.code==='KeyV'){e.preventDefault();if(!e.repeat)switchCamera();return}
+  if(!['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','ShiftLeft'].includes(e.code))return;
+  e.preventDefault();held.add(e.code);wake();
+});
+window.addEventListener('keyup',e=>held.delete(e.code));
+screen.tabIndex=0;
+screen.onpointerdown=e=>{
+  if(!player||look)return;
+  screen.focus();screen.setPointerCapture(e.pointerId);look={id:e.pointerId,x:e.clientX,y:e.clientY};
+};
+screen.onpointermove=e=>{
+  if(!player||look?.id!==e.pointerId)return;
+  player.angle+=(e.clientX-look.x)*.006;
+  player.pitch=clamp(player.pitch+(e.clientY-look.y)*.005,-.45,.55);
+  look.x=e.clientX;look.y=e.clientY;wake();
+};
+screen.onlostpointercapture=()=>{look=null};
+pad.onpointerdown=e=>{
+  if(stick)return;
+  pad.setPointerCapture(e.pointerId);stick={id:e.pointerId,x:0,y:0};pad.onpointermove(e);wake();
+};
+pad.onpointermove=e=>{
+  if(stick?.id!==e.pointerId)return;
+  const r=pad.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;
+  const length=Math.max(34,Math.hypot(x,y));
+  stick.x=x/length;stick.y=y/length;
+  knob.style.transform='translate('+stick.x*34+'px,'+stick.y*34+'px)';
+};
+pad.onlostpointercapture=()=>{stick=null;knob.style.transform=''};
+
 
 function refreshRoute(){
   routeLegs=[];
