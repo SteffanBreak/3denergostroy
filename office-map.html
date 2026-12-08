@@ -3514,7 +3514,10 @@ routeToggle.after(explore);
 const walkBar=dom('div',null,'walk-bar'),level=dom('select'),cameraButton=action('',switchCamera);
 level.setAttribute('aria-label','Этаж прогулки');
 for(const f of plans)level.add(new Option(f.n+' этаж',f.n));
-walkBar.append(level,cameraButton);
+const faceButton=action('Лицом',()=>{
+  player.facing=!player.facing;showExplore();
+});
+walkBar.append(level,cameraButton,faceButton);
 const pad=dom('div',null,'walk-pad'),knob=dom('span');
 pad.append(knob);
 const help=dom('div','WASD · Shift — бег · Пробел — прыжок · C — присесть · стрелки или перетаскивание — обзор · V — камера · Esc — выход','walk-help');
@@ -3895,6 +3898,9 @@ function showExplore(){
   p.height=(lane?lane.sign*lane.progress*1.6:0)+p.air;
   if(cameraButton.dataset.third!==String(p.third))cameraButton.textContent=p.third?'От 1-го лица':'От 3-го лица';
   cameraButton.dataset.third=String(p.third);
+  faceButton.hidden=!p.third;
+  const label=p.facing?'Спиной':'Лицом';
+  if(faceButton.textContent!==label)faceButton.textContent=label;
   let back=0;
   if(p.third){
     const x=p.x,y=p.y,dx=-Math.cos(p.angle),dy=-Math.sin(p.angle);
@@ -3923,8 +3929,8 @@ function showExplore(){
         if(p.third)drawWalker(([x,y,z])=>{
           const front=(x-pose.x)*Math.cos(p.angle)+(y-pose.y)*Math.sin(p.angle);
           const right=(y-pose.y)*Math.cos(p.angle)-(x-pose.x)*Math.sin(p.angle);
-          const depth=Math.max(.04,front*Math.cos(pitch)+(eye-z)*Math.sin(pitch));
-          return [w/2+right*focal/depth,h/2+((eye-z)*Math.cos(pitch)-front*Math.sin(pitch))*focal/depth];
+          const depth=Math.max(.04,front*Math.cos(pitch)+(pose.eye-z)*Math.sin(pitch));
+          return [w/2+right*focal/depth,h/2+((pose.eye-z)*Math.cos(pitch)-front*Math.sin(pitch))*focal/depth];
         },focal,back);
         return;
       }
@@ -3952,16 +3958,50 @@ function drawWalker(projectWorld,focal,back){
     limb(hip,knee,.17,'#24364d');limb(knee,foot,.135,'#30445b');
     limb(foot,at(sign*.115,sign*swing*.29+.12,.07),.13,'#152033');
   }
-  limb(at(0,0,.98+bob),at(0,0,1.31+bob),.41,'#225995');
-  limb(at(0,0,1.41+bob),at(0,0,1.57+bob),.15,'#b67c56');
-  limb(at(0,0,1.56+bob),at(0,0,1.66+bob),.245,'#302c32');
-  for(const sign of [-1,1]){
-    const shoulder=at(sign*.205,0,1.39+bob),elbow=at(sign*.27,-sign*swing*.12-.04,1.11+bob);
-    const hand=at(sign*.26,.08-sign*swing*.27,.87+bob);
-    limb(shoulder,elbow,.15,'#3174ba');limb(elbow,hand,.115,'#295f9e');
-    limb(hand,at(sign*.26,.1-sign*swing*.27,.8+bob),.095,'#cf936c');
+  // Local coordinates follow the projected shoulders and head in both renderers.
+  function shape(path,color){
+    view.fillStyle=color;view.fill(new Path2D(path));
   }
-  limb(at(-.14,-.2,1.31+bob),at(.14,-.2,1.31+bob),.027,'#79e5dd');
+  function oval(x,y,w,h,color){
+    view.fillStyle=color;view.beginPath();view.ellipse(x,y,w,h,0,0,Math.PI*2);view.fill();
+  }
+  function shade(w,a,b,c){
+    const g=view.createLinearGradient(-w,0,w,0);
+    g.addColorStop(0,a);g.addColorStop(.42,b);g.addColorStop(1,c);return g;
+  }
+  const neck=at(0,0,1.44+bob),waist=at(0,0,.9+bob);
+  view.save();view.translate(...neck);view.scale(unit/100,(waist[1]-neck[1])/54);
+  shape('M-9 -2 Q-34 0 -29 14 L-20 37 L-19 54 Q0 58 19 54 L20 37 L29 14 Q34 0 9 -2Z',shade(30,'#123359','#337bb5','#11375d'));
+  shape('M-26 8 Q0 14 26 8 L25 11 Q0 17 -25 11Z','#69dbcc');
+  shape('M-19 53 Q0 56 19 53 L19 58 H-19Z','#18283b');
+  view.restore();
+  for(const sign of [-1,1]){
+    const shoulder=at(sign*.272,0,1.36+bob),elbow=at(sign*.33,-sign*swing*.14,1.09+bob);
+    const hand=at(sign*.32,.09-sign*swing*.27,.86+bob);
+    limb(shoulder,elbow,.155,'#ab6544');limb(elbow,hand,.125,'#c9865e');
+    limb(hand,at(sign*.32,.1-sign*swing*.27,.8+bob),.102,'#b77351');
+    limb(shoulder,at(sign*.308,-sign*swing*.07,1.24+bob),.19,sign<0?'#28659b':'#1c5186');
+  }
+  limb(neck,at(0,0,1.54+bob),.18,'#995639');
+  view.save();view.translate(...at(0,0,1.59+bob));view.scale(unit/94,unit/94);
+  for(const side of [-1,1])oval(side*11,1,2.4,4,'#ba7450');
+  shape('M-11 -7 Q0 -17 11 -7 L10 6 Q8 13 3 15 H-3 Q-9 12 -10 6Z',shade(11,'#aa6243','#e5a678','#ad6647'));
+  if(p.facing){
+    shape('M-10 4 Q0 18 10 4 Q8 16 0 16 Q-9 15 -10 4','#674135');
+    for(const side of [-1,1]){
+      view.save();view.scale(side,1);
+      shape('M1 -3 L7 -5 L9 -3 L2 -1Z','#35272a');
+      oval(5,0,2.6,1.1,'#ffecdb');oval(4.7,0,1.1,1.2,'#204144');
+      view.restore();
+    }
+    shape('M0 0 L-2 5 L2 5Z','#aa5c42');
+    shape('M-4 8 Q0 9 4 8 Q0 11 -4 8','#703f38');
+    shape('M-11 0 L-12 -11 L-7 -16 L-8 -19 L2 -17 L9 -18 L13 -10 L11 0 L8 -8 L-7 -6Z','#29232a');
+  }else{
+    shape('M-11 4 L-12 -10 L-8 -16 L-9 -19 L1 -17 L7 -19 L12 -11 L11 4 L8 11 Q0 14 -8 11Z',shade(11,'#211d24','#443635','#201e24'));
+    shape('M-10 -9 L-5 -15 L6 -16 L-2 -13Z','#5d4a43');
+  }
+  view.restore();
   view.restore();
 }
 function stepExplore(now){
@@ -3976,6 +4016,7 @@ function stepExplore(now){
   const delta=matchMedia('(prefers-reduced-motion: reduce)').matches?1:dt*5;
   p.crouch+=clamp(target-p.crouch,-delta,delta);
   const sprint=p.running||key('ShiftLeft')||key('ShiftRight');
+  if(forward||side)p.facing=forward<0;
   const pace=p.crouched?.9:sprint?5:1.75;
   const length=Math.max(1,Math.hypot(forward,side));
   const ux=(Math.cos(p.angle)*forward-Math.sin(p.angle)*side)/length;
