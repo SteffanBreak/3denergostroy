@@ -3642,8 +3642,8 @@ function initAvatarBridge(){
     const root=new THREE.Group();scene.add(root);
     const shadow=new THREE.Mesh(new THREE.CircleGeometry(.52,28),new THREE.MeshBasicMaterial({color:0x07121e,transparent:true,opacity:.2,depthWrite:false}));
     shadow.rotation.x=-Math.PI/2;shadow.scale.set(1.45,.7,1);root.add(shadow);
-    const loader=new GLTFLoader(),cache=new Map();
-    let activeId='',activeModel=null,loading=null;
+    const loader=new GLTFLoader(),cache=new Map(),loadingById=new Map(),failed=new Set();
+    let activeId='',activeModel=null,selectionToken=0,visualAngle=null;
     function attach(model){
       if(activeModel===model)return;
       if(activeModel)root.remove(activeModel);
@@ -3679,7 +3679,7 @@ function initAvatarBridge(){
       });
       model.userData.motionAnimation={parts};
     }
-    function animateLegs(model,phase,amplitude){
+    function animateLegs(model,phase,amplitude,crouch=0,jump=0){
       const data=model.userData.motionAnimation;if(!data)return;
       const hipY=-.08;
       for(const part of data.parts){
@@ -3691,18 +3691,29 @@ function initAvatarBridge(){
           const side=meta[i*5+1],swing=Math.sin(phase+(side>0?0:Math.PI)),angle=swing*amplitude*w;
           const dy=y-hipY,c=Math.cos(angle),s=Math.sin(angle);
           const foot=clamp((-y-.42)/.5,0,1)*w,scale=clamp(amplitude/.28,0,2);
-          pos[i*3]=x+side*swing*.035*scale*foot;
-          pos[i*3+1]=hipY+dy*c-z*s+Math.max(0,swing)*.11*scale*foot;
+          pos[i*3]=x+side*swing*.055*scale*foot;
+          pos[i*3+1]=hipY+dy*c-z*s+Math.max(0,swing)*.16*scale*foot;
           pos[i*3+2]=z*c+dy*s;
+          if(crouch){
+            const floorY=-.95,compressed=1-.24*crouch;
+            const knee=clamp((y+.8)/.38,0,1)*clamp((-.12-y)/.5,0,1)*w;
+            pos[i*3+1]=floorY+(pos[i*3+1]-floorY)*compressed;
+            pos[i*3+2]+=.2*crouch*knee;
+          }
+          if(jump){
+            const knee=clamp((-y-.14)/.7,0,1)*w;
+            pos[i*3+1]+=.14*jump*knee;
+            pos[i*3+2]+=.16*jump*knee;
+          }
         }
         part.attr.needsUpdate=true;
       }
     }
-    function animateArmsAndHead(model,phase,armAmplitude,headPhase,walking){
+    function animateArmsAndHead(model,phase,armAmplitude,headPhase,walking,jump=0){
       const data=model.userData.motionAnimation;if(!data)return;
       const shoulderY=.42,headY=.46;
-      const headYaw=Math.sin(headPhase*.34)*.06+(walking?Math.sin(phase)*.035:0);
-      const headPitch=Math.sin(headPhase*.55)*.018+(walking?Math.sin(phase)*.024:0);
+      const headYaw=Math.sin(headPhase*.34)*.075+(walking?Math.sin(phase)*.05:0);
+      const headPitch=Math.sin(headPhase*.55)*.025+(walking?Math.sin(phase)*.035:0)-jump*.045;
       for(const part of data.parts){
         const pos=part.attr.array,base=part.base,meta=part.meta;
         for(let i=0;i<part.attr.count;i++){
@@ -3710,10 +3721,10 @@ function initAvatarBridge(){
           const arm=meta[i*5+2],head=meta[i*5+4];
           let px=x,py=y,pz=z;
           if(arm>.001&&armAmplitude){
-            const side=meta[i*5+3],swing=Math.sin(phase+(side>0?Math.PI:0))*armAmplitude*arm;
+            const side=meta[i*5+3],swing=Math.sin(phase+(side>0?Math.PI:0))*armAmplitude*arm-jump*.22*arm;
             const dy=y-shoulderY,c=Math.cos(swing),s=Math.sin(swing);
             py=shoulderY+dy*c-z*s;pz=z*c+dy*s;
-            px=x+side*Math.sin(phase+(side>0?Math.PI:0))*.022*arm;
+            px=x+side*Math.sin(phase+(side>0?Math.PI:0))*.04*arm;
           }
           if(head>.001){
             const yaw=headYaw*head,pitch=headPitch*head,cy=Math.cos(yaw),sy=Math.sin(yaw);
@@ -3726,19 +3737,35 @@ function initAvatarBridge(){
         part.attr.needsUpdate=true;
       }
     }
+    function loadModel(id){
+      if(cache.has(id))return Promise.resolve(cache.get(id));
+      if(failed.has(id))return Promise.reject(Error('Модель уже помечена как недоступная: '+id));
+      if(loadingById.has(id))return loadingById.get(id);
+      const request=loader.loadAsync('/assets/walk-models/'+outfits[id].model).then(gltf=>{
+        normalize(gltf.scene);prepareMotionAnimation(gltf.scene);cache.set(id,gltf.scene);return gltf.scene;
+      }).catch(error=>{failed.add(id);throw error}).finally(()=>loadingById.delete(id));
+      loadingById.set(id,request);return request;
+    }
+    function prefetchModels(except){
+      for(const [id,outfit] of Object.entries(outfits)){
+        if(!outfit.model||id===except||cache.has(id)||loadingById.has(id)||failed.has(id))continue;
+        loadModel(id).catch(error=>console.warn('Не удалось заранее загрузить GLB '+id,error));
+      }
+    }
     async function select(id){
-      if(!outfits[id]?.model)return;
-      if(activeId===id&&activeModel)return;
-      activeId=id;
+      if(!outfits[id]?.model||failed.has(id))return;
+      if(activeId===id&&(activeModel||loadingById.has(id)))return;
+      const token=++selectionToken;activeId=id;
       if(activeModel){root.remove(activeModel);activeModel=null}
-      if(cache.has(id)){attach(cache.get(id));if(player)showExplore();return}
-      if(loading)await loading;
-      if(cache.has(id)){attach(cache.get(id));if(player)showExplore();return}
-      loading=loader.loadAsync('/assets/walk-models/'+outfits[id].model).then(gltf=>{
-        normalize(gltf.scene);prepareMotionAnimation(gltf.scene);cache.set(id,gltf.scene);
-        if(activeId===id){attach(gltf.scene);if(player)showExplore()}
-      }).catch(error=>console.warn('Не удалось загрузить GLB '+id,error)).finally(()=>{loading=null});
-      await loading;
+      try{
+        const model=await loadModel(id);
+        if(token!==selectionToken||activeId!==id)return;
+        attach(model);if(player)showExplore();
+        setTimeout(()=>prefetchModels(id),250);
+      }catch(error){
+        if(token===selectionToken)console.warn('Не удалось загрузить GLB '+id,error);
+        if(token===selectionToken&&player)showExplore();
+      }
     }
     let animFrame=0,animClock=0,lastAnimTime=0,lastView=null;
     function renderAvatar(p,pose,w,h,dt){
@@ -3748,19 +3775,25 @@ function initAvatarBridge(){
       const focal=Math.min(w*.86,h*.92);camera.fov=2*Math.atan(h/(2*focal))*180/Math.PI;camera.updateProjectionMatrix();
       camera.position.set(pose.x,pose.eye,pose.y);
       camera.lookAt(pose.x+Math.cos(p.angle)*5,pose.eye+Math.tan(-pose.pitch)*5,pose.y+Math.sin(p.angle)*5);
-      root.position.set(p.x,p.height-p.air,p.y);
-      root.rotation.y=-p.angle-Math.PI/2+(p.facing?0:Math.PI);
-      const moving=p.stride>0,sprinting=p.sprint||p.running;
-      const phase=moving?p.phase:animClock*2.15;
-      const bob=moving?Math.abs(Math.sin(phase))*(sprinting?.032:.018):Math.sin(phase)*.006;
+      root.position.set(p.x,p.height,p.y);shadow.position.y=-p.air;
+      const targetAngle=-p.angle-Math.PI/2+(p.facing?0:Math.PI);
+      if(visualAngle===null)visualAngle=targetAngle;
+      const turnDelta=Math.atan2(Math.sin(targetAngle-visualAngle),Math.cos(targetAngle-visualAngle));
+      const turnRate=p.stride>0?(p.sprint||p.running?12:9):7;
+      visualAngle+=turnDelta*(1-Math.exp(-Math.max(0,dt)*turnRate));
+      root.rotation.y=visualAngle;
+      const moving=p.stride>0,sprinting=p.sprint||p.running,jumping=p.air>0||p.vz>0;
+      const jumpBlend=clamp(Math.max(p.air/.45,p.vz>0?.35:0),0,1);
+      const phase=moving?p.phase:(jumping?animClock*3.2:animClock*2.15);
+      const bob=jumping?0:(moving?Math.abs(Math.sin(phase))*(sprinting?.032:.018):Math.sin(phase)*.006);
       const sway=moving?Math.sin(phase)*(sprinting?.032:.018):Math.sin(phase*.5)*.008;
       root.position.y+=bob;root.position.x+=sway*.12;
       activeModel.rotation.z=sway;
-      activeModel.rotation.x=p.air?clamp(-p.vz*.018,-.16,.16):(moving?-(sprinting?.045:.022):0);
-      const legAmplitude=moving?(sprinting?.42:.28)*(1-.35*p.crouch):p.air?.1:0;
-      animateLegs(activeModel,phase,legAmplitude);
-      const armAmplitude=moving?(sprinting?.35:.23)*(1-.25*p.crouch):p.air?.08:0;
-      animateArmsAndHead(activeModel,phase,armAmplitude,moving?phase:animClock*2.15,moving);
+      activeModel.rotation.x=jumping?clamp(-p.vz*.035,-.28,.28):(moving?-(sprinting?.045:.022):0);
+      const legAmplitude=moving?(sprinting?.85:.55)*(1-.35*p.crouch):p.air?.18:0;
+      animateLegs(activeModel,phase,legAmplitude,p.crouch,jumpBlend);
+      const armAmplitude=moving?(sprinting?.7:.45)*(1-.25*p.crouch):p.air?.16:0;
+      animateArmsAndHead(activeModel,phase,armAmplitude,moving?phase:animClock*2.15,moving,jumpBlend);
       const scale=activeModel.userData.baseScale||1;
       const breath=moving?0:Math.sin(animClock*2.15)*.006;
       activeModel.scale.set(scale*(1-breath*.35),scale*(1-.18*p.crouch+breath),scale*(1-breath*.35));
@@ -3775,15 +3808,21 @@ function initAvatarBridge(){
       animFrame=requestAnimationFrame(animateAvatar);
     }
     function update(p,pose,w,h){
-      if(!p?.third||!activeModel||activeId!==avatarSelect.value){
+      if(!p?.third){
         avatarWorld.hidden=true;if(animFrame){cancelAnimationFrame(animFrame);animFrame=0}
-        if(p?.third)select(avatarSelect.value);return false;
+        return false;
+      }
+      if(failed.has(avatarSelect.value)){
+        avatarWorld.hidden=true;return false;
+      }
+      if(!activeModel||activeId!==avatarSelect.value){
+        avatarWorld.hidden=true;select(avatarSelect.value);return true;
       }
       lastView={p,pose,w,h};lastAnimTime=performance.now();renderAvatar(p,pose,w,h,0);
       if(!animFrame)animFrame=requestAnimationFrame(animateAvatar);
       return true;
     }
-    function dispose(){cache.clear();root.clear();gl.dispose();avatarWorld.hidden=true}
+    function dispose(){selectionToken++;cache.clear();loadingById.clear();root.clear();gl.dispose();avatarWorld.hidden=true}
     return {select,update,dispose};
   }).then(bridge=>{avatarBridge=bridge;if(bridge)bridge.select(avatarSelect.value);if(player)showExplore();return bridge}).catch(error=>{console.warn('GLB renderer unavailable',error);return null});
   return avatarBridgePromise;
