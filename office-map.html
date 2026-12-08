@@ -512,7 +512,9 @@
 #office-atlas .exploring .walk-exit{right:12px;top:12px;padding:12px}
 #office-atlas .exploring .walk-help{bottom:18px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:9px 16px}
 #office-atlas .exploring .walk-pad{bottom:24px;left:24px;width:108px;height:108px;justify-content:center;touch-action:none;border-radius:50%;background:#10243b77}
-#office-atlas .walk-posture{display:none}
+#office-atlas .walk-posture,#office-atlas .walk-avatar{display:none}
+#office-atlas[data-theme] dialog.exploring .walk-avatar{display:block;position:absolute;top:68px;left:12px;background:#10243bea;color:white;border:1px solid #ffffff50;border-radius:18px;padding:8px 12px;font-size:14px}
+@media(max-height:360px){#office-atlas .exploring .walk-pad{bottom:8px;width:86px;height:86px}}
 @media(any-pointer:coarse),(max-width:930px){
   #office-atlas dialog.exploring .walk-posture{display:grid;position:absolute;right:12px;top:64px;gap:7px}
   #office-atlas[data-theme] dialog.exploring .walk-posture button{border-radius:22px;background:#10243bea;color:white;min-height:44px}
@@ -3518,6 +3520,21 @@ const faceButton=action('Лицом',()=>{
   player.facing=!player.facing;showExplore();
 });
 walkBar.append(level,cameraButton,faceButton);
+const avatarSelect=dom('select',null,'walk-avatar');
+avatarSelect.setAttribute('aria-label','Персонаж');
+const outfits={
+  atlas:{name:'Атлет',width:1,shirt:['#123359','#337bb5','#11375d'],trim:'#69dbcc',skin:['#aa6243','#e5a678','#ad6647'],hair:'#29232a'},
+  dancer:{name:'Танцор',width:.89,shirt:['#652454','#d94c79','#812448'],trim:'#ffce82',skin:['#a36044','#ffc490','#bc7952'],hair:'#78381e'},
+  titan:{name:'Силач',width:1.19,shirt:['#243238','#39766a','#162f36'],trim:'#ffb542',skin:['#55302a','#a46143','#693a2d'],hair:'#181920'}
+};
+for(const [id,o] of Object.entries(outfits))avatarSelect.add(new Option(o.name,id));
+const avatarKey='office-atlas.walk.avatar';
+try{const id=localStorage.getItem(avatarKey);if(Object.hasOwn(outfits,id))avatarSelect.value=id}catch{}
+avatarSelect.onchange=()=>{
+  try{localStorage.setItem(avatarKey,avatarSelect.value)}catch{}
+  player.third=true;player.facing=true;screen.focus();showExplore();
+};
+
 const pad=dom('div',null,'walk-pad'),knob=dom('span');
 pad.append(knob);
 const help=dom('div','WASD · Shift — бег · Пробел — прыжок · C — присесть · стрелки или перетаскивание — обзор · V — камера · Esc — выход','walk-help');
@@ -3552,7 +3569,7 @@ jumpButton.onpointerdown=e=>{
 jumpButton.onlostpointercapture=()=>held.delete('TouchJump');
 jumpButton.onclick=e=>{if(!e.detail&&player){player.jumpQueued=true;wake()}};
 posture.append(runButton,jumpButton,squat);
-tour.append(walkBar,pad,help,posture);
+tour.append(walkBar,avatarSelect,pad,help,posture);
 let player=null,look=null,stick=null,freeFrame=0,lastTick=0;
 const held=new Set();
 function stairAt(f,x,y){
@@ -3939,6 +3956,7 @@ function showExplore(){
   renderWalk(null,0,p.scene,pose);
 }
 function drawWalker(projectWorld,focal,back){
+  const outfit=outfits[avatarSelect.value],build=outfit.width;
   const p=player,c=Math.cos(p.angle),s=Math.sin(p.angle);
   const at=(u,v,z)=>{
     if(z>.8){v+=(z-1.33)*.36*p.crouch;z-=.48*p.crouch}
@@ -3970,22 +3988,22 @@ function drawWalker(projectWorld,focal,back){
     g.addColorStop(0,a);g.addColorStop(.42,b);g.addColorStop(1,c);return g;
   }
   const neck=at(0,0,1.44+bob),waist=at(0,0,.9+bob);
-  view.save();view.translate(...neck);view.scale(unit/100,(waist[1]-neck[1])/54);
-  shape('M-9 -2 Q-34 0 -29 14 L-20 37 L-19 54 Q0 58 19 54 L20 37 L29 14 Q34 0 9 -2Z',shade(30,'#123359','#337bb5','#11375d'));
-  shape('M-26 8 Q0 14 26 8 L25 11 Q0 17 -25 11Z','#69dbcc');
+  view.save();view.translate(...neck);view.scale(build*unit/100,(waist[1]-neck[1])/54);
+  shape('M-9 -2 Q-34 0 -29 14 L-20 37 L-19 54 Q0 58 19 54 L20 37 L29 14 Q34 0 9 -2Z',shade(30,...outfit.shirt));
+  shape('M-26 8 Q0 14 26 8 L25 11 Q0 17 -25 11Z',outfit.trim);
   shape('M-19 53 Q0 56 19 53 L19 58 H-19Z','#18283b');
   view.restore();
   for(const sign of [-1,1]){
-    const shoulder=at(sign*.272,0,1.36+bob),elbow=at(sign*.33,-sign*swing*.14,1.09+bob);
-    const hand=at(sign*.32,.09-sign*swing*.27,.86+bob);
-    limb(shoulder,elbow,.155,'#ab6544');limb(elbow,hand,.125,'#c9865e');
-    limb(hand,at(sign*.32,.1-sign*swing*.27,.8+bob),.102,'#b77351');
-    limb(shoulder,at(sign*.308,-sign*swing*.07,1.24+bob),.19,sign<0?'#28659b':'#1c5186');
+    const shoulder=at(sign*build*.272,0,1.36+bob),elbow=at(sign*build*.33,-sign*swing*.14,1.09+bob);
+    const hand=at(sign*build*.32,.09-sign*swing*.27,.86+bob);
+    limb(shoulder,elbow,.155*build,outfit.skin[0]);limb(elbow,hand,.125*build,outfit.skin[1]);
+    limb(hand,at(sign*build*.32,.1-sign*swing*.27,.8+bob),.102,outfit.skin[2]);
+    limb(shoulder,at(sign*build*.308,-sign*swing*.07,1.24+bob),.19*build,outfit.shirt[1]);
   }
-  limb(neck,at(0,0,1.54+bob),.18,'#995639');
+  limb(neck,at(0,0,1.54+bob),.18,outfit.skin[0]);
   view.save();view.translate(...at(0,0,1.59+bob));view.scale(unit/94,unit/94);
-  for(const side of [-1,1])oval(side*11,1,2.4,4,'#ba7450');
-  shape('M-11 -7 Q0 -17 11 -7 L10 6 Q8 13 3 15 H-3 Q-9 12 -10 6Z',shade(11,'#aa6243','#e5a678','#ad6647'));
+  for(const side of [-1,1])oval(side*11,1,2.4,4,outfit.skin[2]);
+  shape('M-11 -7 Q0 -17 11 -7 L10 6 Q8 13 3 15 H-3 Q-9 12 -10 6Z',shade(11,...outfit.skin));
   if(p.facing){
     shape('M-10 4 Q0 18 10 4 Q8 16 0 16 Q-9 15 -10 4','#674135');
     for(const side of [-1,1]){
@@ -3996,10 +4014,18 @@ function drawWalker(projectWorld,focal,back){
     }
     shape('M0 0 L-2 5 L2 5Z','#aa5c42');
     shape('M-4 8 Q0 9 4 8 Q0 11 -4 8','#703f38');
-    shape('M-11 0 L-12 -11 L-7 -16 L-8 -19 L2 -17 L9 -18 L13 -10 L11 0 L8 -8 L-7 -6Z','#29232a');
+    shape('M-11 0 L-12 -11 L-7 -16 L-8 -19 L2 -17 L9 -18 L13 -10 L11 0 L8 -8 L-7 -6Z',outfit.hair);
   }else{
-    shape('M-11 4 L-12 -10 L-8 -16 L-9 -19 L1 -17 L7 -19 L12 -11 L11 4 L8 11 Q0 14 -8 11Z',shade(11,'#211d24','#443635','#201e24'));
+    shape('M-11 4 L-12 -10 L-8 -16 L-9 -19 L1 -17 L7 -19 L12 -11 L11 4 L8 11 Q0 14 -8 11Z',outfit.hair);
     shape('M-10 -9 L-5 -15 L6 -16 L-2 -13Z','#5d4a43');
+  }
+  if(build<1){
+    for(let i=-2;i<=2;i++)oval(i*5,-14+Math.abs(i)*1.5,5,6,outfit.hair);
+    oval(0,-20,7,5,'#934b2b');
+  }else if(build>1){
+    shape('M-13 -6 L-13 -15 Q0 -25 13 -15 L13 -6Z','#e7a12d');
+    shape('M-14 -9 H14 V-5 H-14Z','#714126');
+    if(p.facing)shape('M-10 5 L-5 10 H5 L10 5 L8 15 L0 18 L-8 15Z',outfit.hair);
   }
   view.restore();
   view.restore();
@@ -4068,7 +4094,7 @@ function stopControls(){
 }
 window.addEventListener('blur',stopControls);
 tour.addEventListener('keydown',e=>{
-  if(!player||e.target===level)return;
+  if(!player||e.target===level||e.target===avatarSelect)return;
   if(!liftMenu.hidden)return;
   if(e.code==='KeyE'&&nearLift()){e.preventDefault();openLift();return}
   if(e.code==='Space'){e.preventDefault();if(!e.repeat)startJump('Space');return}
