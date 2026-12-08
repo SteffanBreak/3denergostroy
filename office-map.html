@@ -3526,9 +3526,9 @@ const outfits={
   atlas:{name:'Атлет',width:1,shirt:['#123359','#337bb5','#11375d'],trim:'#69dbcc',skin:['#aa6243','#e5a678','#ad6647'],hair:'#29232a',shorts:'#24364d',shoes:'#152033',hairStyle:'short'},
   dancer:{name:'Танцор',width:.89,shirt:['#652454','#d94c79','#812448'],trim:'#ffce82',skin:['#a36044','#ffc490','#bc7952'],hair:'#78381e',shorts:'#30445b',shoes:'#152033',hairStyle:'curl'},
   titan:{name:'Силач',width:1.19,shirt:['#243238','#39766a','#162f36'],trim:'#ffb542',skin:['#55302a','#a46143','#693a2d'],hair:'#181920',shorts:'#24364d',shoes:'#152033',hairStyle:'cap'},
-  kali:{name:'Силовой атлет',width:1.23,shirt:['#20242c','#596270','#16191f'],trim:'#d6a94f',skin:['#69402f','#bd805e','#7c4a34'],hair:'#17171b',shorts:'#20242c',shoes:'#11151d',hairStyle:'shaved',sleeveless:true},
-  rico:{name:'Танцевальный атлет',width:1.03,shirt:['#7b102b','#e01842','#641026'],trim:'#f5d477',skin:['#713d30','#c48768','#87503c'],hair:'#292027',shorts:'#d5223e',shoes:'#f1e7d3',hairStyle:'wave'},
-  billy:{name:'Ретро-силач',width:1.17,shirt:['#4b2319','#bb6a35','#351713'],trim:'#f3b84c',skin:['#633728','#b97650','#754431'],hair:'#27222a',shorts:'#282f42',shoes:'#171c29',hairStyle:'flat',sleeveless:true}
+  kali:{name:'Кали Масл · стилизация',width:1.23,shirt:['#20242c','#596270','#16191f'],trim:'#d6a94f',skin:['#69402f','#bd805e','#7c4a34'],hair:'#17171b',shorts:'#20242c',shoes:'#11151d',hairStyle:'shaved',faceStyle:'square',beard:'short',sleeveless:true},
+  rico:{name:'Рикардо Милос · стилизация',width:1.03,shirt:['#7b102b','#e01842','#641026'],trim:'#f5d477',skin:['#713d30','#c48768','#87503c'],hair:'#292027',shorts:'#d5223e',shoes:'#f1e7d3',hairStyle:'wave',faceStyle:'sharp',bandana:'#a51f36'},
+  billy:{name:'Билли · гачимучи стиль',width:1.17,shirt:['#4b2319','#bb6a35','#351713'],trim:'#f3b84c',skin:['#633728','#b97650','#754431'],hair:'#27222a',shorts:'#282f42',shoes:'#171c29',hairStyle:'flat',faceStyle:'broad',beard:'full',bald:true,sleeveless:true}
 };
 for(const [id,o] of Object.entries(outfits))avatarSelect.add(new Option(o.name,id));
 const avatarKey='office-atlas.walk.avatar';
@@ -4006,35 +4006,44 @@ function drawWalker(projectWorld,focal,back){
   limb(neck,at(0,0,1.54+bob),.18,outfit.skin[0]);
   view.save();view.translate(...at(0,0,1.59+bob));view.scale(unit/94,unit/94);
   for(const side of [-1,1])oval(side*11,1,2.4,4,outfit.skin[2]);
-  shape('M-11 -7 Q0 -17 11 -7 L10 6 Q8 13 3 15 H-3 Q-9 12 -10 6Z',shade(11,...outfit.skin));
+  const facePath=outfit.faceStyle==='square'
+    ?'M-13 -6 Q0 -18 13 -6 L12 7 Q8 17 0 18 Q-8 17 -12 7Z'
+    :outfit.faceStyle==='broad'
+      ?'M-14 -6 Q0 -17 14 -6 L13 7 Q8 16 0 18 Q-8 16 -13 7Z'
+      :outfit.faceStyle==='sharp'
+        ?'M-10 -7 Q0 -17 10 -7 L9 6 Q7 14 0 17 Q-7 14 -9 6Z'
+        :'M-11 -7 Q0 -17 11 -7 L10 6 Q8 13 3 15 H-3 Q-9 12 -10 6Z';
+  shape(facePath,shade(outfit.faceStyle==='broad'?14:11,...outfit.skin));
   if(p.facing){
     shape('M-10 4 Q0 18 10 4 Q8 16 0 16 Q-9 15 -10 4','#674135');
     for(const side of [-1,1]){
       view.save();view.scale(side,1);
-      shape('M1 -3 L7 -5 L9 -3 L2 -1Z','#35272a');
-      oval(5,0,2.6,1.1,'#ffecdb');oval(4.7,0,1.1,1.2,'#204144');
+      shape(outfit.faceStyle==='sharp'?'M1 -4 L7 -5 L9 -3 L2 -1Z':'M1 -3 L7 -5 L9 -3 L2 -1Z','#35272a');
+      oval(5,0,2.6,1.1,'#ffecdb');oval(4.7,0,1.1,1.2,outfit.faceStyle==='sharp'?'#6fd6cf':'#204144');
       view.restore();
     }
     shape('M0 0 L-2 5 L2 5Z','#aa5c42');
     shape('M-4 8 Q0 9 4 8 Q0 11 -4 8','#703f38');
-    shape('M-11 0 L-12 -11 L-7 -16 L-8 -19 L2 -17 L9 -18 L13 -10 L11 0 L8 -8 L-7 -6Z',outfit.hair);
+    if(outfit.beard)shape(outfit.beard==='full'?'M-12 3 Q0 16 12 3 L9 14 Q0 21 -9 14Z':'M-9 7 Q0 15 9 7 L7 13 Q0 17 -7 13Z','#3a2a27');
+    if(outfit.bandana)shape('M-12 -8 Q0 -13 12 -8 L11 -3 Q0 -7 -11 -3Z',outfit.bandana);
+    if(!outfit.bald)shape('M-11 0 L-12 -11 L-7 -16 L-8 -19 L2 -17 L9 -18 L13 -10 L11 0 L8 -8 L-7 -6Z',outfit.hair);
   }else{
-    shape('M-11 4 L-12 -10 L-8 -16 L-9 -19 L1 -17 L7 -19 L12 -11 L11 4 L8 11 Q0 14 -8 11Z',outfit.hair);
+    if(!outfit.bald)shape('M-11 4 L-12 -10 L-8 -16 L-9 -19 L1 -17 L7 -19 L12 -11 L11 4 L8 11 Q0 14 -8 11Z',outfit.hair);
     shape('M-10 -9 L-5 -15 L6 -16 L-2 -13Z','#5d4a43');
   }
-  if(outfit.hairStyle==='curl'){
+  if(!outfit.bald&&outfit.hairStyle==='curl'){
     for(let i=-2;i<=2;i++)oval(i*5,-14+Math.abs(i)*1.5,5,6,outfit.hair);
     oval(0,-20,7,5,'#934b2b');
-  }else if(outfit.hairStyle==='cap'){
+  }else if(!outfit.bald&&outfit.hairStyle==='cap'){
     shape('M-13 -6 L-13 -15 Q0 -25 13 -15 L13 -6Z','#e7a12d');
     shape('M-14 -9 H14 V-5 H-14Z','#714126');
     if(p.facing)shape('M-10 5 L-5 10 H5 L10 5 L8 15 L0 18 L-8 15Z',outfit.hair);
-  }else if(outfit.hairStyle==='shaved'){
+  }else if(!outfit.bald&&outfit.hairStyle==='shaved'){
     shape('M-11 -1 Q-10 -13 0 -16 Q10 -13 11 -1 L8 -8 L-8 -8Z','#322a2b');
-  }else if(outfit.hairStyle==='wave'){
+  }else if(!outfit.bald&&outfit.hairStyle==='wave'){
     shape('M-12 0 L-14 -11 Q-6 -22 3 -18 L12 -11 L11 4 L7 -8 L0 -13 L-9 -7Z',outfit.hair);
     shape('M-10 -11 Q-4 -20 7 -16 L2 -12Z','#564047');
-  }else if(outfit.hairStyle==='flat'){
+  }else if(!outfit.bald&&outfit.hairStyle==='flat'){
     shape('M-12 -1 L-12 -13 Q0 -21 12 -13 L11 1 L7 -8 L-7 -8Z',outfit.hair);
   }
   view.restore();
