@@ -3669,19 +3669,44 @@ function initAvatarBridge(){
       }).catch(error=>console.warn('Не удалось загрузить GLB '+id,error)).finally(()=>{loading=null});
       await loading;
     }
-    function update(p,pose,w,h){
-      if(!p?.third||!activeModel||activeId!==avatarSelect.value){avatarWorld.hidden=true;if(p?.third)select(avatarSelect.value);return false}
+    let animFrame=0,animClock=0,lastAnimTime=0,lastView=null;
+    function renderAvatar(p,pose,w,h,dt){
+      if(!activeModel)return;
+      animClock+=dt;
       avatarWorld.hidden=false;gl.setSize(w,h,false);camera.aspect=w/Math.max(1,h);
       const focal=Math.min(w*.86,h*.92);camera.fov=2*Math.atan(h/(2*focal))*180/Math.PI;camera.updateProjectionMatrix();
       camera.position.set(pose.x,pose.eye,pose.y);
       camera.lookAt(pose.x+Math.cos(p.angle)*5,pose.eye+Math.tan(-pose.pitch)*5,pose.y+Math.sin(p.angle)*5);
       root.position.set(p.x,p.height-p.air,p.y);
       root.rotation.y=-p.angle-Math.PI/2+(p.facing?0:Math.PI);
-      const moving=p.stride>0,bob=moving?Math.abs(Math.sin(p.phase))*.018:0;
-      root.position.y+=bob;activeModel.rotation.z=moving?Math.sin(p.phase)*.018:0;
-      const scale=activeModel.userData.baseScale||1;activeModel.scale.y=scale*(1-.18*p.crouch);
+      const moving=p.stride>0,sprinting=p.sprint||p.running;
+      const phase=moving?p.phase:animClock*2.15;
+      const bob=moving?Math.abs(Math.sin(phase))*(sprinting?.032:.018):Math.sin(phase)*.006;
+      const sway=moving?Math.sin(phase)*(sprinting?.032:.018):Math.sin(phase*.5)*.008;
+      root.position.y+=bob;root.position.x+=sway*.12;
+      activeModel.rotation.z=sway;
+      activeModel.rotation.x=p.air?clamp(-p.vz*.018,-.16,.16):(moving?-(sprinting?.045:.022):0);
+      const scale=activeModel.userData.baseScale||1;
+      const breath=moving?0:Math.sin(animClock*2.15)*.006;
+      activeModel.scale.set(scale*(1-breath*.35),scale*(1-.18*p.crouch+breath),scale*(1-breath*.35));
       shadow.scale.x=1.35+.18*Math.min(1,p.air/.5);shadow.scale.z=.72+.12*Math.min(1,p.air/.5);
-      gl.render(scene,camera);return true;
+      gl.render(scene,camera);
+    }
+    function animateAvatar(now){
+      animFrame=0;
+      if(!lastView||!player?.third||!tour.open){avatarWorld.hidden=true;return}
+      const dt=Math.min(.05,Math.max(0,(now-lastAnimTime)/1000));lastAnimTime=now;
+      renderAvatar(lastView.p,lastView.pose,lastView.w,lastView.h,dt);
+      animFrame=requestAnimationFrame(animateAvatar);
+    }
+    function update(p,pose,w,h){
+      if(!p?.third||!activeModel||activeId!==avatarSelect.value){
+        avatarWorld.hidden=true;if(animFrame){cancelAnimationFrame(animFrame);animFrame=0}
+        if(p?.third)select(avatarSelect.value);return false;
+      }
+      lastView={p,pose,w,h};lastAnimTime=performance.now();renderAvatar(p,pose,w,h,0);
+      if(!animFrame)animFrame=requestAnimationFrame(animateAvatar);
+      return true;
     }
     function dispose(){cache.clear();root.clear();gl.dispose();avatarWorld.hidden=true}
     return {select,update,dispose};
@@ -3950,7 +3975,7 @@ function enterFloor(f,source){
   if(!spawn){tour.close();status('Не удалось найти свободное место для старта.');return}
   stopControls();
   const [x,y]=spawn.p;
-  player={x,y,grid,angle:0,pitch:.12,third:player?.third??true,phase:0,stride:0,air:0,vz:0,vx:0,vy:0,jumpQueued:false,crouch:player?.crouch||0,crouched:player?.crouched||false,running:player?.running||false,scene:walkScene(f)};
+  player={x,y,grid,angle:0,pitch:.12,third:player?.third??true,phase:0,stride:0,air:0,vz:0,vx:0,vy:0,jumpQueued:false,crouch:player?.crouch||0,crouched:player?.crouched||false,running:player?.running||false,sprint:false,scene:walkScene(f)};
   syncPosture();
   let best=0;
   for(let i=0;i<32;i++){
@@ -4163,6 +4188,7 @@ function stepExplore(now){
   const delta=matchMedia('(prefers-reduced-motion: reduce)').matches?1:dt*5;
   p.crouch+=clamp(target-p.crouch,-delta,delta);
   const sprint=p.running||key('ShiftLeft')||key('ShiftRight');
+  p.sprint=sprint;
   if(forward||side)p.facing=forward<0;
   const pace=p.crouched?.9:sprint?5:1.75;
   const length=Math.max(1,Math.hypot(forward,side));
