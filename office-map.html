@@ -828,7 +828,7 @@ function snapshotLayout(rev){
     if(JSON.stringify(o.ports)!==JSON.stringify(o.planPorts||[]))ports[id]=structuredClone(o.ports);
     if(o.x!==base[0]||o.y!==base[1]||(o.angle||0)!==base[2]||o.tag||o.customName||o.use||o.mount||Number.isFinite(o.height))outlets[id]=[o.x,o.y,o.angle||0,o.tag||'',o.customName||'',o.use||'',o.mount||'',o.height??null];
   }
-  return {rev,rows:snapshotRows(),printers:structuredClone(floorPrinters()),profiles:structuredClone(profiles),outlets,ports,
+  return {rev,rows:snapshotRows(),removedFurniture:[...removedFurniture],printers:structuredClone(floorPrinters()),profiles:structuredClone(profiles),outlets,ports,
     removed:[...originalSeats.keys()].filter(id=>!siteById.has(id))};
 }
 function restoreDetails(layout){
@@ -1014,10 +1014,14 @@ const layoutKey='office-atlas.workstations.v1';
 let committed={rev:0,rows:[]},editing=false,editLevel='basic',activeRoom='',foundPC=null;
 const gridsByFloor=new Map();
 let floorCache=null;
+const furnitureObjects=new Map();
+let removedFurniture=new Set();
+const furnitureVisible=s=>!removedFurniture.has(s.furnitureId);
 function invalidateFloor(){
   gridsByFloor.clear();floorCache=null;
 }
 function applyLayout(layout){
+  removedFurniture=new Set(Array.isArray(layout.removedFurniture)?layout.removedFurniture.filter(id=>typeof id==='string'):[]);
   invalidateFloor();
   for(let i=sites.length-1;i>=0;i--){
     if(sites[i].kind==='seat'||sites[i].kind==='printer'){siteById.delete(sites[i].id);sites.splice(i,1)}
@@ -1579,6 +1583,9 @@ function compactSeat(panel,seat){
   }
 
   const form=dom('div',null,'seat-form');panel.append(form);
+  const chair=dom('input');chair.type='checkbox';chair.checked=profile.chair;
+  chair.onchange=()=>{profile.chair=chair.checked;stationMeshes.delete(seat);invalidateFloor();draw()};
+  field(form,'Кресло у стола',chair);
   function row(title,parent=form){
     const group=dom('div',null,'seat-fields');
     if(title)group.append(dom('strong',title));
@@ -1726,6 +1733,12 @@ function renderInspector(){
   }
   if(isStand(o)){standCard(panel,o);return}
   if(o?.kind==='printer'){printerCard(panel,o);return}
+  if(o?.kind==='furniture'&&editing){
+    heading.textContent=o.label;
+    panel.append(action('Удалить '+o.label.toLowerCase(),()=>{
+      removedFurniture.add(o.id);state.selection=null;invalidateFloor();update();
+    },'remove'));return;
+  }
   if(seat){compactSeat(panel,o);return}
   if(editing){
     const objects=sites.filter(s=>s.floor===state.floor&&(state.mode!=='survey'||zoneFor(s)?.key===state.zone)&&(state.mode!=='room'||belongsToSurvey(s))&&(s.kind==='seat'||editLevel==='full'&&movableOutlet(s)));
@@ -1790,7 +1803,7 @@ function editUI(){
   el('.hint').textContent=editing?'Тяните стол, розетку или их метку. Пустое место сдвигает вид.':(state.mode==='plan'?'Тяните для сдвига · колесо — масштаб':'Левая кнопка — сдвиг · правая или Shift + перетаскивание — поворот и наклон · колесо — масштаб');
   if(editing&&editLevel==='basic'){
     picker.parentElement.hidden=true;
-    for(const key of ['add','empty','delete'])el('[data-edit='+key+']').hidden=true;
+    for(const key of ['add','empty'])el('[data-edit='+key+']').hidden=true;
     el('.hint').textContent='Выберите стол, чтобы изменить данные. Перетащите стол, чтобы переместить его.';
   }else for(const key of ['add','empty'])el('[data-edit='+key+']').hidden=false;
   if(editing){
@@ -1855,7 +1868,7 @@ function deskObstacles(desk){
   const floor=desk.floor;
   const height=Math.max(desk.profile.height,...stationMesh(desk).map(s=>s.z+s.h));
   const solidFootprints=solids=>solids
-    .filter(s=>s.z<height&&s.z+s.h>0&&s.mat!==palette.sill)
+    .filter(s=>furnitureVisible(s)&&s.z<height&&s.z+s.h>0&&s.mat!==palette.sill)
     .map(s=>s.corners);
   const fixed=solidFootprints([...geometry.get(floor).solids,...floorFurniture.get(floor),
     ...(floor===5?blockMesh():[])]);
@@ -2202,9 +2215,11 @@ function prepare(f){
   const [cx,cy,cu,cv]=l.car;
   rect(cx,cy,cu,cv,.105,.055,'cab');
   for(const [p,q] of [[[cx,cy],[cu,cv]],[[cu,cy],[cx,cv]]])add(...p,...q,.023,.162,.013,'frame');
-  for(const [px,py,w,d] of f.tables){
+  for(const [i,[px,py,w,d]] of f.tables.entries()){
+    const start=solids.length;
     rect(px,py,px+w,py+d,.68,.09,'wood');
     for(const off of [.12,.88])add(px+w*off,py+d*.12,px+w*off,py+d*.88,.08,0,.68,'leg');
+    registerFurniture('table-'+f.n+'-'+i,f.n,'Стол',px+w/2,py+d/2,solids.slice(start));
   }
   return {solids:f.n===5?solids.concat(furniture513):solids,shadows};
 }
@@ -2314,6 +2329,7 @@ function makeFurniture(r,station=null){
   centredBox(mesh,33.15,10.382,.025,.035,.07,2.01,0,'steel513');
   centredBox(mesh,33.15,10.385,1.38,.045,.035,.035,0,'steel513');
   centredBox(mesh,33.15,10.395,1.38,.07,2.075,.045,0,'trim513');
+  registerFurniture('cabinet-513',5,'Шкаф',33.15,10.64,mesh.slice());
   // Radiators follow the three actual facade bays, including its curved portion.
   for(const [a,b] of r.windows){
     const mid=(a+b)/2,xx=facadeX(mid)-.16,phi=Math.atan2(1,facadeX(mid+.1)*5-facadeX(mid-.1)*5)*180/Math.PI;
@@ -2408,6 +2424,7 @@ function paintSolids(solids,cam,z){
   };
   const w=canvas.clientWidth,h=canvas.clientHeight,visible=[];
   for(const s of solids){
+    if(!furnitureVisible(s))continue;
     const [x,y]=cam.p(s.x,s.y,z+s.z+s.h*.5);
     const radius=cam.k*((s.radius??=Math.hypot(s.corners[0][0]-s.x,s.corners[0][1]-s.y))+s.h*.5);
     if(x+radius< -renderMargin||x-radius>w+renderMargin||y+radius< -renderMargin||y-radius>h+renderMargin)continue;
@@ -2416,34 +2433,39 @@ function paintSolids(solids,cam,z){
   visible.sort((a,b)=>a.sortKey-b.sortKey||depth(a)-depth(b));
   for(const s of visible)solid(s,cam,z);
 }
-function roomFixtures(zone){
+function registerFurniture(id,floor,label,x,y,solids){
+  if(!solids.length)return;
+  const o={id,kind:'furniture',floor,label,x,y,solids};
+  furnitureObjects.set(id,o);siteById.set(id,o);
+  for(const s of solids)s.furnitureId=id;
+}
+function makeRoomFixture([type,x,y,w,angle,color]){
   const mesh=[];
-  for(const [type,x,y,w,angle,color] of zone.fixtures){
     const a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
     const box=(u,v,b,d,z,h,mat)=>centredBox(mesh,x+c*u-s*v,y+s*u+c*v,b,d,z,h,angle,mat);
     if(type==='board'){
       box(0,0,w,.04,1.03,.76,'steel513');box(0,-.023,w-.036,.008,1.05,.72,'trim513');
-      continue;
+      return mesh;
     }
     if(type==='meeting'){
       box(0,0,w,.71,.72,.05,color||'walnut');
       for(const sign of [-1,1])box(sign*(w/2-.065),0,.045,.62,0,.72,color||'walnut');
-      continue;
+      return mesh;
     }
     if(type==='visitor'){
       box(0,0,.43,.42,.42,.065,'mesh513');box(0,.195,.43,.05,.47,.38,'graphite');
       for(const u of [-.17,.17])for(const v of [-.15,.15])box(u,v,.035,.035,0,.42,'steel513');
-      continue;
+      return mesh;
     }
     if(type==='cabinet'){
       box(0,0,w,.43,.02,1.83,'closet513');
       for(const u of [-w/4,w/4])box(u,-.225,w/2-.018,.024,.06,1.75,'pale513');
-      continue;
+      return mesh;
     }
     if(type==='shelf'){
       for(const u of [-w/2+.025,w/2-.025])box(u,0,.05,.39,0,1.89,'oak513');
       for(let row=0;row<5;row++)box(0,0,w,.39,row*.46,.045,'oak513');
-      continue;
+      return mesh;
     }
     const rows=type==='low'?2:4,h=rows*.405+.06;
     box(0,.15,w,.045,.08,h,'closet513');
@@ -2458,8 +2480,15 @@ function roomFixtures(zone){
       }
     }
     box(0,0,w,.34,h+.045,.05,'pale513');
-  }
   return mesh;
+}
+function roomFixtures(zone){
+  const labels={board:'Доска',meeting:'Стол',visitor:'Стул',cabinet:'Шкаф',shelf:'Стеллаж',low:'Тумба'};
+  return zone.fixtures.flatMap((fixture,i)=>{
+    const [type,x,y]=fixture,mesh=makeRoomFixture(fixture);
+    registerFurniture('fixture-'+zone.floor+'-'+zone.key+'-'+i,zone.floor,labels[type]||'Стеллаж',x,y,mesh);
+    return mesh;
+  });
 }
 function nearRoomEdge(x,y,ring){
   let best=Infinity,edge=null;
@@ -2771,8 +2800,8 @@ function routeGrid(f){
   }
   // Use the same footprints as the map for cupboards, meeting tables and seats.
   for(const zone of surveyedZones.filter(z=>z.floor===f.n)){
-    for(const [kind,x,y,w,angle] of zone.fixtures){
-      if(kind==='board')continue;
+    for(const [i,[kind,x,y,w,angle]] of zone.fixtures.entries()){
+      if(kind==='board'||removedFurniture.has('fixture-'+zone.floor+'-'+zone.key+'-'+i))continue;
       const d=kind==='meeting'?.71:kind==='cabinet'?.43:kind==='visitor'?.42:.36;
       obstacle(corners(x,y,angle,-w/2,-d/2,w/2,d/2));
     }
@@ -2964,7 +2993,7 @@ function walkScene(f){
   }
   for(const o of floorPrinters())if(o.floor===f.n)addGroup(o.x,o.y,printerMesh(o));
   for(const seat of seats())if(seat.floor===f.n)addGroup(seat.x,seat.y,stationMesh(seat),seat);
-  for(const m of floorFurniture.get(f.n))addGroup(m.x,m.y,[m]);
+  for(const o of furnitureObjects.values())if(o.floor===f.n&&!removedFurniture.has(o.id))addGroup(o.x,o.y,o.solids);
   return {faces,groups,walls:f.arch.lines,depths:new Float32Array(128)};
 }
 function positionAlong(leg,distance){
@@ -3240,7 +3269,32 @@ function highlightDesk(cam){
   ctx.save();ctx.shadowColor=color;ctx.shadowBlur=8;
   polygon(points,color+'35','#13202d',5);polygon(points,null,color,2.5);ctx.restore();
 }
+function furnitureMarks(cam){
+  if(!editing)return;
+  const room=selectRoom(),plan=state.mode==='plan';
+  for(const o of furnitureObjects.values()){
+    if(o.floor!==state.floor||removedFurniture.has(o.id))continue;
+    if(state.mode==='survey'&&zoneFor(o)?.key!==state.zone)continue;
+    if(state.mode==='room'&&!inside([o.x,o.y],survey.boundary))continue;
+    if(room&&!furnitureInRoom(o,room))continue;
+    const active=state.selection===o.id;
+    if(plan||active)for(const s of o.solids){
+      const points=s.corners.map(p=>cam.p(...p,plan?0:s.z+s.h));
+      polygon(points,active?'#2dd4bf45':'#54718440',active?'#2dd4bf':'#45627d',active?2:1);
+    }
+    const [x,y]=cam.p(o.x,o.y,plan?0:Math.max(...o.solids.map(s=>s.z+s.h))+.08);
+    if(x>0&&y>0&&x<canvas.clientWidth&&y<canvas.clientHeight)hits.push({...badge(x,y,o.label,active),o});
+  }
+}
+function furnitureInRoom(o,room){
+  const zone=roomZones.get(room.id);
+  if(room===fieldRoom)return inside([o.x,o.y],survey.boundary);
+  if(zone?.roomIds.length===1)return inside([o.x,o.y],zone.boundary);
+  if(!roomContours.has(room.id))traceRooms(floors.get(room.floor));
+  return !!roomContours.get(room.id)?.some(ring=>inside([o.x,o.y],ring));
+}
 function paintMapDetails(cam){
+  furnitureMarks(cam);
   highlightDesk(cam);
   printerMarks(cam);
   paintOutlets(cam);
@@ -3300,6 +3354,7 @@ function canEditDesk(o){
 }
 function dragTarget(x,y){
   const hit=nearest(x,y);
+  if(hit?.o?.kind==='furniture')return null;
   if(hit?.o?.kind==='printer')return hit.o;
   if(editLevel==='full'&&movableOutlet(hit?.o))return hit.o;
   const desk=deskUnder(x,y);
@@ -3406,7 +3461,7 @@ canvas.onpointerup=e=>{
   }
   if(!previous.moved&&!previous.orbit&&!routing){
     const hit=nearest(...local(e));
-    if(hit?.o?.kind==='printer'){choose(hit.o);return}
+    if(hit?.o?.kind==='printer'||editing&&hit?.o?.kind==='furniture'){choose(hit.o);return}
     const point=local(e);
     for(const surface of deskSurfaces.slice().reverse()){
       const printer=surface.printers.find(p=>p.faces.some(face=>inside(point,face)));
