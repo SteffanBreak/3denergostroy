@@ -512,6 +512,12 @@
 #office-atlas .exploring .walk-exit{right:12px;top:12px;padding:12px}
 #office-atlas .exploring .walk-help{bottom:18px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:9px 16px}
 #office-atlas .exploring .walk-pad{bottom:24px;left:24px;width:108px;height:108px;justify-content:center;touch-action:none;border-radius:50%;background:#10243b77}
+#office-atlas .walk-posture{display:none}
+@media(any-pointer:coarse),(max-width:930px){
+  #office-atlas dialog.exploring .walk-posture{display:grid;position:absolute;right:12px;top:64px;gap:7px}
+  #office-atlas[data-theme] dialog.exploring .walk-posture button{border-radius:22px;background:#10243bea;color:white;min-height:44px}
+  #office-atlas[data-theme] dialog.exploring .walk-posture button[aria-pressed=true]{background:#2dd4bf;color:#082338}
+}
 #office-atlas .walk-pad span{width:38px;height:38px;border-radius:50%;background:#ffffffdb;pointer-events:none}
 @media(max-width:930px){#office-atlas .exploring .walk-help{display:none}#office-atlas .exploring .walk-exit{font-size:12px;padding:9px}#office-atlas .exploring .walk-bar :is(button,select){font-size:12px;padding:7px}}
 @media(max-width:420px){#office-atlas .exploring .walk-exit{top:auto;bottom:22px}}
@@ -1255,6 +1261,7 @@ let deskVisit=null,flightFrame=0;
 function leaveDesk(restoreView=true){
   if(!deskVisit)return;
   const previous=deskVisit.previous;
+  renderer?.release();
   cancelAnimationFrame(flightFrame);deskVisit=null;delete root.dataset.atDesk;
   if(restoreView){Object.assign(state,previous.camera);foundPC=previous.pc;activeRoom=previous.room;update();save()}
 }
@@ -1289,6 +1296,10 @@ function paintDeskView(w,h){
   const cam={cs,sn,tilt,rise,p:(x,y,z)=>{
     const [u,v,d]=eye(x,y,z);return [w*.5+state.panX+u*focal/Math.max(.09,d),h*.49+state.panY-v*focal/Math.max(.09,d)];
   }};
+  const seatedPose={x:desk.x+depth*sn,y:desk.y+depth*cs,eye:desk.profile.height+.54,
+    angle:Math.atan2(-cs,-sn),pitch:Math.asin(tilt),offsetX:state.panX/w,offsetY:state.panY/h-.01};
+  const scene=deskVisit.scene??=walkScene(floors.get(desk.floor));
+  if(!paintPerspective(scene,seatedPose,focal,ctx,w,h)){
   // Clip wall faces at the eye plane before projecting them into the seated view.
   const horizon=h*.49+state.panY-focal*tilt/rise;
   const plaster=ctx.createLinearGradient(0,0,0,h);
@@ -1318,6 +1329,7 @@ function paintDeskView(w,h){
   const solids=nearby.flatMap(stationMesh).concat(floorPrinters().filter(o=>o.floor===desk.floor&&Math.hypot(o.x-desk.x,o.y-desk.y)<7).flatMap(printerMesh),photoFurniture.get(zoneFor(desk)?.key)||[]);
   const visible=solids.filter(s=>s.corners.every(([x,y])=>eye(x,y,s.z+s.h)[2]>.14));
   paintSolids(visible,cam,0);
+  }
   if(still&&progress<1){
     const scale=1+progress*2.6,ax=clamp(anchor[0],0,1)*w,ay=clamp(anchor[1],0,1)*h;
     ctx.save();ctx.globalAlpha=1-progress;ctx.drawImage(still,(1-scale)*ax+progress*(w/2-ax),(1-scale)*ay+progress*(h/2-ay),w*scale,h*scale);ctx.restore();
@@ -3299,7 +3311,9 @@ function walkScene(f){
         const j=(i+1)%4;
         panels.push({points:[bottom[i],bottom[j],lid[j],lid[i]],color:tint||m.mat[1+i%2]});
       }
-      return {panels,size:Math.max(m.h,...[0,1].map(i=>Math.hypot(ring[i][0]-ring[i+1][0],ring[i][1]-ring[i+1][1])))};
+      const material=[palette.oak513,palette.pale513,palette.walnut].includes(m.mat)&&!tint?3:
+        m.mat===palette.display513?5:m.mat===palette.mesh513?6:m.mat===palette.steel513?7:0;
+      return {panels,material,size:Math.max(m.h,...[0,1].map(i=>Math.hypot(ring[i][0]-ring[i+1][0],ring[i][1]-ring[i+1][1])))};
     });
     groups.push({x,y,parts});
   }
@@ -3327,8 +3341,27 @@ function guidedView(leg,distance){
   const eye=1.55+.025*Math.sin(distance*9);
   return {x,y,angle,eye,pitch:.16*(1-turn)+turn*Math.atan2(eye-target.profile.height,Math.hypot(target.x-x,target.y-y))};
 }
-function renderWalk(leg,distance,{faces,groups,walls,depths},pose=guidedView(leg,distance)){
+function paintPerspective(scene,pose,focal,context,w,h){
+  if(preferences.simple)return false;
+  try{
+    if(renderer===undefined)renderer=createWorld();
+    if(!renderer)return false;
+    const density=Math.min(context.canvas.width/w,1920/w,1440/h);
+    renderer.drawScene(scene,pose,focal*density,Math.round(w*density),Math.round(h*density));
+    context.drawImage(world,0,0,w,h);
+    return true;
+  }catch(error){
+    renderer?.release();renderer=null;world.hidden=true;
+    console.warn('Резервная отрисовка',error);return false;
+  }
+}
+function renderWalk(leg,distance,scene,pose=guidedView(leg,distance)){
+  const {faces,groups,walls,depths}=scene;
   const w=screen.width,h=screen.height,focal=leg?Math.min(w*.71,h*1.18):Math.min(w*.86,h*.92);
+  if(leg){
+    scene.trail=leg;
+    if(paintPerspective(scene,pose,focal,view,w,h))return;
+  }
   const {x,y,angle,eye,pitch}=pose;
   const c=Math.cos(angle),s=Math.sin(angle);
   const cameraPoint=([a,b,z])=>[(b-y)*c-(a-x)*s,(a-x)*c+(b-y)*s,eye-z];
@@ -3484,8 +3517,24 @@ for(const f of plans)level.add(new Option(f.n+' этаж',f.n));
 walkBar.append(level,cameraButton);
 const pad=dom('div',null,'walk-pad'),knob=dom('span');
 pad.append(knob);
-const help=dom('div','WASD — движение · стрелки или перетаскивание — обзор · V — камера · Esc — выход','walk-help');
-tour.append(walkBar,pad,help);
+const help=dom('div','WASD · Shift — бег · C — присесть · стрелки или перетаскивание — обзор · V — камера · Esc — выход','walk-help');
+const posture=dom('div',null,'walk-posture');
+const squat=action('Присесть',toggleCrouch),runButton=action('Бег',()=>{
+  player.running=!player.running;
+  if(player.running)player.crouched=false;
+  syncPosture();wake();
+});
+function toggleCrouch(){
+  player.crouched=!player.crouched;
+  if(player.crouched)player.running=false;
+  syncPosture();wake();
+}
+function syncPosture(){
+  squat.textContent=player.crouched?'Встать':'Присесть';
+  runButton.setAttribute('aria-pressed',String(player.running));
+}
+posture.append(runButton,squat);
+tour.append(walkBar,pad,help,posture);
 let player=null,look=null,stick=null,freeFrame=0,lastTick=0;
 const held=new Set();
 function stairAt(f,x,y){
@@ -3536,7 +3585,7 @@ function createWorld(){
     layout(location=2) in float surface;
     uniform vec3 eye;
     uniform vec4 rotation;
-    uniform vec2 projection;
+    uniform vec2 projection,offset;
     out vec3 pos;
     out vec3 color;
     flat out float material;
@@ -3547,6 +3596,7 @@ function createWorld(){
       float up=front*rotation.w+v.z*rotation.z;
       gl_Position=vec4(dot(v.xy,vec2(-rotation.y,rotation.x))*projection.x,
                        up*projection.y,depth*1.001-.06,depth);
+      gl_Position.xy+=offset*depth;
       pos=position;color=tint;material=surface;
     }`);
   shader(gl.FRAGMENT_SHADER,`#version 300 es
@@ -3554,6 +3604,7 @@ function createWorld(){
     in vec3 pos;
     in vec3 color;
     flat in float material;
+    uniform sampler2D grainMap,shadowMap;
     out vec4 pixel;
     float seam(vec2 uv){
       vec2 w=max(fwidth(uv),vec2(.0001));
@@ -3562,20 +3613,48 @@ function createWorld(){
     }
     void main(){
       vec3 rgb=color;
+      vec3 normal=normalize(cross(dFdx(pos),dFdy(pos)));
+      vec2 uv=abs(normal.z)>.65?pos.xy:vec2(abs(normal.x)>.65?pos.y:pos.x,pos.z);
+      float noise=texture(grainMap,uv*1.35).r-.5;
+      float cloud=texture(grainMap,uv*.065).g-.5;
+      float light=.95+.045*cos(pos.x*2.618)*cos(pos.y*2.618);
       if(material==1.){
-        vec2 uv=pos.xy/.6;
-        float tile=fract(sin(dot(floor(uv),vec2(12.9898,78.233)))*4375.5);
-        rgb*=.98+.045*tile-.15*seam(uv);
+        vec2 tile=pos.xy/.6;
+        float variation=texture(grainMap,(floor(tile)+.5)/256.).r;
+        float contact=texture(shadowMap,(pos.xy+5.)/48.).r;
+        rgb=vec3(.62,.67,.71)*(.92+.07*variation+.08*noise+.12*cloud-.17*seam(tile));
+        rgb*=light*(.58+.42*contact);
       }else if(material==2.){
-        vec2 uv=pos.xy/1.2;
-        vec2 d=abs(fract(uv)-.5);
-        float lamp=1.-smoothstep(.0,.015,max(d.x-.32,d.y-.12));
-        rgb=mix(rgb*(1.-.10*seam(uv)),vec3(1.,1.,.98),lamp);
+        vec2 grid=uv/.6;
+        vec2 d=abs(fract(grid)-.5);
+        vec2 cell=mod(floor(grid),4.);
+        float fixture=step(cell.x,.5)*step(cell.y,.5);
+        float lamp=fixture*(1.-smoothstep(.42,.47,max(d.x,d.y)));
+        rgb=mix(vec3(.83,.85,.86)*(1.+noise*.085-.18*seam(grid)),vec3(1.,.994,.945),lamp);
       }else if(material==3.){
-        float grain=pos.y*180.+sin(pos.x*8.+pos.y*15.);
-        rgb*=1.+.037*sin(grain)*(1.-smoothstep(.4,2.,fwidth(grain)));
+        vec2 wood=vec2(uv.x*.19,uv.y*1.9+.034*sin(uv.x*5.+cloud*4.));
+        float lines=texture(grainMap,wood).g-.5;
+        rgb*=vec3(1.025,1.,.955)*(1.+lines*.38+cloud*.16+noise*.045);
+      }else if(material==4.){
+        float blinds=1.-smoothstep(.0,.075,abs(fract(uv.y*16.)-.5));
+        rgb=mix(vec3(.56,.73,.85),vec3(.94,.98,1.),smoothstep(.7,2.4,pos.z));
+        rgb+=.04*blinds+.06*cloud;
+        if(pos.z<.85||pos.z>2.36)rgb=vec3(.83,.86,.88);
+        else rgb*=1.-.33*seam(vec2(uv.x/.92,.5));
+      }else if(material==5.){
+        rgb=mix(vec3(.11,.18,.26),vec3(.26,.46,.58),smoothstep(.89,1.39,pos.z));
+        rgb+=.07*max(0.,sin(uv.x*7.+uv.y*3.));
+      }else if(material==6.){
+        rgb*=1.+noise*.19-.08*seam(uv*115.);
+      }else if(material==7.){
+        rgb*=1.+.14*(texture(grainMap,uv*vec2(.02,1.8)).r-.5);
+      }else if(material==8.){
+        pixel=vec4(color,1.);return;
       }else{
-        rgb*=.83+.17*smoothstep(0.,1.4,pos.z);
+        rgb*=1.+.055*noise+.07*cloud;
+      }
+      if(material!=2.&&material!=4.&&material!=5.&&material!=1.){
+        rgb*=light*(.80+.20*smoothstep(0.,1.35,pos.z))*(.92+.10*abs(normal.z)+.06*normal.x);
       }
       pixel=vec4(rgb,1.);
     }`);
@@ -3584,6 +3663,38 @@ function createWorld(){
   gl.useProgram(program);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
   const uniform=name=>gl.getUniformLocation(program,name);
   const eye=uniform('eye'),rotation=uniform('rotation'),projection=uniform('projection');
+  // Tileable noise with mip levels, shared by all finishes and floors.
+  const grain=gl.createTexture(),shadow=gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,grain);
+  const bytes=new Uint8Array(256*256*2);
+  let seed=3819;
+  for(let i=0;i<bytes.length;i+=2){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    bytes[i]=seed>>>24;
+    bytes[i+1]=Math.round(128+57*Math.sin(i/512*1.325+Math.sin((i%512)*Math.PI/256)*1.6)+.4*(bytes[i]-128));
+  }
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RG8,256,256,0,gl.RG,gl.UNSIGNED_BYTE,bytes);
+  gl.generateMipmap(gl.TEXTURE_2D);gl.uniform1i(uniform('grainMap'),0);
+  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,shadow);
+  gl.uniform1i(uniform('shadowMap'),1);
+  const offset=uniform('offset');
+  function contactMap(scene){
+    const map=document.createElement('canvas');map.width=map.height=1024;
+    const c=map.getContext('2d');c.fillStyle='white';c.fillRect(0,0,1024,1024);
+    const k=1024/48;c.setTransform(k,0,0,k,5*k,5*k);
+    c.strokeStyle='#555';c.lineWidth=.25;c.beginPath();
+    for(const [x,y,u,v] of scene.walls){c.moveTo(x,y);c.lineTo(u,v)}
+    c.stroke();c.fillStyle='#777';
+    for(const group of scene.groups)for(const part of group.parts){
+      const points=part.panels[0].points;
+      if(points[0][2]>.85||part.size<.25)continue;
+      c.beginPath();for(const [x,y] of points)c.lineTo(x,y);c.fill();
+    }
+    const blurred=map.cloneNode();const out=blurred.getContext('2d');
+    out.filter='blur(4px)';out.drawImage(map,0,0);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,blurred);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  }
   let buffer,loaded;
   function release(){
     if(buffer)gl.deleteBuffer(buffer);
@@ -3592,6 +3703,7 @@ function createWorld(){
   let count=0;
   function upload(scene){
     release();
+    contactMap(scene);
     const data=[];
     function quad({points,color},material=0){
       const n=parseInt(color.slice(1),16);
@@ -3607,9 +3719,19 @@ function createWorld(){
       if(stairAt(scene.floor,(a+u)/2,(b+v)/2))continue;
       for(const z of [0,2.85])quad({points:[[a,b,z],[u,b,z],[u,v,z],[a,v,z]],color:z?'#dce4ec':'#8699a8'},z?2:1);
     }
-    for(const face of scene.faces)quad(face);
+    for(const face of scene.faces){
+      const material=({'#9cc9e1':4,'#6e543d':3,'#788fa1':7,'#758b9c':7})[face.color]||0;
+      quad(face,material);
+    }
+    if(scene.trail){
+      for(let d=.12;d<scene.trail.length;d+=.34){
+        const [x,y]=positionAlong(scene.trail,d),[u,v]=positionAlong(scene.trail,d+.06);
+        const angle=Math.atan2(v-y,u-x)*180/Math.PI;
+        quad({points:corners(x,y,angle,-.09,-.052,.09,.052).map(pt=>[...pt,.012]),color:'#08cdef'},8);
+      }
+    }
     for(const group of scene.groups)for(const part of group.parts){
-      for(const panel of part.panels)quad(panel,panel===part.panels[0]&&part.size>.55?3:0);
+      for(const panel of part.panels)quad(panel,part.material);
     }
     buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
@@ -3618,19 +3740,20 @@ function createWorld(){
     }
     loaded=scene;count=data.length/7;
   }
-  function drawScene(scene,pose,focal){
+  function drawScene(scene,pose,focal,width=screen.width,heightPx=screen.height){
     if(loaded!==scene)upload(scene);
     const {x,y,eye:height,angle,pitch}=pose;
-    if(world.width!==screen.width||world.height!==screen.height){
-      world.width=screen.width;world.height=screen.height;
+    if(world.width!==width||world.height!==heightPx){
+      world.width=width;world.height=heightPx;
     }
     gl.viewport(0,0,world.width,world.height);
     gl.uniform3f(eye,x,y,height);
     gl.uniform4f(rotation,Math.cos(angle),Math.sin(angle),Math.cos(pitch),Math.sin(pitch));
+    gl.uniform2f(offset,2*(pose.offsetX||0),-2*(pose.offsetY||0));
     gl.uniform2f(projection,2*focal/world.width,2*focal/world.height);
     gl.clearColor(.78,.86,.92,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES,0,count);
-    world.hidden=false;
+    world.hidden=!player;
   }
   return {drawScene,release};
 }
@@ -3645,8 +3768,8 @@ function lockLook(){
 document.addEventListener('pointerlockchange',()=>{
   if(!player)return;
   stopControls();
-  help.textContent=locked()?'WASD — движение · мышь — обзор · V — камера · Esc — освободить курсор':
-    'Нажмите на сцену для обзора мышью · Esc — выход';
+  help.textContent=locked()?'WASD · Shift — бег · C — присесть · мышь — обзор · V — камера · Esc — освободить курсор':
+    'Shift — бег · C — присесть · Нажмите на сцену для обзора мышью · Esc — выход';
 });
 document.addEventListener('mousemove',e=>{
   if(!player||!locked())return;
@@ -3706,7 +3829,8 @@ function enterFloor(f,source){
   if(!spawn){tour.close();status('Не удалось найти свободное место для старта.');return}
   stopControls();
   const [x,y]=spawn.p;
-  player={x,y,grid,angle:0,pitch:.12,third:player?.third??true,phase:0,stride:0,scene:walkScene(f)};
+  player={x,y,grid,angle:0,pitch:.12,third:player?.third??true,phase:0,stride:0,crouch:player?.crouch||0,crouched:player?.crouched||false,running:player?.running||false,scene:walkScene(f)};
+  syncPosture();
   let best=0;
   for(let i=0;i<32;i++){
     const angle=i*Math.PI/16;
@@ -3771,8 +3895,8 @@ function showExplore(){
     for(const [a,b,u,v,width] of p.scene.walls)limit(a,b,u,v,width);
     limit(l,t,r,t,0);limit(r,t,r,b,0);limit(r,b,l,b,0);limit(l,b,l,t,0);
   }
-  const eye=p.third?2.55-.12*back:1.6;
-  const pitch=p.pitch+(p.third?Math.atan2(eye-1.08,Math.max(back,.1))-.1:0);
+  const eye=(p.third?2.55-.12*back:1.6)-.48*p.crouch;
+  const pitch=p.pitch+(p.third?Math.atan2(eye-1.08+.48*p.crouch,Math.max(back,.1))-.1:0);
   const pose={x:p.x-back*Math.cos(p.angle),y:p.y-back*Math.sin(p.angle),angle:p.angle,eye:eye+p.height,pitch,back};
   if(!preferences.simple){
     try{
@@ -3795,7 +3919,11 @@ function showExplore(){
 }
 function drawWalker(projectWorld,focal,back){
   const p=player,c=Math.cos(p.angle),s=Math.sin(p.angle);
-  const at=(u,v,z)=>projectWorld([p.x-s*u+c*v,p.y+c*u+s*v,z+(p.height||0)]);
+  const at=(u,v,z)=>{
+    if(z>.8){v+=(z-1.33)*.36*p.crouch;z-=.48*p.crouch}
+    else if(z>.4){v+=.25*p.crouch;z-=.14*p.crouch}
+    return projectWorld([p.x-s*u+c*v,p.y+c*u+s*v,z+(p.height||0)]);
+  };
   const unit=focal/Math.hypot(back,1.55);
   function limb(a,b,width,color){
     view.beginPath();view.moveTo(...a);view.lineTo(...b);view.strokeStyle=color;view.lineWidth=width*unit;view.stroke();
@@ -3829,18 +3957,26 @@ function stepExplore(now){
   p.angle+=(key('ArrowRight')-key('ArrowLeft'))*dt*2;
   p.pitch=clamp(p.pitch+(key('ArrowDown')-key('ArrowUp'))*dt,-.45,.55);
   const forward=key('KeyW')-key('KeyS')-(stick?.y||0),side=key('KeyD')-key('KeyA')+(stick?.x||0);
-  const speed=dt*(key('ShiftLeft')?3.2:1.75)/Math.max(1,Math.hypot(forward,side));
+  const target=Number(p.crouched);
+  const delta=matchMedia('(prefers-reduced-motion: reduce)').matches?1:dt*5;
+  p.crouch+=clamp(target-p.crouch,-delta,delta);
+  const sprint=p.running||key('ShiftLeft')||key('ShiftRight');
+  const speed=dt*(p.crouched?.9:sprint?5:1.75)/Math.max(1,Math.hypot(forward,side));
   const dx=(Math.cos(p.angle)*forward-Math.sin(p.angle)*side)*speed;
   const dy=(Math.sin(p.angle)*forward+Math.cos(p.angle)*side)*speed;
   const x=p.x,y=p.y;
-  if(reachable(x+dx,y))p.x+=dx;
-  if(reachable(p.x,y+dy))p.y+=dy;
+  const steps=Math.ceil(Math.hypot(dx,dy)/.06);
+  for(let i=0;i<steps;i++){
+    if(reachable(p.x+dx/steps,p.y))p.x+=dx/steps;
+    if(reachable(p.x,p.y+dy/steps))p.y+=dy/steps;
+    if(stairAt(p.scene.floor,p.x,p.y)?.progress>.965)break;
+  }
   const distance=Math.hypot(p.x-x,p.y-y);
   const lane=stairAt(p.scene.floor,p.x,p.y);
   if(lane&&lane.progress>.965&&distance>0)arriveByStairs(lane);
   p.phase+=distance*5.4;p.stride=distance>0?1:0;
   showExplore();
-  if(held.size||stick)freeFrame=requestAnimationFrame(stepExplore);
+  if(held.size||stick||p.crouch!==target)freeFrame=requestAnimationFrame(stepExplore);
 }
 function wake(){
   if(!freeFrame){lastTick=performance.now();freeFrame=requestAnimationFrame(stepExplore)}
@@ -3854,8 +3990,9 @@ tour.addEventListener('keydown',e=>{
   if(!player||e.target===level)return;
   if(!liftMenu.hidden)return;
   if(e.code==='KeyE'&&nearLift()){e.preventDefault();openLift();return}
+  if(e.code==='KeyC'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();if(!e.repeat)toggleCrouch();return}
   if(e.code==='KeyV'){e.preventDefault();if(!e.repeat)switchCamera();return}
-  if(!['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','ShiftLeft'].includes(e.code))return;
+  if(!['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','ShiftLeft','ShiftRight'].includes(e.code))return;
   e.preventDefault();held.add(e.code);wake();
 });
 window.addEventListener('keyup',e=>held.delete(e.code));
