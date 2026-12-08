@@ -1706,50 +1706,87 @@ function outletPanel(body,o){
   },'add-port');
 }
 function moveEmployee(source){
-  if(!editing||!(source.profile.employee||'').trim())return;
+  const employee=seat=>(seat.profile.employee||'').trim();
+  if(!editing||!employee(source))return;
   const dialog=dom('dialog',null,'employee-move');
   dialog.setAttribute('aria-label','Переселение сотрудника');
-  const name=(source.profile.employee||'').trim();
-  const floor=dom('select'),room=dom('input'),target=dom('select'),message=dom('p',null,'panelnote');
+  const name=employee(source);
+  const mode=dom('select'),floor=dom('select'),query=dom('input'),target=dom('select');
+  const message=dom('p',null,'panelnote');
   message.setAttribute('role','status');
-  room.type='search';room.placeholder='Например, 505';
+  mode.add(new Option('Перенести на свободное место','move'));
+  mode.add(new Option('Поменять сотрудников местами','swap'));
+  query.type='search';query.placeholder='Имя ПК, ФИО, кабинет или номер стола';
   floor.add(new Option('Все этажи',''));
   for(const plan of plans)floor.add(new Option(plan.n+' этаж',String(plan.n)));
+
+  const eligible=place=>place?.kind==='seat'&&place!==source&&!isStand(place)&&
+    Boolean(employee(place))===(mode.value==='swap');
+  const computers=place=>[...new Set([
+    place.profile.computerNumber,
+    ...place.profile.devices.filter(d=>d.type==='tower'||d.type==='laptop').flatMap(d=>[d.name,d.number]),
+    ...hosts.filter(h=>h.seat===place.id).map(h=>h.name)
+  ].filter(Boolean))];
+
   const buttons=dom('div',null,'employee-move-actions');
+  let selectedEmployee='';
   const submit=action('Перенести сотрудника',()=>{
     const destination=siteById.get(target.value);
-    if(!editing||siteById.get(source.id)!==source||(source.profile.employee||'').trim()!==name||
-      destination?.kind!=='seat'||isStand(destination)||destination===source||(destination.profile.employee||'').trim()){
+    if(!editing||siteById.get(source.id)!==source||employee(source)!==name||
+      !eligible(destination)||employee(destination)!==selectedEmployee){
       message.textContent='Данные изменились. Закройте окно и повторите выбор.';return;
     }
+    const previous=destination.profile.employee||'';
     destination.profile.employee=source.profile.employee;
-    source.profile.employee='';
+    source.profile.employee=previous;
     refreshTerms();
     dialog.close();
     choose(destination,true);
-    status(name+' · '+source.id+' → '+destination.id+'. Нажмите «Сохранить».');
+    const actionText=previous?name+' и '+previous+' поменялись местами.':
+      name+' · '+source.id+' → '+destination.id+'.';
+    status(actionText+' Нажмите «Сохранить».');
   });
   buttons.append(submit,action('Отмена',()=>dialog.close()));
   dialog.append(dom('h3','Переселение сотрудника'),
     dom('p',name+' · текущее место '+source.id),
-    dom('p','Выберите свободное место. Оборудование и подключения закреплены за столами.'));
+    dom('p','Оборудование и подключения закреплены за столами.'));
+  field(dialog,'Действие',mode);
   field(dialog,'Этаж назначения',floor);
-  field(dialog,'Номер кабинета',room);
-  field(dialog,'Свободное рабочее место',target);
+  field(dialog,'Поиск места',query);
+  field(dialog,'Рабочее место назначения',target);
   dialog.append(message,buttons);
-  function filterPlaces(){
-    const number=room.value.trim().toLowerCase();
-    const available=seats().filter(place=>place!==source&&!isStand(place)&&!(place.profile.employee||'').trim()&&
-      (!floor.value||String(place.floor)===floor.value)&&
-      (!number||siteById.get(place.room)?.label.toLowerCase().includes(number)));
-    available.sort((a,b)=>a.floor-b.floor||a.id.localeCompare(b.id,'ru',{numeric:true}));
-    target.replaceChildren(new Option('Выберите стол',''));
-    for(const place of available)target.add(new Option(place.floor+' этаж · '+objectTitle(place),place.id));
-    target.disabled=!available.length;submit.disabled=true;
-    message.textContent=available.length?'':'Свободных мест по выбранным условиям нет.';
+
+  const normalize=value=>value.toLocaleLowerCase('ru').replace(/ё/g,'е');
+  function selectPlace(){
+    const place=siteById.get(target.value);
+    submit.disabled=!place;
+    if(!place)return;
+    selectedEmployee=employee(place);
+    message.textContent=selectedEmployee
+      ? name+' → '+place.id+' · '+selectedEmployee+' → '+source.id
+      : name+' → '+place.id;
   }
-  floor.onchange=room.oninput=filterPlaces;
-  target.onchange=()=>{submit.disabled=!target.value};
+  function filterPlaces(){
+    const words=normalize(query.value.trim()).split(/\s+/).filter(Boolean);
+    const available=seats().filter(place=>eligible(place)&&(!floor.value||String(place.floor)===floor.value))
+      .map(place=>({place,title:[
+        place.floor+' этаж',objectTitle(place),siteById.get(place.room)?.label,
+        employee(place),...computers(place)
+      ].filter(Boolean).join(' · ')}))
+      .filter(({title})=>words.every(word=>normalize(title).includes(word)));
+    available.sort((a,b)=>a.place.floor-b.place.floor||a.place.id.localeCompare(b.place.id,'ru',{numeric:true}));
+    target.replaceChildren(new Option('Выберите стол',''));
+    for(const {place,title} of available)target.add(new Option(title,place.id));
+    target.disabled=!available.length;submit.disabled=true;
+    submit.textContent=mode.value==='swap'?'Поменять местами':'Перенести сотрудника';
+    if(available.length===1){target.value=available[0].place.id;selectPlace()}
+    else message.textContent=available.length?'Найдено мест: '+available.length:'Подходящих мест не найдено.';
+  }
+  mode.onchange=floor.onchange=query.oninput=filterPlaces;
+  target.onchange=()=>{
+    if(target.value)selectPlace();
+    else{submit.disabled=true;message.textContent='Выберите стол.'}
+  };
   dialog.onclose=()=>dialog.remove();
   filterPlaces();root.append(dialog);dialog.showModal();
 }
