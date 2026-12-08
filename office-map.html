@@ -3655,38 +3655,73 @@ function initAvatarBridge(){
       model.scale.setScalar(scale);model.position.y=-box.min.y*scale;model.userData.baseScale=scale;
       model.traverse(obj=>{if(obj.isMesh){obj.castShadow=true;obj.receiveShadow=true;}});
     }
-    function prepareLegAnimation(model){
+    function prepareMotionAnimation(model){
       const parts=[];
       model.traverse(obj=>{
         const attr=obj.isMesh&&obj.geometry?.attributes?.position;
         if(!attr||attr.itemSize!==3||!attr.array)return;
-        const base=new Float32Array(attr.array);const meta=new Float32Array(attr.count*2);
+        const base=new Float32Array(attr.array);const meta=new Float32Array(attr.count*5);
         for(let i=0;i<attr.count;i++){
           const x=base[i*3],y=base[i*3+1],absX=Math.abs(x);
           const lower=clamp((-0.02-y)/.9,0,1);
           const separated=clamp((absX-.018)/.07,0,1);
           const inner=1-clamp((absX-.22)/.12,0,1);
-          meta[i*2]=lower*separated*inner;meta[i*2+1]=x<0?-1:1;
+          const armOuter=clamp((absX-.22)/.14,0,1);
+          const armTop=clamp((.5-y)/.75,0,1);
+          const armBottom=clamp((y+.46)/.12,0,1);
+          const arm=armOuter*armTop*armBottom;
+          const head=clamp((y-.4)/.18,0,1)*(1-clamp(absX/.24,0,1));
+          const side=x<0?-1:1;
+          meta[i*5]=lower*separated*inner;meta[i*5+1]=side;
+          meta[i*5+2]=arm;meta[i*5+3]=side;meta[i*5+4]=head;
         }
         parts.push({attr,base,meta});
       });
-      model.userData.legAnimation={parts};
+      model.userData.motionAnimation={parts};
     }
     function animateLegs(model,phase,amplitude){
-      const data=model.userData.legAnimation;if(!data)return;
+      const data=model.userData.motionAnimation;if(!data)return;
       const hipY=-.08;
       for(const part of data.parts){
         const pos=part.attr.array,base=part.base,meta=part.meta;
         for(let i=0;i<part.attr.count;i++){
-          const w=meta[i*2];
+          const w=meta[i*5];
           const x=base[i*3],y=base[i*3+1],z=base[i*3+2];
           if(w<.001){pos[i*3]=x;pos[i*3+1]=y;pos[i*3+2]=z;continue}
-          const side=meta[i*2+1],swing=Math.sin(phase+(side>0?0:Math.PI)),angle=swing*amplitude*w;
+          const side=meta[i*5+1],swing=Math.sin(phase+(side>0?0:Math.PI)),angle=swing*amplitude*w;
           const dy=y-hipY,c=Math.cos(angle),s=Math.sin(angle);
           const foot=clamp((-y-.42)/.5,0,1)*w,scale=clamp(amplitude/.28,0,2);
           pos[i*3]=x+side*swing*.035*scale*foot;
           pos[i*3+1]=hipY+dy*c-z*s+Math.max(0,swing)*.11*scale*foot;
           pos[i*3+2]=z*c+dy*s;
+        }
+        part.attr.needsUpdate=true;
+      }
+    }
+    function animateArmsAndHead(model,phase,armAmplitude,headPhase,walking){
+      const data=model.userData.motionAnimation;if(!data)return;
+      const shoulderY=.42,headY=.46;
+      const headYaw=Math.sin(headPhase*.34)*.06+(walking?Math.sin(phase)*.035:0);
+      const headPitch=Math.sin(headPhase*.55)*.018+(walking?Math.sin(phase)*.024:0);
+      for(const part of data.parts){
+        const pos=part.attr.array,base=part.base,meta=part.meta;
+        for(let i=0;i<part.attr.count;i++){
+          const x=base[i*3],y=base[i*3+1],z=base[i*3+2];
+          const arm=meta[i*5+2],head=meta[i*5+4];
+          let px=x,py=y,pz=z;
+          if(arm>.001&&armAmplitude){
+            const side=meta[i*5+3],swing=Math.sin(phase+(side>0?Math.PI:0))*armAmplitude*arm;
+            const dy=y-shoulderY,c=Math.cos(swing),s=Math.sin(swing);
+            py=shoulderY+dy*c-z*s;pz=z*c+dy*s;
+            px=x+side*Math.sin(phase+(side>0?Math.PI:0))*.022*arm;
+          }
+          if(head>.001){
+            const yaw=headYaw*head,pitch=headPitch*head,cy=Math.cos(yaw),sy=Math.sin(yaw);
+            const cp=Math.cos(pitch),sp=Math.sin(pitch),dx=x,dy=y-headY,dz=z;
+            const hx=dx*cy-dz*sy,hz=dx*sy+dz*cy;
+            px=hx;py=headY+dy*cp-hz*sp;pz=hz*cp+dy*sp;
+          }
+          pos[i*3]=px;pos[i*3+1]=py;pos[i*3+2]=pz;
         }
         part.attr.needsUpdate=true;
       }
@@ -3700,7 +3735,7 @@ function initAvatarBridge(){
       if(loading)await loading;
       if(cache.has(id)){attach(cache.get(id));if(player)showExplore();return}
       loading=loader.loadAsync('/assets/walk-models/'+outfits[id].model).then(gltf=>{
-        normalize(gltf.scene);prepareLegAnimation(gltf.scene);cache.set(id,gltf.scene);
+        normalize(gltf.scene);prepareMotionAnimation(gltf.scene);cache.set(id,gltf.scene);
         if(activeId===id){attach(gltf.scene);if(player)showExplore()}
       }).catch(error=>console.warn('Не удалось загрузить GLB '+id,error)).finally(()=>{loading=null});
       await loading;
@@ -3724,6 +3759,8 @@ function initAvatarBridge(){
       activeModel.rotation.x=p.air?clamp(-p.vz*.018,-.16,.16):(moving?-(sprinting?.045:.022):0);
       const legAmplitude=moving?(sprinting?.42:.28)*(1-.35*p.crouch):p.air?.1:0;
       animateLegs(activeModel,phase,legAmplitude);
+      const armAmplitude=moving?(sprinting?.35:.23)*(1-.25*p.crouch):p.air?.08:0;
+      animateArmsAndHead(activeModel,phase,armAmplitude,moving?phase:animClock*2.15,moving);
       const scale=activeModel.userData.baseScale||1;
       const breath=moving?0:Math.sin(animClock*2.15)*.006;
       activeModel.scale.set(scale*(1-breath*.35),scale*(1-.18*p.crouch+breath),scale*(1-breath*.35));
