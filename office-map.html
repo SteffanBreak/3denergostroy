@@ -413,6 +413,7 @@
   <label>Кабинет <select class="edit-room" aria-label="Кабинет для нового рабочего места"></select></label>
   <button data-edit="add">+ Готовое место</button>
   <button data-edit="empty">+ Пустой стол</button>
+  <button type="button" data-edit="ghost" aria-pressed="false">Сквозь мебель</button>
   <button data-edit="stand" aria-pressed="false">+ Тумба</button>
   <button data-edit="printer" aria-pressed="false">+ Принтер на карте</button>
   <button data-edit="rotate-left" aria-label="Повернуть стол влево на 90°" title="Повернуть стол влево">↶ 90°</button>
@@ -1172,6 +1173,7 @@ function choose(o,focus=false,pc=null){
   if(state.mode==='survey'&&o.kind==='seat')state.rooms=true;
   if(focus&&state.mode==='model'&&belongsToSurvey(o)){state.mode='room';state.angle=-1.94;recenter()}
   if(state.mode==='room'){if(o.kind==='seat')state.rooms=true;if(o.kind==='block')state.marks=true}
+  if(editing&&(o.kind==='room'||o.kind==='seat'))activeRoom=o.room||o.id;
   state.selection=o.id;if(o.kind==='room')state.rooms=true;else if(movableOutlet(o))state.marks=true;
   if(focus)beginMove();
   if(focus&&state.mode!=='room'&&state.mode!=='survey'){if(o.kind==='lift'&&state.mode==='model')state.angle=Math.PI-.43;state.zoom=state.mode==='plan'?3.5:o.kind==='lift'?3:2.25;centerOn(o)}
@@ -1753,6 +1755,9 @@ function renderInspector(){
   }
 }
 function status(message){el('.status').textContent=message}
+let ghostMove=false;
+const ghostButton=el('[data-edit=ghost]');
+ghostButton.onclick=()=>{ghostMove=!ghostMove;ghostButton.setAttribute('aria-pressed',String(ghostMove));editUI()};
 function selectRoom(){
   const selected=siteById.get(state.selection);
   if(state.mode==='room')return fieldRoom;
@@ -1776,6 +1781,7 @@ function editUI(){
     picker.dataset.floor=state.floor;
   }
   picker.value=room?.id||'';
+  ghostButton.disabled=!state.floor;
   el('[data-edit=empty]').disabled=el('[data-edit=add]').disabled=!room||!state.floor;
   el('[data-edit=delete]').hidden=!editing||selected?.kind!=='seat';
   el('[data-edit=rotate-left]').disabled=el('[data-edit=rotate]').disabled=selected?.kind!=='seat';
@@ -1787,6 +1793,10 @@ function editUI(){
     for(const key of ['add','empty','delete'])el('[data-edit='+key+']').hidden=true;
     el('.hint').textContent='Выберите стол, чтобы изменить данные. Перетащите стол, чтобы переместить его.';
   }else for(const key of ['add','empty'])el('[data-edit='+key+']').hidden=false;
+  if(editing){
+    const scope=room?'Кабинет '+room.label+' · ':'Выберите кабинет или стол. ';
+    el('.hint').textContent=scope+(ghostMove?'Зелёный контур — можно поставить стол, красный — место занято или вне кабинета.':'Перетащите стол. Чтобы сменить кабинет, выберите его в списке.');
+  }
   canvas.classList.toggle('editing',editing);
 }
 el('.to-props').onclick=()=>el('.inspector').scrollIntoView({block:'start'});
@@ -1853,6 +1863,17 @@ function deskObstacles(desk){
   const workstations=nearby.flatMap(other=>[...deskFootprint(other),...solidFootprints(stationMesh(other))]);
   const printers=floorPrinters().filter(other=>other.floor===floor).flatMap(other=>solidFootprints(printerMesh(other)));
   return [...fixed,...workstations,...printers];
+}
+function canDropDesk(desk,x,y,obstacles){
+  const room=siteById.get(desk.room);
+  if(!fits(room,x,y,desk.angle,[x,y],desk.profile.chair,desk.profile))return false;
+  const zone=roomZones.get(room.id);
+  if(room!==fieldRoom&&zone?.roomIds.length!==1){
+    if(!roomContours.has(room.id))traceRooms(floors.get(room.floor));
+    const rings=roomContours.get(room.id);
+    if(!rings?.filter(ring=>inside([x,y],ring)).length)return false;
+  }
+  return !deskFootprint(desk,x,y).some(a=>obstacles.some(b=>overlapDepth(a,b)>0));
 }
 function moveDesk(desk,x,y){
   const room=siteById.get(desk.room),margin=desk.profile.width+desk.profile.depth;
@@ -2477,7 +2498,7 @@ function drawPhotoRoom(cam){
     }else solids.push(s);
   }
   solids.push(...photoFurniture.get(zone.key));
-  for(const seat of seats())if(zoneFor(seat)===zone)solids.push(...stationMesh(seat));
+  for(const seat of seats())if(seat!==previewedDesk()&&zoneFor(seat)===zone)solids.push(...stationMesh(seat));
   for(const o of floorPrinters())if(zoneFor(o)===zone)solids.push(...printerMesh(o));
   paintSolids(solids,cam,0);
   surveyMarks(cam,true);
@@ -2487,7 +2508,7 @@ function drawRoom(cam){
   ctx.save();ctx.shadowBlur=13;ctx.shadowOffsetY=7;ctx.shadowColor='#29473c45';polygon(low,'#96a397');ctx.restore();
   for(let i=0;i<low.length;i++){const j=(i+1)%low.length;polygon([low[i],low[j],top[j],top[i]],'#9ba495')}
   floorFinish(floors.get(5),cam,0);
-  const solids=[...roomShell(cam),...furniture513,...blockMesh(),...floorPrinters().filter(belongsToSurvey).flatMap(printerMesh),...seats().filter(belongsToSurvey).flatMap(stationMesh)];
+  const solids=[...roomShell(cam),...furniture513,...blockMesh(),...floorPrinters().filter(belongsToSurvey).flatMap(printerMesh),...seats().filter(s=>s!==previewedDesk()&&belongsToSurvey(s)).flatMap(stationMesh)];
   paintSolids(solids,cam,0);
   surveyMarks(cam,true);
 }
@@ -2547,7 +2568,7 @@ function placeNameBadge(x,y,w,boxes){
 }
 function surveyMarks(cam,roomView){
   const selected=siteById.get(state.selection);
-  const visible=seats().filter(s=>state.mode==='survey'?zoneFor(s)?.key===state.zone:roomView?belongsToSurvey(s):s.floor===state.floor);
+  const visible=seats().filter(s=>s!==previewedDesk()&&(state.mode==='survey'?zoneFor(s)?.key===state.zone:roomView?belongsToSurvey(s):s.floor===state.floor));
   visible.sort((a,b)=>(a.x-b.x)*cam.sn+(a.y-b.y)*cam.cs);
   const labels=[],occupied=roomView?[]:hits.filter(h=>h.w>20);
   for(const item of visible){
@@ -2644,7 +2665,7 @@ function model(f,cam,z){
   const [x,y,u,v]=f.arch.lift.shaft;
   polygon([[x,y],[u,y],[u,v],[x,v]].map(pt=>p(...pt,z-.34)),'#50676c');
   ctx.restore();
-  paintSolids([...g.solids,...floorFurniture.get(f.n),...(f.n===5?blockMesh():[]),...floorPrinters().filter(o=>o.floor===f.n).flatMap(printerMesh),...seats().filter(s=>s.floor===f.n).flatMap(stationMesh)],cam,z);
+  paintSolids([...g.solids,...floorFurniture.get(f.n),...(f.n===5?blockMesh():[]),...floorPrinters().filter(o=>o.floor===f.n).flatMap(printerMesh),...seats().filter(s=>s!==previewedDesk()&&s.floor===f.n).flatMap(stationMesh)],cam,z);
 }
 
 function paintPlan(f,cam){
@@ -3194,8 +3215,25 @@ routeToggle.onclick=()=>{
 routeStartButton.onclick=()=>{pickingStart=true;refreshRoute()};
 el('.route-clear').onclick=()=>{routeStart=null;routeDesk=null;pickingStart=true;refreshRoute()};
 
+function previewedDesk(){return drag?.preview?drag.seat:null}
+function paintDeskPreview(cam){
+  const desk=previewedDesk();
+  if(!desk||desk.floor!==state.floor)return;
+  const {x,y,valid}=drag.preview,plan=state.mode==='plan';
+  const color=valid?'#2dd4bf':'#fb7185';
+  if(!plan){
+    ctx.save();ctx.globalAlpha=.38;
+    paintSolids(makeFurniture(null,{...desk,x,y}),cam,0);
+    ctx.restore();
+  }
+  for(const ring of deskFootprint(desk,x,y)){
+    const points=ring.map(p=>cam.p(...p,plan?0:desk.profile.height+.025));
+    polygon(points,color+'42','#13202d',5);
+    polygon(points,null,color,2.5);
+  }
+}
 function highlightDesk(cam){
-  const desk=selectedObject();if(desk?.kind!=='seat'||desk.floor!==state.floor)return;
+  const desk=selectedObject();if(desk?.kind!=='seat'||desk.floor!==state.floor||desk===previewedDesk())return;
   const z=state.mode==='plan'?0:desk.profile.height+.025;
   const points=tableOutline(desk.x,desk.y,desk.angle,desk.profile).map(([x,y])=>cam.p(x,y,z));
   const color=glowInput.value;
@@ -3207,6 +3245,7 @@ function paintMapDetails(cam){
   printerMarks(cam);
   paintOutlets(cam);
   paintRoute(cam);
+  paintDeskPreview(cam);
 }
 // A single backing layer keeps labels, routes and hover independent of the model.
 function floorModel(f,cam,dpr){
@@ -3255,11 +3294,16 @@ function paint(){
 }
 const nearest=(x,y)=>hits.filter(a=>Math.abs(x-a.x)<=a.w/2+3&&Math.abs(y-a.y)<=a.h/2+3)
   .sort((a,b)=>Math.hypot(x-a.x,y-a.y)-Math.hypot(x-b.x,y-b.y))[0];
+function canEditDesk(o){
+  const room=selectRoom();
+  return !editing||o?.kind!=='seat'||!room||o.room===room.id;
+}
 function dragTarget(x,y){
   const hit=nearest(x,y);
   if(hit?.o?.kind==='printer')return hit.o;
   if(editLevel==='full'&&movableOutlet(hit?.o))return hit.o;
-  return deskUnder(x,y);
+  const desk=deskUnder(x,y);
+  return canEditDesk(desk)?desk:null;
 }
 function deskUnder(x,y){
   if(routing&&!editing){
@@ -3309,6 +3353,10 @@ canvas.onpointerdown=e=>{
   drag={x,y,px:state.panX,py:state.panY,moved:false,id:e.pointerId,seat,orbit,azimuth:state.angle,elevation:state.elevation};
   if(seat){
     drag.sx=seat.x;drag.sy=seat.y;drag.angle=seat.angle;drag.cam=camera();state.selection=seat.id;
+    if(seat.kind==='seat'){
+      activeRoom=seat.room;
+      if(ghostMove)drag.dropObstacles=deskObstacles(seat);
+    }
     foundPC=null;status('');update();
   }
   canvas.setPointerCapture(e.pointerId);
@@ -3343,7 +3391,9 @@ canvas.onpointermove=e=>{
       if(printerFits(wx,wy,s.stand)){s.x=wx;s.y=wy;status('')}
       else status('Принтер должен остаться внутри этажа.');
     }else if(movableOutlet(s)){dragOutlet(s,wx,wy);status('')}
-    else moveDesk(s,wx,wy);
+    else if(drag.dropObstacles){
+      drag.preview={x:wx,y:wy,valid:canDropDesk(s,wx,wy,drag.dropObstacles)};
+    }else moveDesk(s,wx,wy);
   }else{state.panX=drag.px+dx;state.panY=drag.py+dy}
   draw();
 };
@@ -3360,7 +3410,7 @@ canvas.onpointerup=e=>{
     const point=local(e);
     for(const surface of deskSurfaces.slice().reverse()){
       const printer=surface.printers.find(p=>p.faces.some(face=>inside(point,face)));
-      if(!printer)continue;
+      if(!printer||!canEditDesk(surface.o))continue;
       choose(surface.o);selectedUnit=printer.id;renderInspector();
       el('.seat-printer[open],.seat-more[open]')?.scrollIntoView({block:'nearest'});
       return;
@@ -3373,8 +3423,10 @@ canvas.onpointerup=e=>{
       if(desk){handleRouteDesk(desk);return}
       if(pickingStart){handleRoutePoint(...local(e));return}
     }
-    if(hit?.floor)changeFloor(hit.floor);else if(hit)choose(hit.o,hit.o.kind==='lift'||(state.mode==='model'&&roomZones.has(hit.o.id)));else {const desk=deskUnder(...local(e));if(desk)choose(desk)}
+    if(hit?.floor)changeFloor(hit.floor);else if(hit){if(canEditDesk(hit.o))choose(hit.o,hit.o.kind==='lift'||(state.mode==='model'&&roomZones.has(hit.o.id)))}else {const desk=deskUnder(...local(e));if(desk&&canEditDesk(desk))choose(desk)}
   }else if(previous.moved&&previous.seat){
+    if(previous.preview?.valid)Object.assign(previous.seat,{x:previous.preview.x,y:previous.preview.y});
+    if(previous.preview)draw();
     for(const input of root.querySelectorAll('[data-coordinate]'))input.value=previous.seat[input.dataset.coordinate];
   }else if(previous.moved&&!editing)save();
 };
