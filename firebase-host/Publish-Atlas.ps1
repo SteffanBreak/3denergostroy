@@ -92,7 +92,7 @@ try {
   $url = "https://$ProjectId.web.app"
   $landing = Invoke-WebRequest -Uri $url
   if (!$landing.Content.Contains('id="login"') -or $landing.Content.Contains('id="office-geometry"')) { throw 'Не пройдена проверка публичной страницы входа.' }
-  if ($landing.Headers['Content-Security-Policy'] -notmatch "frame-ancestors 'none'" -or !$landing.Content.Contains('sandbox="allow-scripts"')) {
+  if ($landing.Headers['Content-Security-Policy'] -notmatch "frame-ancestors 'none'" -or !$landing.Content.Contains('sandbox="allow-scripts allow-pointer-lock"')) {
     throw 'Сайт не вернул ожидаемую политику изоляции карты.'
   }
   $liveConfig = Invoke-RestMethod -Uri "$url/project.json"

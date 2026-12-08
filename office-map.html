@@ -516,6 +516,9 @@
 @media(max-width:930px){#office-atlas .exploring .walk-help{display:none}#office-atlas .exploring .walk-exit{font-size:12px;padding:9px}#office-atlas .exploring .walk-bar :is(button,select){font-size:12px;padding:7px}}
 @media(max-width:420px){#office-atlas .exploring .walk-exit{top:auto;bottom:22px}}
 #office-atlas[data-theme] dialog.exploring button.walk-exit{background:#10243be8;color:white;border-radius:22px;padding:10px 14px}
+#office-atlas dialog.exploring .walk-world{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#office-atlas dialog.exploring .walk-world:not([hidden])+.walk-screen{position:relative;background:transparent}
+#office-atlas dialog.exploring .walk-help{pointer-events:none}
 </style>
 <header class="head"><h2><img class="brand-logo" width="40" height="42" alt="" src="data:image/webp;base64,UklGRoAGAABXRUJQVlA4IHQGAACwKACdASqAAIgAPjkYikMiIaEXXB6MIAOEovv2/zFk6TMnr7+F/IrqMe4vCXQVoB7Usg/+09n/25epL/YOq/5gP2M9W7/G/rt7ufQA/pP+q61r0C/259Lr9tfhv/a39ucR6/nvV9/ID9o7Pn+x/jv+SHQnsCfKryl/Fv5h/qOMD5Tfwl9l3keZh/9E/wv879iTQ1+V+oR/Hv7B/yEK8ylyTaygeb5XaPywqa8crjICByElU6Zbn0IBDWI3YL+Avm4ckpFZrFUy+7Uy6NE1mpzRqHdlisjYIbb05Rt31xXyWReU4mb/batMZ62MBbLhenVSAIajKOwI2JhCmU2lvPI8pJiwTf5AoZNNiOVj1msWltDzL05SwfGJnEnNKTQpQpwQXdHR1oirFIoL6eILLZ211riWK+8euHT/xxSEfNuwnBA+Kvw4tPrNAn1oMOwAAP7/Ni7gE7s7/hr87/i3sQUloAdUnlmNglldM38R9+OP7HKw4f2dv3KnQs+/XkT5D8ZXKtOIOZdewXjXJLS//wsLhW+asPiPg17AXti7DxiV5QMAUVS8Ra8n5IopjbGucYWi774vz0nLobrIl9PLDqBiKYQUmdgDFoapBfgn+4xASiXj7lQ1ZME0lzPI9x5Me6Fz7ngGIjH23VrVxUJrgedeIv31C2umdo96/JQZvhAvGX3BHKdwbcPYrejTwz2xqmjZbUlZZk+dKla8TFvkfNJZSN8fe/ShXJtOwd7EQPvlN5RYbQAQi7mmepxMlkRhO9oAVMxgWr0PVO/SJlQIIb0czSKVRGhH4hYdtttgaW7B6XFXa6aYBIoXjlZQhdJ/Cl1fmFMW3blb/ltznnsLOQertoSVASywfqgOtxORdMBTEjQpgQzHwg+ITk/WUWheOvk/g2UZP6fiRFQ/hkvEIX8ogy/yUantSHQo2WvouvKD7Xci0Vx4bryp3kTxKAnVDOOufe3DCDKBJCGtBE/II5oXfhYrZZ+iGOM4GCBWGubhdgppQ1umXWW4bs7NzrjR9gE4sdbTwaItirSQDQ2n7kgyYDjUvQbK0BhNtH8ZL3SEmWChhscCMXPe1zkqhHqUbwQl1Lv8XgEFjNfYbYpfznita5voakV5iL/hUEUYCYJeOf/AiDDft7NMJMvYWa2DwVpqnW9mCEW0g/irgpVihO5xmx5v/esjBxgoVOl6odW7Sv2FrFsq6LuRm4psN7cOuxbX285sJ8W6rVitwvkC2p59TJzppKijumZuqd/EZL4q16r3+rIWJNdj4FQsjZx0UqEDAdKh1s1LDyJq6ZMM8fwCce4rfr3b/QMasC8q6ovrRcBHze+jsMjn1E/MJW6fTMfFi11eZ78SENR8/PAzlhn9e/nWQxkC025Zr1UPa3+Rvpl0C7UPDVvsJPep9n0rKPjFOsCuOvG5sexCpIzOdAiGC+sfrIu//WymB0Ph+Y08cpWRHqj+/PFsEuuloVFqO6WaC2W0yb+z+Ebbg6ddzT7T1C+zgnTHFjQctMJm1CYU1AzOLmkg8YvUbbNk4S9wiyZ8yr7WdVsrZSNFsgsN1e+81GMKvXedTe10acRxQwNXuU7BGh0kcf5D/nXGMRBNddBrCiKFWaYCQBw7qdmeO46cGCIHpYh10UyBDGfcdNFif4Y8mfDMa8aSs0zPJw/lUEpJO5Ym+YEVX9WXa+RYBNul+pfI+ChzkvvAXZGEF0mV3s6GUxm0QKer69H6qsmTdDT+nfrqmswLC8petX88cFsajNrgdwEwSEiCHmtj5Iq8c69LftZZKKUIJVcguM8h7bo24/g9d+AhpUr407g/ufHl+mhLaNMUP3y8zZfKQMkocgGZ3CtszbRU303RgdK7Dt/oXj7kCkbgaprd9ulZ6Sv5chYHD4fnskQrqEH+FeK3Y+zp4YhkeXodrxqIH0+exJyycgW4WbVnj7GgDei8qtoKMowYQs2PK8HBJ7mA6vJVa0/uePT4qzLE5uOSktCmj0hdCO64qY+QFhiosj6aV4jIEeGpQ8UCIsbq7E+UpLLglv/6JaudK+pLmw2IO82Q+lGJBv+AECA8jL3VdZuv/uzgOEbOVkbt1RN59zgU3OvXxsCIwLn6bUfnD4T+AEgM2mKRTBVkWupwnxSHfn/od4IL18rLmmacI4moP6Z9w9OoWPJx4dp7npPfRlqivasz3nH7HAiFJWYu9ZqkQ5x2AAAAAAAAAA==">ЗАО Алабуга Политех</h2><div class="group"><button class="appearance-toggle" aria-expanded="false" aria-controls="appearance-panel">Оформление</button><span class="small access-mode">Просмотр</span><button data-edit="start">Редактировать</button><button data-edit="download" hidden>Скачать карту</button></div></header>
 <div class="appearance" id="appearance-panel" hidden>
@@ -1434,6 +1437,7 @@ function searchValues(record){
   return values.filter(v=>typeof v==='string'&&v.trim()).map(v=>v.trim());
 }
 function refreshTerms(){
+  if(!el('.field input')?.hasAttribute('list'))return;
   const terms=new Set(['Отдел кадров',...floorPrinters().flatMap(o=>[o.customName,o.ip,o.model,objectCode(o)]),...sites.filter(s=>!removedOutlets.has(s.id)).map(s=>s.label),...hosts.map(h=>h.name)].filter(Boolean));
   for(const s of seats())for(const record of [s.profile,...s.profile.devices]){
     if(record.employee)terms.add(record.employee);
@@ -3458,6 +3462,8 @@ pauseWalk.onclick=()=>{
 el('.walk-exit').onclick=()=>tour.close();
 tour.onclose=()=>{
   cancelAnimationFrame(walkFrame);walkScenes=[];
+  if(locked())document.exitPointerLock();
+  renderer?.release();world.hidden=true;
   stopControls();player=null;tour.classList.remove('exploring');
   tour.setAttribute('aria-label','Проход от первого лица');
 };
@@ -3477,7 +3483,140 @@ function reachable(x,y){
   const grid=player.grid,i=grid.index(x,y);
   return i>=0&&grid.free[i]&&grid.clearLine(grid.index(player.x,player.y),i,grid.free);
 }
-function startExplore(){
+// One static triangle buffer per active floor. The original Canvas renderer
+// remains available on devices without hardware acceleration.
+const world=dom('canvas',null,'walk-world');
+screen.before(world);
+world.hidden=true;
+let renderer;
+function createWorld(){
+  const gl=world.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'low-power',failIfMajorPerformanceCaveat:true});
+  if(!gl)return null;
+  const program=gl.createProgram();
+  function shader(type,source){
+    const sh=gl.createShader(type);
+    gl.shaderSource(sh,source);gl.compileShader(sh);
+    if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));
+    gl.attachShader(program,sh);gl.deleteShader(sh);
+  }
+  shader(gl.VERTEX_SHADER,`#version 300 es
+    layout(location=0) in vec3 position;
+    layout(location=1) in vec3 tint;
+    layout(location=2) in float surface;
+    uniform vec3 eye;
+    uniform vec4 rotation;
+    uniform vec2 projection;
+    out vec3 pos;
+    out vec3 color;
+    flat out float material;
+    void main(){
+      vec3 v=position-eye;
+      float front=dot(v.xy,rotation.xy);
+      float depth=front*rotation.z-v.z*rotation.w;
+      float up=front*rotation.w+v.z*rotation.z;
+      gl_Position=vec4(dot(v.xy,vec2(-rotation.y,rotation.x))*projection.x,
+                       up*projection.y,depth*1.001-.06,depth);
+      pos=position;color=tint;material=surface;
+    }`);
+  shader(gl.FRAGMENT_SHADER,`#version 300 es
+    precision highp float;
+    in vec3 pos;
+    in vec3 color;
+    flat in float material;
+    out vec4 pixel;
+    float seam(vec2 uv){
+      vec2 w=max(fwidth(uv),vec2(.0001));
+      vec2 a=abs(fract(uv+.5)-.5)/w;
+      return (1.-smoothstep(.2,1.1,min(a.x,a.y)))*(1.-smoothstep(.08,.5,max(w.x,w.y)));
+    }
+    void main(){
+      vec3 rgb=color;
+      if(material==1.){
+        vec2 uv=pos.xy/.6;
+        float tile=fract(sin(dot(floor(uv),vec2(12.9898,78.233)))*4375.5);
+        rgb*=.98+.045*tile-.15*seam(uv);
+      }else if(material==2.){
+        vec2 uv=pos.xy/1.2;
+        vec2 d=abs(fract(uv)-.5);
+        float lamp=1.-smoothstep(.0,.015,max(d.x-.32,d.y-.12));
+        rgb=mix(rgb*(1.-.10*seam(uv)),vec3(1.,1.,.98),lamp);
+      }else if(material==3.){
+        float grain=pos.y*180.+sin(pos.x*8.+pos.y*15.);
+        rgb*=1.+.037*sin(grain)*(1.-smoothstep(.4,2.,fwidth(grain)));
+      }else{
+        rgb*=.83+.17*smoothstep(0.,1.4,pos.z);
+      }
+      pixel=vec4(rgb,1.);
+    }`);
+  gl.linkProgram(program);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+  gl.useProgram(program);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
+  const uniform=name=>gl.getUniformLocation(program,name);
+  const eye=uniform('eye'),rotation=uniform('rotation'),projection=uniform('projection');
+  let buffer,loaded;
+  function release(){
+    if(buffer)gl.deleteBuffer(buffer);
+    buffer=null;loaded=null;world.hidden=true;
+  }
+  let count=0;
+  function upload(scene){
+    release();
+    const data=[];
+    function quad({points,color},material=0){
+      const n=parseInt(color.slice(1),16);
+      const r=(n>>16)/255,g=(n>>8&255)/255,b=(n&255)/255;
+      for(const i of [0,1,2,0,2,3])data.push(...points[i],r,g,b,material);
+    }
+    for(const z of [0,2.85])quad({points:[[-5,-5,z],[50,-5,z],[50,45,z],[-5,45,z]],color:z?'#dce4ec':'#8699a8'},z?2:1);
+    for(const face of scene.faces)quad(face);
+    for(const group of scene.groups)for(const part of group.parts){
+      for(const panel of part.panels)quad(panel,panel===part.panels[0]&&part.size>.55?3:0);
+    }
+    buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
+    for(const [index,size,offset] of [[0,3,0],[1,3,12],[2,1,24]]){
+      gl.enableVertexAttribArray(index);gl.vertexAttribPointer(index,size,gl.FLOAT,false,28,offset);
+    }
+    loaded=scene;count=data.length/7;
+  }
+  function drawScene(scene,pose,focal){
+    if(loaded!==scene)upload(scene);
+    const {x,y,eye:height,angle,pitch}=pose;
+    if(world.width!==screen.width||world.height!==screen.height){
+      world.width=screen.width;world.height=screen.height;
+    }
+    gl.viewport(0,0,world.width,world.height);
+    gl.uniform3f(eye,x,y,height);
+    gl.uniform4f(rotation,Math.cos(angle),Math.sin(angle),Math.cos(pitch),Math.sin(pitch));
+    gl.uniform2f(projection,2*focal/world.width,2*focal/world.height);
+    gl.clearColor(.78,.86,.92,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    gl.drawArrays(gl.TRIANGLES,0,count);
+    world.hidden=false;
+  }
+  return {drawScene,release};
+}
+world.onwebglcontextlost=e=>{e.preventDefault();renderer=null;world.hidden=true;if(player)wake()};
+world.onwebglcontextrestored=()=>{renderer=undefined;if(player)wake()};
+const locked=()=>document.pointerLockElement===screen;
+function lockLook(){
+  if(!player||locked()||!screen.requestPointerLock)return;
+  try{screen.requestPointerLock()?.catch(()=>{help.textContent='Для обзора перетаскивайте мышь или нажмите на сцену ещё раз'})}
+  catch{help.textContent='Для обзора перетаскивайте мышь'}
+}
+document.addEventListener('pointerlockchange',()=>{
+  if(!player)return;
+  stopControls();
+  help.textContent=locked()?'WASD — движение · мышь — обзор · V — камера · Esc — освободить курсор':
+    'Нажмите на сцену для обзора мышью · Esc — выход';
+});
+document.addEventListener('mousemove',e=>{
+  if(!player||!locked())return;
+  player.angle+=e.movementX*.0026;
+  player.pitch=clamp(player.pitch+e.movementY*.0026,-.65,.8);
+  wake();
+});
+
+function startExplore(event){
   if(editing||tour.open)return;
   const f=floors.get(state.floor||plans[0].n);
   level.value=f.n;
@@ -3486,6 +3625,7 @@ function startExplore(){
   tour.showModal();
   enterFloor(f,selectedObject());
   screen.focus();
+  if(event?.pointerType!=='touch'&&matchMedia('(pointer:fine)').matches)lockLook();
 }
 function enterFloor(f,source){
   const grid=routeGrid(f),lobby=liftLobby(f);
@@ -3530,17 +3670,40 @@ function showExplore(){
   cameraButton.dataset.third=String(p.third);
   let back=0;
   if(p.third){
-    for(let d=.05;d<2.55;d+=.05){
-      const x=p.x-Math.cos(p.angle)*d,y=p.y-Math.sin(p.angle)*d;
-      if(p.scene.walls.some(([a,b,u,v,w])=>distanceToSegment(x,y,a,b,u,v)<w/2+.1))break;
-      const [a,b,u,v]=floors.get(Number(level.value)).arch.lift.shaft;
-      if(x>=a&&x<=u&&y>=b&&y<=v)break;
-      back=d;
+    const x=p.x,y=p.y,dx=-Math.cos(p.angle),dy=-Math.sin(p.angle);
+    const [l,t,r,b]=floors.get(Number(level.value)).arch.lift.shaft;
+    back=2.5;
+    function limit(a,b,u,v,width){
+      const vx=u-a,vy=v-b,det=dx*vy-dy*vx;
+      if(Math.abs(det)<.00001)return;
+      const d=((a-x)*vy-(b-y)*vx)/det;
+      const k=((a-x)*dy-(b-y)*dx)/det;
+      if(d>0&&k>=0&&k<=1)back=Math.min(back,Math.max(0,d-width/2-.12));
     }
+    for(const [a,b,u,v,width] of p.scene.walls)limit(a,b,u,v,width);
+    limit(l,t,r,t,0);limit(r,t,r,b,0);limit(r,b,l,b,0);limit(l,b,l,t,0);
   }
   const eye=p.third?2.55-.12*back:1.6;
   const pitch=p.pitch+(p.third?Math.atan2(eye-1.08,Math.max(back,.1))-.1:0);
-  renderWalk(null,0,p.scene,{x:p.x-back*Math.cos(p.angle),y:p.y-back*Math.sin(p.angle),angle:p.angle,eye,pitch,back});
+  const pose={x:p.x-back*Math.cos(p.angle),y:p.y-back*Math.sin(p.angle),angle:p.angle,eye,pitch,back};
+  if(!preferences.simple){
+    try{
+      if(renderer===undefined)renderer=createWorld();
+      if(renderer){
+        const w=screen.width,h=screen.height,focal=Math.min(w*.86,h*.92);
+        renderer.drawScene(p.scene,pose,focal);
+        view.clearRect(0,0,w,h);
+        if(p.third)drawWalker(([x,y,z])=>{
+          const front=(x-pose.x)*Math.cos(p.angle)+(y-pose.y)*Math.sin(p.angle);
+          const right=(y-pose.y)*Math.cos(p.angle)-(x-pose.x)*Math.sin(p.angle);
+          const depth=Math.max(.04,front*Math.cos(pitch)+(eye-z)*Math.sin(pitch));
+          return [w/2+right*focal/depth,h/2+((eye-z)*Math.cos(pitch)-front*Math.sin(pitch))*focal/depth];
+        },focal,back);
+        return;
+      }
+    }catch(error){renderer?.release();renderer=null;world.hidden=true;console.warn('Режим Canvas',error)}
+  }
+  renderWalk(null,0,p.scene,pose);
 }
 function drawWalker(projectWorld,focal,back){
   const p=player,c=Math.cos(p.angle),s=Math.sin(p.angle);
@@ -3606,11 +3769,12 @@ tour.addEventListener('keydown',e=>{
 window.addEventListener('keyup',e=>held.delete(e.code));
 screen.tabIndex=0;
 screen.onpointerdown=e=>{
-  if(!player||look)return;
+  if(!player||look||locked())return;
+  if(e.pointerType==='mouse')lockLook();
   screen.focus();screen.setPointerCapture(e.pointerId);look={id:e.pointerId,x:e.clientX,y:e.clientY};
 };
 screen.onpointermove=e=>{
-  if(!player||look?.id!==e.pointerId)return;
+  if(!player||locked()||look?.id!==e.pointerId)return;
   player.angle+=(e.clientX-look.x)*.006;
   player.pitch=clamp(player.pitch+(e.clientY-look.y)*.005,-.45,.55);
   look.x=e.clientX;look.y=e.clientY;wake();
@@ -4136,7 +4300,11 @@ for(const b of nav.querySelectorAll('[data-floor]')){
  if(n){const t=document.createElementNS('http://www.w3.org/2000/svg','text');t.textContent=n;t.setAttribute('x','12');t.setAttribute('y','17');t.setAttribute('text-anchor','middle');t.setAttribute('fill','currentColor');t.setAttribute('font-size','15');b.firstChild.replaceChildren(t)}
  b.addEventListener('click',()=>{filter.value='';listRooms();if(smallScreen.matches)compact()});
 }
+let roomListKey;
 function listRooms(){
+ const key=JSON.stringify([state.floor,state.selection,filter.value]);
+ if(key===roomListKey)return;
+ roomListKey=key;
  rooms.replaceChildren();
  for(const o of roomSites.filter(o=>(!state.floor||o.floor===state.floor)&&o.label.toLowerCase().includes(filter.value.trim().toLowerCase())).sort((a,b)=>a.label.localeCompare(b.label,'ru',{numeric:true}))){
   const duplicates=roomSites.filter(r=>r.floor===o.floor&&r.label===o.label);
