@@ -3526,9 +3526,9 @@ const outfits={
   atlas:{name:'Атлет',width:1,shirt:['#123359','#337bb5','#11375d'],trim:'#69dbcc',skin:['#aa6243','#e5a678','#ad6647'],hair:'#29232a',shorts:'#24364d',shoes:'#152033',hairStyle:'short'},
   dancer:{name:'Танцор',width:.89,shirt:['#652454','#d94c79','#812448'],trim:'#ffce82',skin:['#a36044','#ffc490','#bc7952'],hair:'#78381e',shorts:'#30445b',shoes:'#152033',hairStyle:'curl'},
   titan:{name:'Силач',width:1.19,shirt:['#243238','#39766a','#162f36'],trim:'#ffb542',skin:['#55302a','#a46143','#693a2d'],hair:'#181920',shorts:'#24364d',shoes:'#152033',hairStyle:'cap'},
-  kali:{name:'Кали Масл · стилизация',width:1.28,shirt:['#202125','#4f555c','#141519'],trim:'#d6a94f',skin:['#211310','#713a2a','#3a2019'],hair:'#17171b',shorts:'#20242c',shoes:'#11151d',hairStyle:'bald',faceStyle:'broad',beard:'none',bald:true,sleeveless:true,faceTexture:'/assets/walk-faces/kali.jpg'},
-  rico:{name:'Рикардо Милос · стилизация',width:1.03,shirt:['#7b102b','#e01842','#641026'],trim:'#f5d477',skin:['#713d30','#c48768','#87503c'],hair:'#292027',shorts:'#d5223e',shoes:'#f1e7d3',hairStyle:'bald',faceStyle:'sharp',bandana:'#a51f36',bald:true,faceTexture:'/assets/walk-faces/rico.jpg'},
-  billy:{name:'Билли · гачимучи стиль',width:1.17,shirt:['#303943','#6a7c8f','#20262e'],trim:'#79d1d0',skin:['#8d5a48','#d9a080','#a9765d'],hair:'#3b2b2a',shorts:'#283243',shoes:'#171c29',hairStyle:'short',faceStyle:'square',beard:'short',sleeveless:true,faceTexture:'/assets/walk-faces/billy.jpg'}
+  kali:{name:'Кали Масл · стилизация',width:1.38,shirt:['#3e3d2c','#77734d','#2c2d22'],trim:'#d6a94f',skin:['#211310','#713a2a','#3a2019'],hair:'#17171b',shorts:'#20242c',shoes:'#2a241d',gloves:'#17191b',hairStyle:'bald',faceStyle:'broad',beard:'none',bald:true,sleeveless:true,chain:true,faceTexture:'/assets/walk-faces/kali.jpg'},
+  rico:{name:'Рикардо Милос · стилизация',width:1.28,shirt:['#713d30','#c48768','#87503c'],torso:['#713d30','#c48768','#87503c'],trim:'transparent',skin:['#713d30','#c48768','#87503c'],hair:'#292027',shorts:'#28292d',shoes:'#15171c',gloves:'#1c1e22',hairStyle:'bald',faceStyle:'sharp',bandana:'#a51f36',bald:true,shirtless:true,chain:true,faceTexture:'/assets/walk-faces/rico.jpg'},
+  billy:{name:'Билли · гачимучи стиль',width:1.32,shirt:['#17181c','#33363d','#0d0e11'],trim:'#8c9298',skin:['#8d5a48','#d9a080','#a9765d'],hair:'#3b2b2a',shorts:'#202126',shoes:'#0c0d10',gloves:'#17191c',hairStyle:'short',faceStyle:'square',beard:'short',sleeveless:true,tattoo:'#332a2b',faceTexture:'/assets/walk-faces/billy.jpg'}
 };
 const faceTextures={};
 for(const [id,outfit] of Object.entries(outfits))if(outfit.faceTexture){
@@ -3999,15 +3999,21 @@ function drawWalker(projectWorld,focal,back){
   }
   const neck=at(0,0,1.44+bob),waist=at(0,0,.9+bob);
   view.save();view.translate(...neck);view.scale(build*unit/100,(waist[1]-neck[1])/54);
-  shape('M-9 -2 Q-34 0 -29 14 L-20 37 L-19 54 Q0 58 19 54 L20 37 L29 14 Q34 0 9 -2Z',shade(30,...outfit.shirt));
-  shape('M-26 8 Q0 14 26 8 L25 11 Q0 17 -25 11Z',outfit.trim);
+  shape('M-9 -2 Q-34 0 -29 14 L-20 37 L-19 54 Q0 58 19 54 L20 37 L29 14 Q34 0 9 -2Z',shade(30,...(outfit.torso||outfit.shirt)));
+  if(!outfit.shirtless&&outfit.trim!=='transparent')shape('M-26 8 Q0 14 26 8 L25 11 Q0 17 -25 11Z',outfit.trim);
+  if(outfit.chain){
+    view.strokeStyle='#d2a84a';view.lineWidth=2.2;view.beginPath();view.moveTo(-15,8);view.quadraticCurveTo(0,24,15,8);view.stroke();
+  }
+  if(outfit.tattoo){
+    view.fillStyle=outfit.tattoo;view.beginPath();view.moveTo(-27,8);view.lineTo(-22,5);view.lineTo(-18,10);view.lineTo(-23,13);view.closePath();view.fill();
+  }
   shape('M-19 53 Q0 56 19 53 L19 58 H-19Z','#18283b');
   view.restore();
   for(const sign of [-1,1]){
     const shoulder=at(sign*build*.272,0,1.36+bob),elbow=at(sign*build*.33,-sign*swing*.14,1.09+bob);
     const hand=at(sign*build*.32,.09-sign*swing*.27,.86+bob);
-    limb(shoulder,elbow,.155*build,outfit.skin[0]);limb(elbow,hand,.125*build,outfit.skin[1]);
-    limb(hand,at(sign*build*.32,.1-sign*swing*.27,.8+bob),.102,outfit.skin[2]);
+    limb(shoulder,elbow,.155*build,outfit.skin[0]);limb(elbow,hand,.125*build,outfit.gloves||outfit.skin[1]);
+    limb(hand,at(sign*build*.32,.1-sign*swing*.27,.8+bob),.102,outfit.gloves||outfit.skin[2]);
     limb(shoulder,at(sign*build*.308,-sign*swing*.07,1.24+bob),.19*build,outfit.sleeveless?outfit.skin[0]:outfit.shirt[1]);
   }
   limb(neck,at(0,0,1.54+bob),.18,outfit.skin[0]);
