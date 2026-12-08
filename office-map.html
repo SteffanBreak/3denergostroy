@@ -526,6 +526,8 @@
 #office-atlas[data-theme] dialog.exploring button.walk-exit{background:#10243be8;color:white;border-radius:22px;padding:10px 14px}
 #office-atlas dialog.exploring .walk-world{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #office-atlas dialog.exploring .walk-world:not([hidden])+.walk-screen{position:relative;background:transparent}
+#office-atlas dialog.exploring .walk-avatar-world{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+#office-atlas dialog.exploring :is(.walk-bar,.walk-exit,.walk-posture,.walk-avatar,.walk-pad,.walk-help,.transit,.stair-hint){z-index:3}
 #office-atlas dialog.exploring .walk-help{pointer-events:none}
 #office-atlas dialog.exploring .transit{position:absolute;left:50%;bottom:clamp(72px,12vh,130px);transform:translateX(-50%);background:#10243bea;padding:6px;border-radius:20px;color:white;text-align:center}
 #office-atlas .lift-menu{display:flex;gap:4px;width:max-content}
@@ -3526,9 +3528,9 @@ const outfits={
   atlas:{name:'Атлет',width:1,shirt:['#123359','#337bb5','#11375d'],trim:'#69dbcc',skin:['#aa6243','#e5a678','#ad6647'],hair:'#29232a',shorts:'#24364d',shoes:'#152033',hairStyle:'short'},
   dancer:{name:'Танцор',width:.89,shirt:['#652454','#d94c79','#812448'],trim:'#ffce82',skin:['#a36044','#ffc490','#bc7952'],hair:'#78381e',shorts:'#30445b',shoes:'#152033',hairStyle:'curl'},
   titan:{name:'Силач',width:1.19,shirt:['#243238','#39766a','#162f36'],trim:'#ffb542',skin:['#55302a','#a46143','#693a2d'],hair:'#181920',shorts:'#24364d',shoes:'#152033',hairStyle:'cap'},
-  kali:{name:'Кали Масл · стилизация',width:1.38,shirt:['#3e3d2c','#77734d','#2c2d22'],trim:'#d6a94f',skin:['#211310','#713a2a','#3a2019'],hair:'#17171b',shorts:'#20242c',shoes:'#2a241d',gloves:'#17191b',hairStyle:'bald',faceStyle:'broad',beard:'none',bald:true,sleeveless:true,chain:true,faceTexture:'/assets/walk-faces/kali.jpg'},
-  rico:{name:'Рикардо Милос · стилизация',width:1.28,shirt:['#713d30','#c48768','#87503c'],torso:['#713d30','#c48768','#87503c'],trim:'transparent',skin:['#713d30','#c48768','#87503c'],hair:'#292027',shorts:'#28292d',shoes:'#15171c',gloves:'#1c1e22',hairStyle:'bald',faceStyle:'sharp',bandana:'#a51f36',bald:true,shirtless:true,chain:true,faceTexture:'/assets/walk-faces/rico.jpg'},
-  billy:{name:'Билли · гачимучи стиль',width:1.32,shirt:['#17181c','#33363d','#0d0e11'],trim:'#8c9298',skin:['#8d5a48','#d9a080','#a9765d'],hair:'#3b2b2a',shorts:'#202126',shoes:'#0c0d10',gloves:'#17191c',hairStyle:'short',faceStyle:'square',beard:'short',sleeveless:true,tattoo:'#332a2b',faceTexture:'/assets/walk-faces/billy.jpg'}
+  kali:{name:'Кали Масл · GLB',model:'ricardo.glb',width:1.38,shirt:['#3e3d2c','#77734d','#2c2d22'],trim:'#d6a94f',skin:['#211310','#713a2a','#3a2019'],hair:'#17171b',shorts:'#20242c',shoes:'#2a241d',gloves:'#17191b',hairStyle:'bald',faceStyle:'broad',beard:'none',bald:true,sleeveless:true,chain:true,faceTexture:'/assets/walk-faces/kali.jpg'},
+  rico:{name:'Рикардо Милос · GLB',model:'kali.glb',width:1.28,shirt:['#713d30','#c48768','#87503c'],torso:['#713d30','#c48768','#87503c'],trim:'transparent',skin:['#713d30','#c48768','#87503c'],hair:'#292027',shorts:'#28292d',shoes:'#15171c',gloves:'#1c1e22',hairStyle:'bald',faceStyle:'sharp',bandana:'#a51f36',bald:true,shirtless:true,chain:true,faceTexture:'/assets/walk-faces/rico.jpg'},
+  billy:{name:'Билли Херрингтон · GLB',model:'billy.glb',width:1.32,shirt:['#17181c','#33363d','#0d0e11'],trim:'#8c9298',skin:['#8d5a48','#d9a080','#a9765d'],hair:'#3b2b2a',shorts:'#202126',shoes:'#0c0d10',gloves:'#17191c',hairStyle:'short',faceStyle:'square',beard:'short',sleeveless:true,tattoo:'#332a2b',faceTexture:'/assets/walk-faces/billy.jpg'}
 };
 const faceTextures={};
 for(const [id,outfit] of Object.entries(outfits))if(outfit.faceTexture){
@@ -3537,12 +3539,14 @@ for(const [id,outfit] of Object.entries(outfits))if(outfit.faceTexture){
   image.onload=()=>{faceTextures[id]=image;if(player?.third&&tour.open)showExplore()};
   image.src=outfit.faceTexture;
 }
-for(const [id,o] of Object.entries(outfits))avatarSelect.add(new Option(o.name,id));
+for(const [id,o] of Object.entries(outfits))if(o.model)avatarSelect.add(new Option(o.name,id));
 const avatarKey='office-atlas.walk.avatar';
-try{const id=localStorage.getItem(avatarKey);if(Object.hasOwn(outfits,id))avatarSelect.value=id}catch{}
+let savedAvatar='billy';
+try{const id=localStorage.getItem(avatarKey);if(outfits[id]?.model)savedAvatar=id}catch{}
+avatarSelect.value=savedAvatar;
 avatarSelect.onchange=()=>{
   try{localStorage.setItem(avatarKey,avatarSelect.value)}catch{}
-  player.third=true;player.facing=true;screen.focus();showExplore();
+  player.third=true;player.facing=true;avatarBridge?.select(avatarSelect.value);screen.focus();showExplore();
 };
 
 const pad=dom('div',null,'walk-pad'),knob=dom('span');
@@ -3613,6 +3617,78 @@ function reachable(x,y){
 const world=dom('canvas',null,'walk-world');
 screen.before(world);
 world.hidden=true;
+const avatarWorld=dom('canvas',null,'walk-avatar-world');
+screen.after(avatarWorld);
+avatarWorld.hidden=true;
+let avatarBridge=null,avatarBridgePromise=null;
+function initAvatarBridge(){
+  if(avatarBridgePromise)return avatarBridgePromise;
+  // Sandboxed srcdoc documents have a null origin. Their ImageBitmap path
+  // cannot decode embedded GLB images reliably, so use the regular image loader.
+  if(window.location.origin==='null')try{globalThis.createImageBitmap=undefined}catch{}
+  avatarBridgePromise=Promise.all([
+    import('/assets/three/three.module.min.js'),
+    import('/assets/three/examples/jsm/loaders/GLTFLoader.js')
+  ]).then(([THREE,{GLTFLoader}])=>{
+    const gl=new THREE.WebGLRenderer({canvas:avatarWorld,alpha:true,antialias:true,preserveDrawingBuffer:false,powerPreference:'low-power'});
+    gl.setPixelRatio(Math.min(window.devicePixelRatio||1,1.35));
+    gl.outputColorSpace=THREE.SRGBColorSpace;
+    gl.setClearColor(0,0);
+    gl.shadowMap.enabled=true;gl.shadowMap.type=THREE.PCFSoftShadowMap;
+    const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(45,1,.05,30);
+    scene.add(new THREE.HemisphereLight(0xdcecff,0x243044,1.9));
+    const key=new THREE.DirectionalLight(0xfff2db,2.1);key.position.set(-3,6,4);key.castShadow=true;scene.add(key);
+    const fill=new THREE.DirectionalLight(0x5bbde8,.65);fill.position.set(3,2,-4);scene.add(fill);
+    const root=new THREE.Group();scene.add(root);
+    const shadow=new THREE.Mesh(new THREE.CircleGeometry(.52,28),new THREE.MeshBasicMaterial({color:0x07121e,transparent:true,opacity:.2,depthWrite:false}));
+    shadow.rotation.x=-Math.PI/2;shadow.scale.set(1.45,.7,1);root.add(shadow);
+    const loader=new GLTFLoader(),cache=new Map();
+    let activeId='',activeModel=null,loading=null;
+    function attach(model){
+      if(activeModel===model)return;
+      if(activeModel)root.remove(activeModel);
+      activeModel=model;root.add(model);
+    }
+    function normalize(model){
+      model.updateMatrixWorld(true);
+      const box=new THREE.Box3().setFromObject(model),height=Math.max(.01,box.max.y-box.min.y),scale=1.85/height;
+      model.scale.setScalar(scale);model.position.y=-box.min.y*scale;model.userData.baseScale=scale;
+      model.traverse(obj=>{if(obj.isMesh){obj.castShadow=true;obj.receiveShadow=true;}});
+    }
+    async function select(id){
+      if(!outfits[id]?.model)return;
+      if(activeId===id&&activeModel)return;
+      activeId=id;
+      if(activeModel){root.remove(activeModel);activeModel=null}
+      if(cache.has(id)){attach(cache.get(id));if(player)showExplore();return}
+      if(loading)await loading;
+      if(cache.has(id)){attach(cache.get(id));if(player)showExplore();return}
+      loading=loader.loadAsync('/assets/walk-models/'+outfits[id].model).then(gltf=>{
+        normalize(gltf.scene);cache.set(id,gltf.scene);
+        if(activeId===id){attach(gltf.scene);if(player)showExplore()}
+      }).catch(error=>console.warn('Не удалось загрузить GLB '+id,error)).finally(()=>{loading=null});
+      await loading;
+    }
+    function update(p,pose,w,h){
+      if(!p?.third||!activeModel||activeId!==avatarSelect.value){avatarWorld.hidden=true;if(p?.third)select(avatarSelect.value);return false}
+      avatarWorld.hidden=false;gl.setSize(w,h,false);camera.aspect=w/Math.max(1,h);
+      const focal=Math.min(w*.86,h*.92);camera.fov=2*Math.atan(h/(2*focal))*180/Math.PI;camera.updateProjectionMatrix();
+      camera.position.set(pose.x,pose.eye,pose.y);
+      camera.lookAt(pose.x+Math.cos(p.angle)*5,pose.eye+Math.tan(-pose.pitch)*5,pose.y+Math.sin(p.angle)*5);
+      root.position.set(p.x,p.height-p.air,p.y);
+      root.rotation.y=-p.angle-Math.PI/2+(p.facing?0:Math.PI);
+      const moving=p.stride>0,bob=moving?Math.abs(Math.sin(p.phase))*.018:0;
+      root.position.y+=bob;activeModel.rotation.z=moving?Math.sin(p.phase)*.018:0;
+      const scale=activeModel.userData.baseScale||1;activeModel.scale.y=scale*(1-.18*p.crouch);
+      shadow.scale.x=1.35+.18*Math.min(1,p.air/.5);shadow.scale.z=.72+.12*Math.min(1,p.air/.5);
+      gl.render(scene,camera);return true;
+    }
+    function dispose(){cache.clear();root.clear();gl.dispose();avatarWorld.hidden=true}
+    return {select,update,dispose};
+  }).then(bridge=>{avatarBridge=bridge;if(bridge)bridge.select(avatarSelect.value);if(player)showExplore();return bridge}).catch(error=>{console.warn('GLB renderer unavailable',error);return null});
+  return avatarBridgePromise;
+}
+initAvatarBridge();
 let renderer;
 function createWorld(){
   const gl=world.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'low-power',failIfMajorPerformanceCaveat:true});
@@ -3953,7 +4029,8 @@ function showExplore(){
         const w=screen.width,h=screen.height,focal=Math.min(w*.86,h*.92);
         renderer.drawScene(p.scene,pose,focal);
         view.clearRect(0,0,w,h);
-        if(p.third)drawWalker(([x,y,z])=>{
+        const modelShown=avatarBridge?.update(p,pose,w,h);
+        if(p.third&&!modelShown)drawWalker(([x,y,z])=>{
           const front=(x-pose.x)*Math.cos(p.angle)+(y-pose.y)*Math.sin(p.angle);
           const right=(y-pose.y)*Math.cos(p.angle)-(x-pose.x)*Math.sin(p.angle);
           const depth=Math.max(.04,front*Math.cos(pitch)+(pose.eye-z)*Math.sin(pitch));
@@ -3963,6 +4040,7 @@ function showExplore(){
       }
     }catch(error){renderer?.release();renderer=null;world.hidden=true;console.warn('Режим Canvas',error)}
   }
+  avatarWorld.hidden=true;
   renderWalk(null,0,p.scene,pose);
 }
 function drawWalker(projectWorld,focal,back){

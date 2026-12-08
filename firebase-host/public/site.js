@@ -33,7 +33,7 @@ async function load(s) {
   try{preferences=JSON.parse(localStorage.getItem('atlas-appearance-v1'))||{}}catch{}
   const state=JSON.stringify({role:s.role,origin:location.origin,layout,preferences}).replaceAll('<','\\u003c');
   document.querySelector('header').hidden=source.includes('atlas-logout');
-  const policy="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src https://office-atlas-lz77t1sj.web.app data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'";
+  const policy="default-src 'none'; script-src 'unsafe-inline' https://office-atlas-lz77t1sj.web.app; style-src 'unsafe-inline'; img-src https://office-atlas-lz77t1sj.web.app data: blob:; connect-src https://office-atlas-lz77t1sj.web.app; form-action 'none'; base-uri 'none'";
   if(session!==s)return;
   frame.srcdoc=source.replace('<head>',()=>'<head><meta http-equiv="Content-Security-Policy" content="'+policy+'"><script type="application/json" id="atlas-host-state">'+state+'</script>');
   $('role').textContent=s.role==='admin'?'Администратор':'Просмотр';
