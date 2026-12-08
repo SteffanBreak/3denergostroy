@@ -270,13 +270,13 @@
 @media(prefers-reduced-motion:reduce){#office-atlas .edit-login .login-submit[aria-busy=true]::before{animation:none}}
 #office-atlas .quick{display:none}
 #office-atlas[data-design=glass] .route-bar{max-height:20dvh;overflow:auto}
-#office-atlas[data-theme] .design-picker{display:grid;grid-template-columns:1fr 1fr;gap:6px;border:0;padding:0;margin:0;min-width:0}
+#office-atlas[data-theme] .design-picker{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;border:0;padding:0;margin:0;min-width:0}
 #office-atlas .design-picker legend{padding:0 0 8px;font-weight:600}
 #office-atlas[data-theme] .design-picker button{display:grid;gap:7px;padding:7px;font-weight:600;font-size:13px}
 #office-atlas .design-picker button:before{content:"";height:38px;border-radius:8px;background:linear-gradient(135deg,#a2dcff,#c3caff 55%,#ffdfcc)}
 #office-atlas .design-picker button[data-style=glass]:before{background:linear-gradient(135deg,#080f1e,#16435a 65%,#2dd4bf)}
 /* Liquid Glass */
-#office-atlas[data-theme]:where([data-design=ios]){
+#office-atlas[data-theme]:where([data-design=ios],[data-design=liquid]){
  --gap:16px;--radius:30px;--unit:42px;--edge:#ffffff72;
  --shadow:inset 0 1px 1px #ffffffb0,inset 1px 0 1px #ffffff40,0 8px 28px #243b7417,0 2px 5px #28457b09;
  --glass:color-mix(in srgb,var(--paper) calc(var(--opacity) * .74),transparent);
@@ -337,7 +337,7 @@
  &.simple .map{filter:none}
 }
 @media(max-width:1000px){
- #office-atlas[data-theme]:where([data-design=ios]){
+ #office-atlas[data-theme]:where([data-design=ios],[data-design=liquid]){
   --gap:9px;
   & .quick{display:flex;position:absolute;bottom:87px;left:50%;transform:translateX(-50%);width:max-content;max-width:100%;justify-content:center}
   & .quick button{padding:9px 12px}
@@ -363,7 +363,7 @@
  }
 }
 @media(max-width:700px){
- #office-atlas[data-theme]:where([data-design=ios]){
+ #office-atlas[data-theme]:where([data-design=ios],[data-design=liquid]){
   &.compact .nav{padding:4px;top:4px;left:0;border-radius:50%}
   & .nav-title:first-child{padding:0}
   & .nav-title .icon{background:none;width:34px;height:34px}
@@ -377,30 +377,127 @@
   & .modes select{max-width:111px}
  }
 }
-@media(max-height:600px){#office-atlas[data-theme]:where([data-design=ios]) .quick{display:none}}
-@supports not (backdrop-filter:blur(1px)){#office-atlas[data-theme]:where([data-design=ios]){--glass:var(--paper)}}
-#office-atlas[data-theme]:where([data-design=ios]) .head .group button[data-edit=start],
-#office-atlas[data-theme]:where([data-design=ios]) :is(.floors,.quick) button[aria-pressed=true]:not(:disabled){
+@media(max-height:600px){#office-atlas[data-theme]:where([data-design=ios],[data-design=liquid]) .quick{display:none}}
+@supports not (backdrop-filter:blur(1px)){#office-atlas[data-theme]:where([data-design=ios],[data-design=liquid]){--glass:var(--paper)}}
+#office-atlas[data-theme]:where([data-design=ios],[data-design=liquid]) .head .group button[data-edit=start],
+#office-atlas[data-theme]:where([data-design=ios],[data-design=liquid]) :is(.floors,.quick) button[aria-pressed=true]:not(:disabled){
  background:#076bea!important;color:white!important;border-color:transparent!important;box-shadow:0 4px 12px #007aff30,inset 0 1px 1px #ffffff55
 }
-#office-atlas[data-theme]:where([data-design=ios]) .modes button[aria-pressed=true]:not(:disabled){background:var(--paper)!important;color:var(--accent);border-radius:22px;box-shadow:0 2px 6px #26395e18}
-#office-atlas[data-theme]:where([data-design=ios]) .survey-note:not([hidden]){color:var(--ink);background:var(--glass)}
-#office-atlas[data-theme]:where([data-design=ios]) .head .group button[data-edit=start]{border-radius:24px}
-#office-atlas[data-theme]:where([data-design=ios]) .rooms button:not(:disabled),#office-atlas[data-theme]:where([data-design=ios]) .floors button:not(:disabled){border-color:transparent;border-radius:14px}
+#office-atlas[data-theme]:where([data-design=ios],[data-design=liquid]) .modes button[aria-pressed=true]:not(:disabled){background:var(--paper)!important;color:var(--accent);border-radius:22px;box-shadow:0 2px 6px #26395e18}
+#office-atlas[data-theme]:where([data-design=ios],[data-design=liquid]) .survey-note:not([hidden]){color:var(--ink);background:var(--glass)}
+#office-atlas[data-theme]:where([data-design=ios],[data-design=liquid]) .head .group button[data-edit=start]{border-radius:24px}
+#office-atlas[data-theme]:where([data-design=ios],[data-design=liquid]) .rooms button:not(:disabled),#office-atlas[data-theme]:where([data-design=ios],[data-design=liquid]) .floors button:not(:disabled){border-color:transparent;border-radius:14px}
 @media(max-width:700px){
- #office-atlas[data-theme]:where([data-design=ios]):not(.folded) .with-panel .map{height:72%}
- #office-atlas[data-theme]:where([data-design=ios]):not(.folded) .with-panel .inspector{max-height:42%}
- #office-atlas[data-theme]:where([data-design=ios]) .field input{padding-right:0}
- #office-atlas[data-theme]:where([data-design=ios]) .modes{border-radius:23px}
- #office-atlas[data-theme]:where([data-design=ios]) .modes select{max-width:110px}
+ #office-atlas[data-theme]:where([data-design=ios],[data-design=liquid]):not(.folded) .with-panel .map{height:72%}
+ #office-atlas[data-theme]:where([data-design=ios],[data-design=liquid]):not(.folded) .with-panel .inspector{max-height:42%}
+ #office-atlas[data-theme]:where([data-design=ios],[data-design=liquid]) .field input{padding-right:0}
+ #office-atlas[data-theme]:where([data-design=ios],[data-design=liquid]) .modes{border-radius:23px}
+ #office-atlas[data-theme]:where([data-design=ios],[data-design=liquid]) .modes select{max-width:110px}
 }
-#office-atlas[data-theme]:where([data-design=ios]) .route-bar{justify-content:center;padding:0;max-height:20dvh;overflow:auto}
-#office-atlas[data-theme]:where([data-design=ios]) .route-bar :is(button,select){border-radius:24px;background:var(--glass);box-shadow:var(--shadow);padding:8px 16px}
-#office-atlas[data-theme]:where([data-design=ios]) .route-controls:not([hidden]){justify-content:center}
-#office-atlas[data-theme]:where([data-design=ios]) .route-message{color:var(--ink)}
-#office-atlas[data-theme]:where([data-design=ios]) .route-toggle[aria-pressed=true],#office-atlas[data-theme]:where([data-design=ios]) .edit-login .login-submit{background:#076bea;color:white}
-#office-atlas[data-theme]:where([data-design=ios]) dialog.edit-login{border-radius:28px;background:color-mix(in srgb,var(--paper) 90%,transparent);backdrop-filter:blur(24px)}
-#office-atlas[data-theme]:where([data-design=ios]) .edit-login :is(input,button){border-radius:18px;padding:11px 14px}
+#office-atlas[data-theme]:where([data-design=ios],[data-design=liquid]) .route-bar{justify-content:center;padding:0;max-height:20dvh;overflow:auto}
+#office-atlas[data-theme]:where([data-design=ios],[data-design=liquid]) .route-bar :is(button,select){border-radius:24px;background:var(--glass);box-shadow:var(--shadow);padding:8px 16px}
+#office-atlas[data-theme]:where([data-design=ios],[data-design=liquid]) .route-controls:not([hidden]){justify-content:center}
+#office-atlas[data-theme]:where([data-design=ios],[data-design=liquid]) .route-message{color:var(--ink)}
+#office-atlas[data-theme]:where([data-design=ios],[data-design=liquid]) .route-toggle[aria-pressed=true],#office-atlas[data-theme]:where([data-design=ios],[data-design=liquid]) .edit-login .login-submit{background:#076bea;color:white}
+#office-atlas[data-theme]:where([data-design=ios],[data-design=liquid]) dialog.edit-login{border-radius:28px;background:color-mix(in srgb,var(--paper) 90%,transparent);backdrop-filter:blur(24px)}
+#office-atlas[data-theme]:where([data-design=ios],[data-design=liquid]) .edit-login :is(input,button){border-radius:18px;padding:11px 14px}
+#office-atlas .design-picker button[data-style=liquid]:before{background:linear-gradient(145deg,#356392,#1a183b 60%,#742846)}
+/* Floating interface over the full viewport canvas */
+#office-atlas[data-design=liquid][data-theme]{
+ --gap:12px;--unit:36px;--liquid:rgba(18,22,34,.58);--rim:rgba(255,255,255,.14);
+ font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Inter",sans-serif;
+ padding:12px;gap:12px;isolation:isolate;overflow:clip;
+ &[data-theme=dark]{
+  --ink:#f6f7ff;--soft:#c3cade;--paper:#202436;--edge:var(--rim);--accent:#8cbaff;
+  background:radial-gradient(ellipse at 2% 5%,#356392aa,transparent 46%),radial-gradient(ellipse at 94% 95%,#74284699,transparent 48%),radial-gradient(ellipse at 85% 12%,#49408b77,transparent 44%),linear-gradient(145deg,#0c101d,#1a183b 60%,#0c101d);
+  color-scheme:dark;
+ }
+ &[data-theme=light]{--liquid:#f4f8ffb8;--rim:#ffffff80}
+ &:before,&:after{opacity:.13}
+ & .macos-glass{
+  background:var(--liquid);border:1px solid var(--rim);border-radius:20px;
+  -webkit-backdrop-filter:blur(var(--blur)) saturate(180%);backdrop-filter:blur(var(--blur)) saturate(180%);
+  box-shadow:inset 0 1px 1px rgba(255,255,255,.25),0 20px 45px rgba(0,0,0,.45);
+ }
+ & .head{height:56px;flex:none;border-radius:18px;padding:0 15px;display:grid;grid-template-columns:1fr minmax(270px,36%) 1fr;gap:10px}
+ & .head h2{font-size:15px;letter-spacing:-.025em;gap:8px}
+ & .brand-logo{width:30px;height:32px;object-fit:contain}
+ & .head .group{justify-self:end;gap:7px}
+ & .access-mode{display:none}
+ & .head .group button,& .panelhead button{background:#ffffff12;border:1px solid var(--rim);border-radius:999px;min-height:34px}
+ & .head .group button[data-edit=start]{background:#2563eb!important;box-shadow:inset 0 1px 1px #ffffff65,0 4px 18px #2563eb55;padding:7px 14px}
+ & .field{background:rgba(255,255,255,.08);border-radius:999px;border-color:var(--rim);height:36px;width:100%;max-width:none}
+ & .field input{font-size:14px;background:none;padding:6px}
+ & kbd{font-size:11px;font-weight:500;background:#ffffff0d}
+ & .results,& .appearance,& .profile-menu{background:var(--paper);border-radius:18px;top:calc(100% + 12px)}
+ & .workarea,& .scene-column,& .stage{pointer-events:none;overflow:visible;background:none!important;border:0;box-shadow:none;isolation:auto}
+ & .stage:before{display:none}
+ & .workarea :is(.nav,.inspector,.stage>*,.bottom>*,.route-bar,.survey-note,.status:not(:empty)){pointer-events:auto}
+ & .stage .map{position:fixed;inset:0;z-index:0;width:100%;height:100dvh!important;max-height:none;min-height:0;background:transparent;filter:none}
+ & .stage .tip{pointer-events:none}
+ & .nav,& .inspector,& .edit-actions,& .bottom,& .route-bar,& .survey-note,& .status{position:relative;z-index:2}
+ & .nav{width:270px;flex-basis:270px;padding:14px;gap:7px;scrollbar-width:thin}
+ &.compact .nav{width:60px;flex-basis:60px;padding:8px}
+ & .nav-title{font-size:14px;letter-spacing:0}
+ & .nav-title:first-child{font-size:17px}
+ & .nav-title:not(:first-child){padding-top:12px;margin-top:3px}
+ & .floors,& .rooms,& .layers{gap:2px}
+ & .floors button{border-radius:999px;padding:6px 12px}
+ & .floors button[aria-pressed=true]:not(:disabled){background:linear-gradient(110deg,#2563ebbf,#387aff70)!important;border:1px solid #9bc5ff78;box-shadow:inset 0 1px 1px #fff3,0 3px 16px #2563eb35}
+ & .layers label{padding:3px 5px}
+ & .layers input{width:36px;height:21px;padding:2px;border:0;transition:background .22s}
+ & .layers input:before{width:17px;height:17px;transition:transform .32s cubic-bezier(.22,1.55,.44,1)}
+ & .layers input:checked{background:#34c759}
+ & .rooms button{border:0;border-bottom:1px solid #ffffff0f;border-radius:8px;padding:7px 10px}
+ & .rooms button:hover,& .floors button:hover{background:#ffffff14}
+ & .inspector{width:290px;flex-basis:290px;padding:14px;min-width:0;scrollbar-width:thin}
+ & .panelhead{flex-wrap:wrap;gap:5px}
+ & .object-heading{min-width:0;flex:1}
+ & .seat-summary,& .seat-fields{background:rgba(255,255,255,.04);border-radius:14px;padding:10px}
+ & .modes,& .tools,& .quick,& .caption,& .hint,& .route-bar{border-radius:999px}
+ & .modes,& .tools{z-index:1;max-width:100%;flex-wrap:nowrap}
+ & .modes{top:0;padding:4px}
+ & .modes select{min-width:0;width:clamp(125px,18vw,265px);max-width:100%;text-overflow:ellipsis}
+ & .modes option{background:var(--paper);color:var(--ink)}
+ & .modes button[aria-pressed=true]:not(:disabled){background:#ffffff26!important;color:var(--ink);box-shadow:inset 0 1px 1px #fff4}
+ & .tools{padding:6px 14px;bottom:6px;gap:3px}
+ & .tools button.icon{min-width:0;flex-shrink:1;transition:transform .2s,background .2s}
+ & .tools button.icon:hover{transform:translateY(-3px) scale(1.13);background:#ffffff20}
+ & .bottom{gap:8px;padding:0;flex-wrap:wrap}
+ & .bottom .caption,& .hint{padding:6px 12px;font-size:12px;max-width:100%;text-align:center}
+ & .hint{pointer-events:none!important}
+ & .route-bar{align-self:center;max-width:100%;padding:4px 8px}
+ & .route-bar :is(button,select){background:#ffffff0c;box-shadow:none;padding:6px 12px}
+ & .route-toggle[aria-pressed=true]{background:#2563eb}
+ & .status:empty{display:none}
+ & .survey-note,& .status:not(:empty){font-size:12px;max-height:9dvh;overflow:auto}
+ & .edit-actions{z-index:3}
+ & :focus-visible{outline:2px solid #84bcff;outline-offset:2px}
+ @media(max-width:1100px){& .head h2{font-size:14px}& .head .group button[data-edit=start]{font-size:0;padding:8px}}
+ @media(max-width:1000px){
+  & .head{display:flex;flex-wrap:nowrap}
+  & .head .field{order:0;flex:1}
+  & .nav,& .inspector{position:absolute;z-index:4}
+  &:not(.compact) .nav{width:min(270px,95%);z-index:5;background:var(--liquid)}
+  & .inspector{width:min(290px,95%);background:var(--liquid)}
+  & .quick{display:none}
+ }
+ @media(max-width:700px){
+  padding:7px;gap:8px;
+  & .head{height:auto;flex-wrap:wrap;padding:6px 10px;gap:5px}
+  & .head .field{order:3;flex-basis:100%}
+  & .head h2 small{display:none}
+  & .head .group button[data-edit=start]{padding:6px}
+  &.compact .nav{width:42px;padding:3px;top:0}
+  & .modes{max-width:calc(100% - 50px);left:48px}
+  & .tools{padding:4px 6px;gap:0}
+  & .tools button.icon{width:9vw;padding:4px}
+  & .inspector{width:100%;max-height:40dvh}
+  &:not(.folded) .with-panel .scene-column{margin-bottom:41dvh}
+  & .bottom .caption{padding:4px 10px;background:var(--liquid)}
+  & .survey-note{max-height:6dvh}
+ }
+}
 </style>
 <header class="head"><h2><img class="brand-logo" width="40" height="42" alt="" src="data:image/webp;base64,UklGRoAGAABXRUJQVlA4IHQGAACwKACdASqAAIgAPjkYikMiIaEXXB6MIAOEovv2/zFk6TMnr7+F/IrqMe4vCXQVoB7Usg/+09n/25epL/YOq/5gP2M9W7/G/rt7ufQA/pP+q61r0C/259Lr9tfhv/a39ucR6/nvV9/ID9o7Pn+x/jv+SHQnsCfKryl/Fv5h/qOMD5Tfwl9l3keZh/9E/wv879iTQ1+V+oR/Hv7B/yEK8ylyTaygeb5XaPywqa8crjICByElU6Zbn0IBDWI3YL+Avm4ckpFZrFUy+7Uy6NE1mpzRqHdlisjYIbb05Rt31xXyWReU4mb/batMZ62MBbLhenVSAIajKOwI2JhCmU2lvPI8pJiwTf5AoZNNiOVj1msWltDzL05SwfGJnEnNKTQpQpwQXdHR1oirFIoL6eILLZ211riWK+8euHT/xxSEfNuwnBA+Kvw4tPrNAn1oMOwAAP7/Ni7gE7s7/hr87/i3sQUloAdUnlmNglldM38R9+OP7HKw4f2dv3KnQs+/XkT5D8ZXKtOIOZdewXjXJLS//wsLhW+asPiPg17AXti7DxiV5QMAUVS8Ra8n5IopjbGucYWi774vz0nLobrIl9PLDqBiKYQUmdgDFoapBfgn+4xASiXj7lQ1ZME0lzPI9x5Me6Fz7ngGIjH23VrVxUJrgedeIv31C2umdo96/JQZvhAvGX3BHKdwbcPYrejTwz2xqmjZbUlZZk+dKla8TFvkfNJZSN8fe/ShXJtOwd7EQPvlN5RYbQAQi7mmepxMlkRhO9oAVMxgWr0PVO/SJlQIIb0czSKVRGhH4hYdtttgaW7B6XFXa6aYBIoXjlZQhdJ/Cl1fmFMW3blb/ltznnsLOQertoSVASywfqgOtxORdMBTEjQpgQzHwg+ITk/WUWheOvk/g2UZP6fiRFQ/hkvEIX8ogy/yUantSHQo2WvouvKD7Xci0Vx4bryp3kTxKAnVDOOufe3DCDKBJCGtBE/II5oXfhYrZZ+iGOM4GCBWGubhdgppQ1umXWW4bs7NzrjR9gE4sdbTwaItirSQDQ2n7kgyYDjUvQbK0BhNtH8ZL3SEmWChhscCMXPe1zkqhHqUbwQl1Lv8XgEFjNfYbYpfznita5voakV5iL/hUEUYCYJeOf/AiDDft7NMJMvYWa2DwVpqnW9mCEW0g/irgpVihO5xmx5v/esjBxgoVOl6odW7Sv2FrFsq6LuRm4psN7cOuxbX285sJ8W6rVitwvkC2p59TJzppKijumZuqd/EZL4q16r3+rIWJNdj4FQsjZx0UqEDAdKh1s1LDyJq6ZMM8fwCce4rfr3b/QMasC8q6ovrRcBHze+jsMjn1E/MJW6fTMfFi11eZ78SENR8/PAzlhn9e/nWQxkC025Zr1UPa3+Rvpl0C7UPDVvsJPep9n0rKPjFOsCuOvG5sexCpIzOdAiGC+sfrIu//WymB0Ph+Y08cpWRHqj+/PFsEuuloVFqO6WaC2W0yb+z+Ebbg6ddzT7T1C+zgnTHFjQctMJm1CYU1AzOLmkg8YvUbbNk4S9wiyZ8yr7WdVsrZSNFsgsN1e+81GMKvXedTe10acRxQwNXuU7BGh0kcf5D/nXGMRBNddBrCiKFWaYCQBw7qdmeO46cGCIHpYh10UyBDGfcdNFif4Y8mfDMa8aSs0zPJw/lUEpJO5Ym+YEVX9WXa+RYBNul+pfI+ChzkvvAXZGEF0mV3s6GUxm0QKer69H6qsmTdDT+nfrqmswLC8petX88cFsajNrgdwEwSEiCHmtj5Iq8c69LftZZKKUIJVcguM8h7bo24/g9d+AhpUr407g/ufHl+mhLaNMUP3y8zZfKQMkocgGZ3CtszbRU303RgdK7Dt/oXj7kCkbgaprd9ulZ6Sv5chYHD4fnskQrqEH+FeK3Y+zp4YhkeXodrxqIH0+exJyycgW4WbVnj7GgDei8qtoKMowYQs2PK8HBJ7mA6vJVa0/uePT4qzLE5uOSktCmj0hdCO64qY+QFhiosj6aV4jIEeGpQ8UCIsbq7E+UpLLglv/6JaudK+pLmw2IO82Q+lGJBv+AECA8jL3VdZuv/uzgOEbOVkbt1RN59zgU3OvXxsCIwLn6bUfnD4T+AEgM2mKRTBVkWupwnxSHfn/od4IL18rLmmacI4moP6Z9w9OoWPJx4dp7npPfRlqivasz3nH7HAiFJWYu9ZqkQ5x2AAAAAAAAAA==">ЗАО Алабуга Политех</h2><div class="group"><button class="appearance-toggle" aria-expanded="false" aria-controls="appearance-panel">Оформление</button><span class="small access-mode">Просмотр</span><button data-edit="start">Редактировать</button><button data-edit="download" hidden>Скачать карту</button></div></header>
 <div class="appearance" id="appearance-panel" hidden>
@@ -418,7 +515,9 @@
   <button data-edit="printer" aria-pressed="false">+ Принтер на карте</button>
   <button data-edit="rotate-left" aria-label="Повернуть стол влево на 90°" title="Повернуть стол влево">↶ 90°</button>
   <button data-edit="rotate" aria-label="Повернуть стол вправо на 90°" title="Повернуть стол вправо">↷ 90°</button>
-  <button data-edit="delete" hidden>Удалить рабочее место</button>
+  <button data-edit="delete" hidden>Удалить объект</button>
+  <button data-edit="undo" title="Отменить последнее действие (Ctrl+Z)" disabled>↶ Отменить</button>
+  <button data-edit="redo" title="Повторить действие (Ctrl+Y)" disabled>↷ Повторить</button>
   <div class="save-actions"><button data-edit="commit">Сохранить</button>
   <button data-edit="cancel">Отмена</button></div>
 </div>
@@ -791,7 +890,7 @@ function paintOutlets(cam){
   const selected=selectedObject(),connected=new Map();
   if(state.connections&&selected?.kind==='seat'&&selected.floor===state.floor){
     for(const {o,p} of linksTo(selected)){
-      if(o.floor!==state.floor)continue;
+      if(o.floor!==state.floor||removedOutlets.has(o.id))continue;
       if(!connected.has(o))connected.set(o,[]);
       connected.get(o).push(p.label);
     }
@@ -799,7 +898,7 @@ function paintOutlets(cam){
   if(state.marks){
     for(const id of outletOrigins.keys()){
       const o=siteById.get(id);
-      if(o.floor!==state.floor||connected.has(o)||selected===o)continue;
+      if(removedOutlets.has(id)||o.floor!==state.floor||connected.has(o)||selected===o)continue;
       if(state.mode==='survey'&&zoneFor(o)?.key!==state.zone)continue;
       if(state.mode==='room'&&!belongsToSurvey(o))continue;
       paintOutlet(cam,o,false);
@@ -816,8 +915,9 @@ function paintOutlets(cam){
   }
   ctx.beginPath();ctx.arc(...start,5,0,Math.PI*2);ctx.fillStyle=glowInput.value;ctx.fill();
   ctx.lineWidth=2;ctx.strokeStyle='#102438';ctx.stroke();ctx.restore();
-  for(const [o,ports] of connected)paintOutlet(cam,o,true,ports.join(', '));
+  for(const [o,ports] of connected)if(!removedOutlets.has(o.id))paintOutlet(cam,o,true,ports.join(', '));
 }
+let removedOutlets=new Set();
 function snapshotLayout(rev){
   const profiles={},outlets={},ports={};
   for(const s of seats()){
@@ -828,7 +928,7 @@ function snapshotLayout(rev){
     if(JSON.stringify(o.ports)!==JSON.stringify(o.planPorts||[]))ports[id]=structuredClone(o.ports);
     if(o.x!==base[0]||o.y!==base[1]||(o.angle||0)!==base[2]||o.tag||o.customName||o.use||o.mount||Number.isFinite(o.height))outlets[id]=[o.x,o.y,o.angle||0,o.tag||'',o.customName||'',o.use||'',o.mount||'',o.height??null];
   }
-  return {rev,rows:snapshotRows(),removedFurniture:[...removedFurniture],printers:structuredClone(floorPrinters()),profiles:structuredClone(profiles),outlets,ports,
+  return {rev,rows:snapshotRows(),removedFurniture:[...removedFurniture],removedOutlets:[...removedOutlets],printers:structuredClone(floorPrinters()),profiles:structuredClone(profiles),outlets,ports,
     removed:[...originalSeats.keys()].filter(id=>!siteById.has(id))};
 }
 function restoreDetails(layout){
@@ -1012,6 +1112,44 @@ function registerSeat(room,id,x,y,angle,template){
 }
 const layoutKey='office-atlas.workstations.v1';
 let committed={rev:0,rows:[]},editing=false,editLevel='basic',activeRoom='',foundPC=null;
+const editUndo=[],editRedo=[];
+let editActionBefore=null,restoringEditState=false;
+const HISTORY_LIMIT=100;
+function captureEditState(){
+  return {layout:structuredClone(snapshotLayout(committed.rev)),selection:state.selection,activeRoom};
+}
+function historyKey(snapshot){return JSON.stringify(snapshot.layout)}
+function beginEditAction(){if(editing&&!restoringEditState&&!editActionBefore)editActionBefore=captureEditState()}
+function finishEditAction(){
+  const before=editActionBefore;editActionBefore=null;
+  if(!before||!editing||restoringEditState||historyKey(before)===historyKey(captureEditState()))return;
+  editUndo.push(before);if(editUndo.length>HISTORY_LIMIT)editUndo.shift();editRedo.length=0;updateEditHistoryUI();
+}
+function updateEditHistoryUI(){
+  const undo=el('[data-edit=undo]'),redo=el('[data-edit=redo]');
+  if(undo)undo.disabled=!editing||!editUndo.length;
+  if(redo)redo.disabled=!editing||!editRedo.length;
+}
+function restoreEditState(snapshot){
+  restoringEditState=true;
+  try{
+    applyLayout(snapshot.layout);activeRoom=snapshot.activeRoom;
+    if(snapshot.selection?.startsWith('chair:')){
+      const desk=siteById.get(snapshot.selection.slice(6));
+      if(desk?.profile.chair)deskChair(desk);
+    }
+    state.selection=siteById.has(snapshot.selection)?snapshot.selection:null;
+    foundPC=null;invalidateFloor();refreshTerms();update();
+  }finally{restoringEditState=false}
+}
+function undoEdit(){
+  if(!editing||!editUndo.length)return;
+  editRedo.push(captureEditState());restoreEditState(editUndo.pop());updateEditHistoryUI();status('Последнее действие отменено.');
+}
+function redoEdit(){
+  if(!editing||!editRedo.length)return;
+  editUndo.push(captureEditState());restoreEditState(editRedo.pop());updateEditHistoryUI();status('Действие повторено.');
+}
 const gridsByFloor=new Map();
 let floorCache=null;
 const furnitureObjects=new Map();
@@ -1021,7 +1159,9 @@ function invalidateFloor(){
   gridsByFloor.clear();floorCache=null;
 }
 function applyLayout(layout){
+  for(const [id,o] of siteById)if(o.chairOf)siteById.delete(id);
   removedFurniture=new Set(Array.isArray(layout.removedFurniture)?layout.removedFurniture.filter(id=>typeof id==='string'):[]);
+  removedOutlets=new Set(Array.isArray(layout.removedOutlets)?layout.removedOutlets.filter(id=>outletOrigins.has(id)):[]);
   invalidateFloor();
   for(let i=sites.length-1;i>=0;i--){
     if(sites[i].kind==='seat'||sites[i].kind==='printer'){siteById.delete(sites[i].id);sites.splice(i,1)}
@@ -1268,7 +1408,7 @@ function searchValues(record){
   return values.filter(v=>typeof v==='string'&&v.trim()).map(v=>v.trim());
 }
 function refreshTerms(){
-  const terms=new Set(['Отдел кадров',...floorPrinters().flatMap(o=>[o.customName,o.ip,o.model,objectCode(o)]),...sites.map(s=>s.label),...hosts.map(h=>h.name)].filter(Boolean));
+  const terms=new Set(['Отдел кадров',...floorPrinters().flatMap(o=>[o.customName,o.ip,o.model,objectCode(o)]),...sites.filter(s=>!removedOutlets.has(s.id)).map(s=>s.label),...hosts.map(h=>h.name)].filter(Boolean));
   for(const s of seats())for(const record of [s.profile,...s.profile.devices]){
     if(record.employee)terms.add(record.employee);
     for(const value of searchValues(record))terms.add(value);
@@ -1295,6 +1435,7 @@ el('form').onsubmit=e=>{
   const roomQuery=q.match(/^(?:каб(?:инет)?\.?|помещение)\s*(\d+[а-яa-z]?)$/i)?.[1];
   const lift=['лифт','шахта'].includes(q)?floors.get(state.floor||5).liftTarget:null;
   for(const o of sites){
+    if(removedOutlets.has(o.id))continue;
     const seat=o.kind==='seat',outlet=movableOutlet(o);
     if((o.kind==='printer'&&[o.customName,o.ip,o.model,objectCode(o)].some(eq))||eq(o.label)||eq(o.id)||(outlet&&(eq(o.tag)||eq(o.drawingLabel)||eq(o.planTag)||o.ports.some(p=>eq(p.label))))||((seat||outlet)&&eq(customName(o)))||o===lift
       ||(o.kind==='room'&&(o.label===roomQuery||(q==='отдел кадров'&&o.label==='500')))
@@ -1646,7 +1787,7 @@ function compactSeat(panel,seat){
     label.append(check,document.createTextNode(catalog[type].name));peripherals.append(label);
   }
   const sockets=row('Розетка');
-  const outlets=rankedObjects(sites.filter(o=>movableOutlet(o)&&o.floor===seat.floor),seat);
+  const outlets=rankedObjects(sites.filter(o=>movableOutlet(o)&&o.floor===seat.floor&&!removedOutlets.has(o.id)),seat);
   function socketPicker(link){
     const select=dom('select');select.className='wide';
     select.setAttribute('aria-label','Розетка');
@@ -1735,13 +1876,11 @@ function renderInspector(){
   if(o?.kind==='printer'){printerCard(panel,o);return}
   if(o?.kind==='furniture'&&editing){
     heading.textContent=o.label;
-    panel.append(action('Удалить '+o.label.toLowerCase(),()=>{
-      removedFurniture.add(o.id);state.selection=null;invalidateFloor();update();
-    },'remove'));return;
+    panel.append(action('Удалить '+o.label.toLowerCase(),()=>deleteSelectedObject(),'remove'));return;
   }
   if(seat){compactSeat(panel,o);return}
   if(editing){
-    const objects=sites.filter(s=>s.floor===state.floor&&(state.mode!=='survey'||zoneFor(s)?.key===state.zone)&&(state.mode!=='room'||belongsToSurvey(s))&&(s.kind==='seat'||editLevel==='full'&&movableOutlet(s)));
+    const objects=sites.filter(s=>s.floor===state.floor&&(state.mode!=='survey'||zoneFor(s)?.key===state.zone)&&(state.mode!=='room'||belongsToSurvey(s))&&(s.kind==='seat'||editLevel==='full'&&movableOutlet(s))&&!removedOutlets.has(s.id));
     const picker=dom('select');picker.setAttribute('aria-label','Выбрать объект');picker.add(new Option('Выберите место или розетку',''));
     for(const s of objects)picker.add(new Option(objectTitle(s),s.id));
     picker.value=seat||outlet?o.id:'';picker.onchange=()=>{if(picker.value)choose(siteById.get(picker.value),true)};panel.append(picker);
@@ -1783,6 +1922,10 @@ function editUI(){
   el('[data-edit=download]').hidden=!!hosted||editing||!committed.rev;
   el('.access-mode').textContent=editing?'Редактирование':'Просмотр';
   el('[data-edit=start]').hidden=editing||!!hosted&&hosted.role!=='admin';el('.edit-actions').hidden=!editing;
+  const remove=el('[data-edit=delete]');
+  const deletable=selected&&(selected.kind==='seat'||selected.kind==='printer'||selected.kind==='furniture'||movableOutlet(selected));
+  remove.hidden=!editing||!deletable;remove.textContent=selected?.kind==='seat'?'Удалить рабочее место':'Удалить объект';
+  updateEditHistoryUI();
   picker.parentElement.hidden=state.mode==='room'||(state.mode==='survey'&&photoZones.get(state.zone).roomIds.length===1)||!state.floor;
   if(editing&&picker.dataset.floor!==String(state.floor)){
     const options=roomSites.filter(o=>o.floor===state.floor);
@@ -1796,7 +1939,7 @@ function editUI(){
   picker.value=room?.id||'';
   ghostButton.disabled=!state.floor;
   el('[data-edit=empty]').disabled=el('[data-edit=add]').disabled=!room||!state.floor;
-  el('[data-edit=delete]').hidden=!editing||selected?.kind!=='seat';
+  el('[data-edit=delete]').hidden=!editing||!deletable;
   el('[data-edit=rotate-left]').disabled=el('[data-edit=rotate]').disabled=selected?.kind!=='seat';
   placeButton.disabled=standButton.disabled=!state.floor;
   if(placingPrinter&&(!editing||!state.floor))printerMode(false);
@@ -1804,11 +1947,11 @@ function editUI(){
   if(editing&&editLevel==='basic'){
     picker.parentElement.hidden=true;
     for(const key of ['add','empty'])el('[data-edit='+key+']').hidden=true;
-    el('.hint').textContent='Выберите стол, чтобы изменить данные. Перетащите стол, чтобы переместить его.';
+    el('.hint').textContent='Нажмите объект, чтобы выбрать. Delete — удалить · Ctrl+Z — отменить · Ctrl+Y — повторить.';
   }else for(const key of ['add','empty'])el('[data-edit='+key+']').hidden=false;
   if(editing){
     const scope=room?'Кабинет '+room.label+' · ':'Выберите кабинет или стол. ';
-    el('.hint').textContent=scope+(ghostMove?'Зелёный контур — можно поставить стол, красный — место занято или вне кабинета.':'Перетащите стол. Чтобы сменить кабинет, выберите его в списке.');
+    el('.hint').textContent=scope+(ghostMove?'Зелёный контур — можно поставить стол, красный — место занято или вне кабинета. ':'Перетащите стол. Чтобы сменить кабинет, выберите его в списке. ')+ 'Нажмите объект — выбрать · Delete — удалить · Ctrl+Z/Y — отмена/повтор.';
   }
   canvas.classList.toggle('editing',editing);
 }
@@ -1949,7 +2092,7 @@ function addDesk(template){
 function round(n){return Math.round(n*1000)/1000}
 function endEdit(){
   invalidateFloor();
-  printerMode(false);editing=false;drag=null;foundPC=null;
+  printerMode(false);editing=false;drag=null;foundPC=null;editUndo.length=0;editRedo.length=0;editActionBefore=null;updateEditHistoryUI();
   if(!siteById.has(state.selection))state.selection=state.mode==='room'?fieldRoom.id:null;
   refreshTerms();update();
 }
@@ -2012,9 +2155,9 @@ el('[data-edit=start]').onclick=()=>{
 };
 function startEditing(){
   if(deskVisit){const desk=deskVisit.desk;leaveDesk();state.floor=desk.floor;state.selection=desk.id;if((state.mode==='survey'&&zoneFor(desk)?.key!==state.zone)||(state.mode==='room'&&!belongsToSurvey(desk)))state.mode='model'}
-  root.classList.remove('folded');reopen.hidden=true;adoptLayout(readLocal());editLevel='basic';el('.edit-level').value=editLevel;editing=true;state.rooms=true;state.marks=true;
+  root.classList.remove('folded');reopen.hidden=true;adoptLayout(readLocal());editUndo.length=0;editRedo.length=0;editActionBefore=null;editLevel='basic';el('.edit-level').value=editLevel;editing=true;state.rooms=true;state.marks=true;
   if(!state.floor)changeFloor(5);
-  status('');update();
+  status('');update();updateEditHistoryUI();
 }
 el('[data-edit=cancel]').onclick=()=>{
   if(!editing)return;
@@ -2022,11 +2165,31 @@ el('[data-edit=cancel]').onclick=()=>{
 };
 el('[data-edit=add]').onclick=()=>addDesk('ready');
 el('[data-edit=empty]').onclick=()=>addDesk('empty');
-el('[data-edit=delete]').onclick=()=>{
-  const o=selectedObject();if(!editing||o?.kind!=='seat')return;
-  freeLinks(o);sites.splice(sites.indexOf(o),1);siteById.delete(o.id);state.selection=o.room;foundPC=null;refreshTerms();update();
-  status('Рабочее место '+o.id+' удалено из черновика. «Сохранить» подтвердит изменение, «Отмена» вернёт расстановку.');
-};
+function deleteSelectedObject(){
+  const o=selectedObject();
+  if(!editing||!o||!(o.kind==='seat'||o.kind==='printer'||o.kind==='furniture'||movableOutlet(o)))return;
+  beginEditAction();
+  if(o.kind==='seat'){
+    freeLinks(o);const index=sites.indexOf(o);if(index>=0)sites.splice(index,1);siteById.delete(o.id);state.selection=null;
+  }else if(o.kind==='printer'){
+    const index=sites.indexOf(o);if(index>=0)sites.splice(index,1);siteById.delete(o.id);state.selection=null;
+  }else if(o.kind==='furniture'){
+    if(o.chairOf){
+      const desk=siteById.get(o.chairOf);
+      desk.profile.chair=false;stationMeshes.delete(desk);siteById.delete(o.id);
+    }else removedFurniture.add(o.id);
+    state.selection=null;
+  }else{
+    for(const p of o.ports)p.to=null;
+    removedOutlets.add(o.id);state.selection=null;
+  }
+  foundPC=null;selectedUnit=0;invalidateFloor();refreshTerms();update();
+  finishEditAction();
+  status((o.kind==='seat'?'Рабочее место «'+o.id+'»':o.label||objectTitle(o)||'Объект')+' удалено из черновика. «Сохранить» подтвердит изменение, «Отмена» вернёт расстановку.');
+}
+el('[data-edit=delete]').onclick=deleteSelectedObject;
+el('[data-edit=undo]').onclick=undoEdit;
+el('[data-edit=redo]').onclick=redoEdit;
 el('[data-edit=rotate-left]').onclick=()=>rotateDesk(-90);
 el('[data-edit=rotate]').onclick=()=>rotateDesk(90);
 function rotateDesk(delta){
@@ -2305,6 +2468,7 @@ function makeFurniture(r,station=null){
       for(let i=firstPart;i<mesh.length;i++){mesh[i].deck=deck;mesh[i].below=below}
     }
     if(station.profile.chair){
+      const start=mesh.length;
       const offset=(d-standardDesk.depth)/2;
       const chair=(u,v,...rest)=>box(u,v+offset,...rest);
       chair(0,.74,.46,.44,.43,.087,'mesh513');chair(0,.94,.43,.07,.50,.53,'graphite');
@@ -2313,6 +2477,7 @@ function makeFurniture(r,station=null){
       for(const sign of [-1,1]){
         chair(sign*.238,.705,.04,.25,.635,.045,'graphite');chair(sign*.22,.72,.035,.05,.49,.155,'steel513');
       }
+      for(const part of mesh.slice(start))part.chairOf=station.id;
     }
     if(photoSeats.get(station.id)?.divider)box(0,-d/2+.02,w-.02,.037,height,.33,'closet513');
     if(index===2){
@@ -2554,7 +2719,10 @@ function collectDeskSurface(o,cam){
     polys.push(face);
     if(plan||o.id===state.selection)polygon(face,plan?'#33857862':null,'#1c6154',1.6);
   }
-  if(o.profile.chair)polys.push(chair);
+  if(o.profile.chair){
+    polys.push(chair);
+    if(editing&&plan)chairFaces.push({o:deskChair(o),points:chair});
+  }
   if(!plan){
     for(let i=0;i<4;i++){const j=(i+1)%4;polys.push([bottom[i],bottom[j],top[j],top[i]])}
   }
@@ -2648,14 +2816,28 @@ function surveyMarks(cam,roomView){
 
 
 const geometry=new Map(plans.map(f=>[f.n,prepare(f)]));
+const chairFaces=[];
+function chairUnder(x,y){
+  if(!editing||!state.floor)return null;
+  return chairFaces.findLast(f=>inside([x,y],f.points))?.o;
+}
+function deskChair(seat){
+  const id='chair:'+seat.id;
+  const o={id,chairOf:seat.id,kind:'furniture',label:'Кресло у стола '+seat.id,floor:seat.floor,x:seat.x,y:seat.y};
+  siteById.set(id,o);return o;
+}
 function solid(s,cam,z){
+  const owner=editing&&state.floor&&(s.chairOf?siteById.get('chair:'+s.chairOf)||deskChair(siteById.get(s.chairOf)):furnitureObjects.get(s.furnitureId));
+  const chair=owner&&(owner.chairOf||owner.label==='Стул');
   const cs=s.corners,p=cam.p,top=cs.map(([x,y])=>p(x,y,z+s.z+s.h)),low=cs.map(([x,y])=>p(x,y,z+s.z));
   for(let i=0;i<4;i++){
     const j=(i+1)%4,dx=cs[j][0]-cs[i][0],dy=cs[j][1]-cs[i][1];
     if(dy*cam.sn-dx*cam.cs<=0)continue;
+    if(chair)chairFaces.push({o:owner,points:[low[i],low[j],top[j],top[i]]});
     polygon([low[i],low[j],top[j],top[i]],Math.abs(dx)>Math.abs(dy)?s.mat[2]:s.mat[1]);
   }
   polygon(top,s.mat[0]);
+  if(chair)chairFaces.push({o:owner,points:top});
 }
 function inkLayer(f){
   const im=pictures.get(f.n);if(!im?.naturalWidth)return null;
@@ -3271,15 +3453,15 @@ function highlightDesk(cam){
 }
 function furnitureMarks(cam){
   if(!editing)return;
-  const room=selectRoom(),plan=state.mode==='plan';
+  const plan=state.mode==='plan';
   for(const o of furnitureObjects.values()){
     if(o.floor!==state.floor||removedFurniture.has(o.id))continue;
     if(state.mode==='survey'&&zoneFor(o)?.key!==state.zone)continue;
     if(state.mode==='room'&&!inside([o.x,o.y],survey.boundary))continue;
-    if(room&&!furnitureInRoom(o,room))continue;
     const active=state.selection===o.id;
     if(plan||active)for(const s of o.solids){
       const points=s.corners.map(p=>cam.p(...p,plan?0:s.z+s.h));
+      if(plan&&o.label==='Стул')chairFaces.push({o,points});
       polygon(points,active?'#2dd4bf45':'#54718440',active?'#2dd4bf':'#45627d',active?2:1);
     }
     const [x,y]=cam.p(o.x,o.y,plan?0:Math.max(...o.solids.map(s=>s.z+s.h))+.08);
@@ -3295,6 +3477,7 @@ function furnitureInRoom(o,room){
 }
 function paintMapDetails(cam){
   furnitureMarks(cam);
+  if(editing)for(const face of chairFaces)if(face.o.id===state.selection)polygon(face.points,'#19dce844',glowInput.value,1.5);
   highlightDesk(cam);
   printerMarks(cam);
   paintOutlets(cam);
@@ -3333,7 +3516,7 @@ function paint(){
   const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
   const dpr=Math.min(window.devicePixelRatio||1,preferences.simple?1:2);
   if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)}
-  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);hits=[];deskSurfaces=[];if(deskVisit){paintDeskView(w,h);return}const cam=camera();
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);hits=[];deskSurfaces=[];chairFaces.length=0;if(deskVisit){paintDeskView(w,h);return}const cam=camera();
   if(state.mode==='survey'){drawPhotoRoom(cam);paintMapDetails(cam);return}
   if(state.mode==='room'){drawRoom(cam);paintMapDetails(cam);return}
   if(!state.floor){
@@ -3349,10 +3532,10 @@ function paint(){
 const nearest=(x,y)=>hits.filter(a=>Math.abs(x-a.x)<=a.w/2+3&&Math.abs(y-a.y)<=a.h/2+3)
   .sort((a,b)=>Math.hypot(x-a.x,y-a.y)-Math.hypot(x-b.x,y-b.y))[0];
 function canEditDesk(o){
-  const room=selectRoom();
-  return !editing||o?.kind!=='seat'||!room||o.room===room.id;
+  return true;
 }
 function dragTarget(x,y){
+  if(chairUnder(x,y))return null;
   const hit=nearest(x,y);
   if(hit?.o?.kind==='furniture')return null;
   if(hit?.o?.kind==='printer')return hit.o;
@@ -3458,6 +3641,10 @@ canvas.onpointerup=e=>{
   const previous=drag;drag=null;
   if(!previous.moved&&!previous.orbit&&placingPrinter&&editing){
     placePrinter(...local(e));return;
+  }
+  if(editing&&!previous.moved&&!previous.orbit){
+    const chair=chairUnder(...local(e));
+    if(chair){state.selection=chair.id;root.classList.remove('folded');reopen.hidden=true;update();return}
   }
   if(!previous.moved&&!previous.orbit&&!routing){
     const hit=nearest(...local(e));
@@ -3584,7 +3771,7 @@ if(hosted){
 const defaults={chosen:'#007aff',opacity:76,blur:24,size:14,scene:'soft',still:false,simple:false};
 const controls={};
 for(const [key,label,type,min,max] of [
- ['chosen','Акцент','color'],['opacity','Непрозрачность, %','range',55,100],['blur','Размытие, пикс.','range',0,28],
+ ['chosen','Акцент','color'],['opacity','Непрозрачность, %','range',55,100],['blur','Размытие, пикс.','range',0,48],
  ['size','Размер текста, пикс.','range',12,17],['scene','Фон сцены','select'],['still','Отключить анимацию','checkbox'],['simple','Упрощённый режим','checkbox']
 ]){
  const row=dom('label',label),c=controls[key]=dom(type==='select'?'select':'input');
@@ -3605,7 +3792,8 @@ function applyStyle(){
 }
 const designs={
  ios:{name:'iOS 27',theme:'light',chosen:'#007aff',opacity:76,scene:'soft'},
- glass:{name:'Glass Edition',theme:'dark',chosen:'#2dd4bf',opacity:84,scene:'grid'}
+ glass:{name:'Glass Edition',theme:'dark',chosen:'#2dd4bf',opacity:84,scene:'grid'},
+ liquid:{name:'Liquid Glass',theme:'dark',chosen:'#2563eb',opacity:76,blur:40,scene:'soft'}
 };
 const designPicker=dom('fieldset',null,'design-picker');
 designPicker.append(dom('legend','Дизайн интерфейса'));
@@ -3627,7 +3815,7 @@ for(const [key,design] of Object.entries(designs)){
  button.dataset.style=key;designPicker.append(button);
 }
 preferences.styles=preferences.styles&&typeof preferences.styles==='object'?preferences.styles:{};
-selectDesign(preferences.design==='glass'?'glass':'ios');
+selectDesign(Object.hasOwn(designs,preferences.design)?preferences.design:'ios');
 loadStyle(preferences);
 appearancePanel.append(action('Вернуть стандартные настройки',()=>{
  preferences.styles={};selectDesign('ios');themeChoice.value='light';firstPerson.checked=false;glowInput.value=swatches[0][1];syncSwatches();loadStyle(defaults);savePreferences();if(deskVisit)leaveDesk();draw();
@@ -3678,6 +3866,7 @@ for(const [key,title] of Object.entries({in:'Приблизить',out:'Отда
 }
 const reopen=icon(action('',()=>{root.classList.remove('folded');reopen.hidden=true}),'menu','Показать свойства');
 reopen.classList.add('details-toggle');reopen.hidden=true;stage.append(reopen);
+for(const panel of root.querySelectorAll('.head,.nav,.inspector,.modes,.tools,.quick,.caption,.hint,.route-bar,.edit-actions,.survey-note,.status,.details-toggle,.desk-return'))panel.classList.add('macos-glass');
 function foldPanel(){root.classList.add('folded');reopen.hidden=false}
 function roomInfo(panel,o){
  const desks=seats().filter(s=>s.room===o.id),pcs=hosts.filter(h=>h.seat.split('-')[0]===o.label);
@@ -3739,9 +3928,30 @@ spotlight.onkeydown=e=>{
  }else if(e.key==='Enter'&&e.target===query){e.preventDefault();if(!suggestions.hidden&&buttons.length)buttons[Math.max(0,cursor)].click();else spotlight.querySelector('button').click()}
 };
 document.addEventListener('keydown',e=>{
+ const field=e.target.closest?.('input,textarea,select,[contenteditable=true]');
+ if(editing&&!field&&!confirmBox.open&&(e.ctrlKey||e.metaKey)){
+  const key=e.key.toLowerCase();
+  if(key==='z'){e.preventDefault();e.shiftKey?redoEdit():undoEdit();return}
+  if(key==='y'){e.preventDefault();redoEdit();return}
+ }
+ if(editing&&!field&&(e.key==='Delete'||e.key==='Backspace')&&!confirmBox.open){
+  const selected=selectedObject();
+  if(selected&&(selected.kind==='seat'||selected.kind==='printer'||selected.kind==='furniture'||movableOutlet(selected))){e.preventDefault();el('[data-edit=delete]').click();return}
+ }
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();query.focus();query.select()}
  if(e.key==='Escape'){suggestions.hidden=true;if(!appearancePanel.hidden)appearanceToggle.click();el('.profile-menu')?.setAttribute('hidden','')}
 });
+for(const type of ['click','input','change'])document.addEventListener(type,e=>{
+ if(!editing||restoringEditState||!root.contains(e.target))return;
+ if(e.target.closest('[data-edit=undo],[data-edit=redo]'))return;
+ if(type==='click'&&!e.target.closest('button,input,select,textarea,[role=button]'))return;
+ beginEditAction();
+ setTimeout(finishEditAction,0);
+},true);
+document.addEventListener('pointerdown',e=>{if(editing&&e.target===canvas)beginEditAction()},true);
+for(const type of ['pointerup','pointercancel'])document.addEventListener(type,e=>{
+ if(editing&&e.target===canvas)setTimeout(finishEditAction,0);
+},true);
 document.addEventListener('pointerdown',e=>{
  if(!spotlight.contains(e.target))suggestions.hidden=true;
  if(!appearancePanel.hidden&&!appearancePanel.contains(e.target)&&!appearanceToggle.contains(e.target))appearanceToggle.click();
