@@ -498,6 +498,11 @@
   & .survey-note{max-height:6dvh}
  }
 }
+#office-atlas[data-theme] .employee-move{width:min(470px,calc(100% - 24px));max-height:85dvh;overflow:auto;background:var(--paper)}
+#office-atlas .employee-move h3{margin:0 0 8px}
+#office-atlas[data-theme] .employee-move .stack{display:grid;gap:6px;margin-bottom:12px}
+#office-atlas[data-theme] .employee-move :is(select,input){width:100%;min-width:0}
+#office-atlas .employee-move-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 </style>
 <header class="head"><h2><img class="brand-logo" width="40" height="42" alt="" src="data:image/webp;base64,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">ЗАО Алабуга Политех</h2><div class="group"><button class="appearance-toggle" aria-expanded="false" aria-controls="appearance-panel">Оформление</button><span class="small access-mode">Просмотр</span><button data-edit="start">Редактировать</button><button data-edit="download" hidden>Скачать карту</button></div></header>
 <div class="appearance" id="appearance-panel" hidden>
@@ -1700,6 +1705,54 @@ function outletPanel(body,o){
     });b.dataset.linkAction='add-port';body.append(b);
   },'add-port');
 }
+function moveEmployee(source){
+  if(!editing||!(source.profile.employee||'').trim())return;
+  const dialog=dom('dialog',null,'employee-move');
+  dialog.setAttribute('aria-label','Переселение сотрудника');
+  const name=(source.profile.employee||'').trim();
+  const floor=dom('select'),room=dom('input'),target=dom('select'),message=dom('p',null,'panelnote');
+  message.setAttribute('role','status');
+  room.type='search';room.placeholder='Например, 505';
+  floor.add(new Option('Все этажи',''));
+  for(const plan of plans)floor.add(new Option(plan.n+' этаж',String(plan.n)));
+  const buttons=dom('div',null,'employee-move-actions');
+  const submit=action('Перенести сотрудника',()=>{
+    const destination=siteById.get(target.value);
+    if(!editing||siteById.get(source.id)!==source||(source.profile.employee||'').trim()!==name||
+      destination?.kind!=='seat'||isStand(destination)||destination===source||(destination.profile.employee||'').trim()){
+      message.textContent='Данные изменились. Закройте окно и повторите выбор.';return;
+    }
+    destination.profile.employee=source.profile.employee;
+    source.profile.employee='';
+    refreshTerms();
+    dialog.close();
+    choose(destination,true);
+    status(name+' · '+source.id+' → '+destination.id+'. Нажмите «Сохранить».');
+  });
+  buttons.append(submit,action('Отмена',()=>dialog.close()));
+  dialog.append(dom('h3','Переселение сотрудника'),
+    dom('p',name+' · текущее место '+source.id),
+    dom('p','Выберите свободное место. Оборудование и подключения закреплены за столами.'));
+  field(dialog,'Этаж назначения',floor);
+  field(dialog,'Номер кабинета',room);
+  field(dialog,'Свободное рабочее место',target);
+  dialog.append(message,buttons);
+  function filterPlaces(){
+    const number=room.value.trim().toLowerCase();
+    const available=seats().filter(place=>place!==source&&!isStand(place)&&!(place.profile.employee||'').trim()&&
+      (!floor.value||String(place.floor)===floor.value)&&
+      (!number||siteById.get(place.room)?.label.toLowerCase().includes(number)));
+    available.sort((a,b)=>a.floor-b.floor||a.id.localeCompare(b.id,'ru',{numeric:true}));
+    target.replaceChildren(new Option('Выберите стол',''));
+    for(const place of available)target.add(new Option(place.floor+' этаж · '+objectTitle(place),place.id));
+    target.disabled=!available.length;submit.disabled=true;
+    message.textContent=available.length?'':'Свободных мест по выбранным условиям нет.';
+  }
+  floor.onchange=room.oninput=filterPlaces;
+  target.onchange=()=>{submit.disabled=!target.value};
+  dialog.onclose=()=>dialog.remove();
+  filterPlaces();root.append(dialog);dialog.showModal();
+}
 function compactSeat(panel,seat){
   const profile=seat.profile,devices=profile.devices;
   const ofType=(...types)=>devices.filter(d=>types.includes(d.type));
@@ -1760,6 +1813,11 @@ function compactSeat(panel,seat){
   }
   const pcGroup=row('ПК');
   input(pcGroup,'ФИО',profile,'employee',true);
+  const move=action('Переселить сотрудника',()=>moveEmployee(seat),'wide');
+  const employee=pcGroup.querySelector('[data-record=employee]');
+  move.disabled=!profile.employee.trim();
+  employee.addEventListener('input',()=>{move.disabled=!employee.value.trim()});
+  pcGroup.append(move);
   function numbers(group,list,label,numberKey,ipKey){
     if(list.length===1&&!list[0].number&&!list[0].ip&&(profile[numberKey]||profile[ipKey])){
       input(group,label,profile,numberKey);input(group,'IP',profile,ipKey);return;
@@ -3936,6 +3994,7 @@ spotlight.onkeydown=e=>{
  }else if(e.key==='Enter'&&e.target===query){e.preventDefault();if(!suggestions.hidden&&buttons.length)buttons[Math.max(0,cursor)].click();else spotlight.querySelector('button').click()}
 };
 document.addEventListener('keydown',e=>{
+ if(e.target.closest?.('.employee-move'))return;
  const field=e.target.closest?.('input,textarea,select,[contenteditable=true]');
  if(editing&&!field&&!confirmBox.open&&(e.ctrlKey||e.metaKey)){
   const key=e.key.toLowerCase();
