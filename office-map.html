@@ -3517,7 +3517,7 @@ for(const f of plans)level.add(new Option(f.n+' этаж',f.n));
 walkBar.append(level,cameraButton);
 const pad=dom('div',null,'walk-pad'),knob=dom('span');
 pad.append(knob);
-const help=dom('div','WASD · Shift — бег · C — присесть · стрелки или перетаскивание — обзор · V — камера · Esc — выход','walk-help');
+const help=dom('div','WASD · Shift — бег · Пробел — прыжок · C — присесть · стрелки или перетаскивание — обзор · V — камера · Esc — выход','walk-help');
 const posture=dom('div',null,'walk-posture');
 const squat=action('Присесть',toggleCrouch),runButton=action('Бег',()=>{
   player.running=!player.running;
@@ -3533,7 +3533,22 @@ function syncPosture(){
   squat.textContent=player.crouched?'Встать':'Присесть';
   runButton.setAttribute('aria-pressed',String(player.running));
 }
-posture.append(runButton,squat);
+const jumpButton=dom('button','Прыжок');
+jumpButton.type='button';
+jumpButton.style.touchAction='none';
+function startJump(source){
+  if(!player||!liftMenu.hidden)return;
+  held.add(source);
+  if(!player.air)player.jumpQueued=true;
+  wake();
+}
+jumpButton.onpointerdown=e=>{
+  if(e.button!==0)return;
+  e.preventDefault();jumpButton.setPointerCapture(e.pointerId);startJump('TouchJump');
+};
+jumpButton.onlostpointercapture=()=>held.delete('TouchJump');
+jumpButton.onclick=e=>{if(!e.detail&&player){player.jumpQueued=true;wake()}};
+posture.append(runButton,jumpButton,squat);
 tour.append(walkBar,pad,help,posture);
 let player=null,look=null,stick=null,freeFrame=0,lastTick=0;
 const held=new Set();
@@ -3768,8 +3783,8 @@ function lockLook(){
 document.addEventListener('pointerlockchange',()=>{
   if(!player)return;
   stopControls();
-  help.textContent=locked()?'WASD · Shift — бег · C — присесть · мышь — обзор · V — камера · Esc — освободить курсор':
-    'Shift — бег · C — присесть · Нажмите на сцену для обзора мышью · Esc — выход';
+  help.textContent=locked()?'WASD · Shift — бег · Пробел — прыжок · C — присесть · мышь — обзор · V — камера · Esc — освободить курсор':
+    'Shift — бег · Пробел — прыжок · C — присесть · Нажмите на сцену для обзора мышью · Esc — выход';
 });
 document.addEventListener('mousemove',e=>{
   if(!player||!locked())return;
@@ -3807,7 +3822,7 @@ function arriveByStairs(lane){
   p.x=dir>0?c-.22:a+.22;
   p.y=dir===-lane.sign?(b+upper)/2:(lower+d)/2;
   p.scene=walkScene(next);p.grid=routeGrid(next);
-  p.angle+=Math.PI;level.value=next.n;
+  p.angle+=Math.PI;p.vx*=-1;p.vy*=-1;level.value=next.n;
 }
 function startExplore(event){
   if(editing||tour.open)return;
@@ -3829,7 +3844,7 @@ function enterFloor(f,source){
   if(!spawn){tour.close();status('Не удалось найти свободное место для старта.');return}
   stopControls();
   const [x,y]=spawn.p;
-  player={x,y,grid,angle:0,pitch:.12,third:player?.third??true,phase:0,stride:0,crouch:player?.crouch||0,crouched:player?.crouched||false,running:player?.running||false,scene:walkScene(f)};
+  player={x,y,grid,angle:0,pitch:.12,third:player?.third??true,phase:0,stride:0,air:0,vz:0,vx:0,vy:0,jumpQueued:false,crouch:player?.crouch||0,crouched:player?.crouched||false,running:player?.running||false,scene:walkScene(f)};
   syncPosture();
   let best=0;
   for(let i=0;i<32;i++){
@@ -3877,7 +3892,7 @@ function showExplore(){
       : 'Крайний этаж · пройдите к соседнему маршу';
     if(stairHint.textContent!==text)stairHint.textContent=text;
   }
-  p.height=lane?lane.sign*lane.progress*1.6:0;
+  p.height=(lane?lane.sign*lane.progress*1.6:0)+p.air;
   if(cameraButton.dataset.third!==String(p.third))cameraButton.textContent=p.third?'От 1-го лица':'От 3-го лица';
   cameraButton.dataset.third=String(p.third);
   let back=0;
@@ -3896,8 +3911,8 @@ function showExplore(){
     limit(l,t,r,t,0);limit(r,t,r,b,0);limit(r,b,l,b,0);limit(l,b,l,t,0);
   }
   const eye=(p.third?2.55-.12*back:1.6)-.48*p.crouch;
-  const pitch=p.pitch+(p.third?Math.atan2(eye-1.08+.48*p.crouch,Math.max(back,.1))-.1:0);
-  const pose={x:p.x-back*Math.cos(p.angle),y:p.y-back*Math.sin(p.angle),angle:p.angle,eye:eye+p.height,pitch,back};
+  const pitch=p.pitch+(p.third?Math.atan2(eye-1.08+.48*p.crouch-(p.third?.55*p.air:0),Math.max(back,.1))-.1:0);
+  const pose={x:p.x-back*Math.cos(p.angle),y:p.y-back*Math.sin(p.angle),angle:p.angle,eye:eye+p.height-(p.third?.55*p.air:0),pitch,back};
   if(!preferences.simple){
     try{
       if(renderer===undefined)renderer=createWorld();
@@ -3961,14 +3976,38 @@ function stepExplore(now){
   const delta=matchMedia('(prefers-reduced-motion: reduce)').matches?1:dt*5;
   p.crouch+=clamp(target-p.crouch,-delta,delta);
   const sprint=p.running||key('ShiftLeft')||key('ShiftRight');
-  const speed=dt*(p.crouched?.9:sprint?5:1.75)/Math.max(1,Math.hypot(forward,side));
-  const dx=(Math.cos(p.angle)*forward-Math.sin(p.angle)*side)*speed;
-  const dy=(Math.sin(p.angle)*forward+Math.cos(p.angle)*side)*speed;
+  const pace=p.crouched?.9:sprint?5:1.75;
+  const length=Math.max(1,Math.hypot(forward,side));
+  const ux=(Math.cos(p.angle)*forward-Math.sin(p.angle)*side)/length;
+  const uy=(Math.sin(p.angle)*forward+Math.cos(p.angle)*side)/length;
+  const jumping=p.jumpQueued||held.has('Space')||held.has('TouchJump');
+  p.jumpQueued=false;
+  if(!p.air){
+    // Retain landing velocity only for consecutive hops.
+    if(!jumping||!p.landed||p.crouched){
+      p.vx=ux*pace;p.vy=uy*pace;
+    }else if(ux||uy){
+      p.vx+=ux*.55;p.vy+=uy*.55;
+    }
+    p.landed=false;
+    if(jumping)p.vz=4.2;
+  }
+  if(p.air||p.vz>0){
+    // Accelerate along the requested direction without cancelling lateral momentum.
+    const gain=clamp(pace-(p.vx*ux+p.vy*uy),0,dt*9);
+    p.vx+=ux*gain;p.vy+=uy*gain;
+    const scale=Math.max(1,Math.hypot(p.vx,p.vy)/7.5);
+    p.vx/=scale;p.vy/=scale;
+    p.air=Math.max(0,p.air+p.vz*dt-8*dt*dt);
+    p.vz-=16*dt;
+    if(!p.air&&p.vz<=0){p.vz=0;p.landed=true}
+  }
+  const dx=p.vx*dt,dy=p.vy*dt;
   const x=p.x,y=p.y;
   const steps=Math.ceil(Math.hypot(dx,dy)/.06);
   for(let i=0;i<steps;i++){
-    if(reachable(p.x+dx/steps,p.y))p.x+=dx/steps;
-    if(reachable(p.x,p.y+dy/steps))p.y+=dy/steps;
+    if(reachable(p.x+dx/steps,p.y))p.x+=dx/steps;else p.vx=0;
+    if(reachable(p.x,p.y+dy/steps))p.y+=dy/steps;else p.vy=0;
     if(stairAt(p.scene.floor,p.x,p.y)?.progress>.965)break;
   }
   const distance=Math.hypot(p.x-x,p.y-y);
@@ -3976,12 +4015,13 @@ function stepExplore(now){
   if(lane&&lane.progress>.965&&distance>0)arriveByStairs(lane);
   p.phase+=distance*5.4;p.stride=distance>0?1:0;
   showExplore();
-  if(held.size||stick||p.crouch!==target)freeFrame=requestAnimationFrame(stepExplore);
+  if(held.size||stick||p.air||p.vz||p.landed||p.crouch!==target)freeFrame=requestAnimationFrame(stepExplore);
 }
 function wake(){
   if(!freeFrame){lastTick=performance.now();freeFrame=requestAnimationFrame(stepExplore)}
 }
 function stopControls(){
+  if(player)Object.assign(player,{air:0,vz:0,vx:0,vy:0,landed:false,jumpQueued:false});
   held.clear();look=stick=null;knob.style.transform='';
   cancelAnimationFrame(freeFrame);freeFrame=0;
 }
@@ -3990,6 +4030,7 @@ tour.addEventListener('keydown',e=>{
   if(!player||e.target===level)return;
   if(!liftMenu.hidden)return;
   if(e.code==='KeyE'&&nearLift()){e.preventDefault();openLift();return}
+  if(e.code==='Space'){e.preventDefault();if(!e.repeat)startJump('Space');return}
   if(e.code==='KeyC'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();if(!e.repeat)toggleCrouch();return}
   if(e.code==='KeyV'){e.preventDefault();if(!e.repeat)switchCamera();return}
   if(!['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','ShiftLeft','ShiftRight'].includes(e.code))return;
