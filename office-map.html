@@ -504,7 +504,7 @@
 <label>Тема <select class="theme-choice"><option value="dark">Тёмная</option><option value="light">Светлая</option></select></label>
 <label><input class="first-person" type="checkbox">Вид от первого лица при выборе стола</label>
 <fieldset class="glow-palette"><legend>Подсветка стола</legend><div class="glow-options"></div><label>Свой цвет <input class="glow-color" type="color" value="#19dce8"></label></fieldset></div>
-<div class="toolbar"><div class="group floors" aria-label="Этаж"></div><div class="group modes" aria-label="Вид"><button data-mode="model">3D</button><button data-mode="plan">Чертёж</button><button data-mode="room">Кабинет 513</button><select class="room-tour" aria-label="Кабинеты по фотографиям"><option value="">Кабинеты 3 этажа</option></select></div><form class="field" role="search"><input type="search" list="office-codes" placeholder="ФИО, имя ПК или номер" aria-label="Поиск по ФИО, имени ПК, названию или номеру"><datalist id="office-codes"></datalist><button>Найти</button></form></div>
+<div class="toolbar"><div class="group floors" aria-label="Этаж"></div><div class="group modes" aria-label="Вид"><button data-mode="model">3D</button><button type="button" class="clean-view" aria-pressed="false">Без надписей</button><button data-mode="plan">Чертёж</button><button data-mode="room">Кабинет 513</button><select class="room-tour" aria-label="Кабинеты по фотографиям"><option value="">Кабинеты 3 этажа</option></select></div><form class="field" role="search"><input type="search" list="office-codes" placeholder="ФИО, имя ПК или номер" aria-label="Поиск по ФИО, имени ПК, названию или номеру"><datalist id="office-codes"></datalist><button>Найти</button></form></div>
 <div class="edit-actions" role="group" aria-label="Редактирование расстановки" hidden>
   <label>Режим <select class="edit-level"><option value="basic">Простой</option><option value="full">Углублённый</option></select></label>
   <label>Кабинет <select class="edit-room" aria-label="Кабинет для нового рабочего места"></select></label>
@@ -881,7 +881,7 @@ function paintOutlet(cam,o,active,portLabel=''){
     ctx.font='600 12px "Segoe UI",Arial';
     const text=mapName([portLabel,name||objectCode(o),active&&mountDescription(o)].filter(Boolean).join(' · '),Math.max(80,Math.min(310,canvas.clientWidth-24)));
     const pos=placeNameBadge(x,y-size-15,ctx.measureText(text).width+12,hits.filter(h=>h.w>18));
-    stroke([x,y],[pos.x,pos.y],color,1);
+
     hits.push({...badge(pos.x,pos.y,text,active),o});
   }
   ctx.restore();
@@ -1343,6 +1343,14 @@ roomTour.onchange=()=>{if(roomTour.value){visitZone(photoZones.get(roomTour.valu
 for(const n of [0,...plans.map(f=>f.n)]){
   const b=dom('button',n?n+' этаж':'Здание');b.dataset.floor=n;b.onclick=()=>changeFloor(n);el('.floors').append(b);
 }
+let cleanView=false;
+const cleanButton=root.querySelector('.clean-view');
+cleanButton.onclick=()=>{
+  cleanView=!cleanView;
+  cleanButton.setAttribute('aria-pressed',String(cleanView));
+  floorCache=null;
+  draw();
+};
 for(const b of root.querySelectorAll('[data-mode]'))b.onclick=()=>setMode(b.dataset.mode);
 for(const [key,title] of [['desks','Рабочие места'],['computers','Компьютеры'],['equipment','Оборудование'],['connections','Связь с розеткой']]){
   const label=dom('label'),box=dom('input');box.type='checkbox';box.value=key;
@@ -2776,6 +2784,7 @@ function surveyMarks(cam,roomView){
     const count=seat&&state.equipment?devices.filter(d=>!['tower','laptop'].includes(d.type)).length:0;
     const inventory=[computers?'ПК':'',count?'Обор. '+count:''].filter(Boolean).join(' · ');
     if(seat&&(state.mode!=='plan'||state.rooms||showSeat||inventory))collectDeskSurface(o,cam);
+    if(cleanView)continue;
     if(!(seat?showSeat||inventory||(!roomView&&state.rooms):state.marks))continue;
     const [x,y]=cam.p(o.x,o.y,state.mode==='plan'?0:seat?o.profile.height+.54:.34);
     if(x<8||y<5||x>canvas.clientWidth-8||y>canvas.clientHeight-5)continue;
@@ -2800,10 +2809,6 @@ function surveyMarks(cam,roomView){
   for(const entry of named){
     const {x,y,w}=entry.label;
     entry.label=placeNameBadge(x,y,w,occupied);occupied.push(entry.label);
-  }
-  for(const {label,anchor,seat} of labels){
-    if(roomView||Math.hypot(label.x-anchor[0],label.y-anchor[1])>4)
-      stroke(anchor,[label.x,label.y],seat?'#426f65':'#875b34',1.15);
   }
   for(const {label,seat,o,text,active} of labels){
     const {x:labelX,y:yy,w,h}=label;
@@ -2855,7 +2860,7 @@ function inkLayer(f){
 function model(f,cam,z){
   const p=cam.p,g=geometry.get(f.n);slab(f,cam,z);
   ctx.save();polygon(f.boundary.map(([x,y])=>p(x,y,z)),null);ctx.clip();
-  const ink=state.floor?inkLayer(f):null;
+  const ink=state.floor&&!cleanView?inkLayer(f):null;
   if(ink){
     const [l,t,r,b]=f.bounds,tl=p(l,t,z),tr=p(r,t,z),bl=p(l,b,z);
     ctx.save();ctx.transform((tr[0]-tl[0])/ink.width,(tr[1]-tl[1])/ink.width,(bl[0]-tl[0])/ink.height,(bl[1]-tl[1])/ink.height,...tl);
@@ -2902,6 +2907,7 @@ function badge(x,y,text,active,dark=false){
   ctx.fillStyle=active||dark?'#fff':'#183659';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,x,y+.3);return {x,y,w,h};
 }
 function overlays(f,cam){
+  if(cleanView)return;
   const selected=siteById.get(state.selection),onscreen=(x,y)=>x>=3&&y>=4&&x<canvas.clientWidth-3&&y<canvas.clientHeight-3;
   if(state.rooms){
     const labels=f.targets.filter(o=>o.kind==='room').sort((a,b)=>Number(b===selected)-Number(a===selected));
@@ -3476,6 +3482,7 @@ function furnitureInRoom(o,room){
   return !!roomContours.get(room.id)?.some(ring=>inside([o.x,o.y],ring));
 }
 function paintMapDetails(cam){
+  if(cleanView)return;
   furnitureMarks(cam);
   if(editing)for(const face of chairFaces)if(face.o.id===state.selection)polygon(face.points,'#19dce844',glowInput.value,1.5);
   highlightDesk(cam);
@@ -3522,6 +3529,7 @@ function paint(){
   if(!state.floor){
     for(const f of plans){
       const z=(f.n-3)*13;model(f,cam,z);
+      if(cleanView)continue;
       const hull=f.boundary.map(([x,y])=>cam.p(x,y,z)),left=hull.reduce((a,b)=>a[0]<b[0]?a:b);
       const x=clamp(left[0]-15,29,w-29),y=left[1];hits.push({...badge(x,y,f.n+' этаж',false,true),floor:f.n});
     }
