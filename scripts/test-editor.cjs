@@ -44,6 +44,9 @@ function checksUI(){
  check(raw.includes('Публичное имя')&&!['PRIVATE_CANARY','SN-01','SW-A','A-01'].some(k=>raw.includes(k)),'publication privacy');
  check(publicData.length===3&&publicData.every(f=>f.places.some(p=>p.path.length)),'lift routes on all floors');
  check(publicData.find(f=>f.floor===5).places.some(p=>p.room==='513'&&p.path.length),'route to 513');
+ const fifth=floors.get(5),grid=routeGrid(fifth);
+ const obstructed={...grid,nearby:(o,r)=>o===fieldRoom&&r<1?[]:grid.nearby(o,r)};
+ check(floorRoute(fifth,liftLobby(fifth),fieldRoom,obstructed)?.points.length,'room label blocked by furniture');
  offlineDirectory(publicData);
  const preview=root.querySelector('dialog[open]');
  check(preview.lastElementChild.shadowRoot.querySelector('.way-list button'),'offline directory preview');preview.close();

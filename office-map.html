@@ -3162,6 +3162,12 @@ function routeGrid(f){
 function floorRoute(f,from,to,grid){
   const candidates=o=>grid.nearby(o,o.kind==='seat'?1.15:.32);
   const starts=candidates(from),ends=candidates(to);
+  // A room label may sit on furniture. Use the nearest walkable cells on
+  // the same side of the walls, without changing the route's starting point.
+  if(!ends.length&&to.kind==='room'){
+    const nearby=grid.nearby(to,1.15);
+    if(nearby.length)ends.push(...nearby.filter(cell=>cell.distance<=nearby[0].distance+.18));
+  }
   for(const cells of [grid.wide,grid.free]){
     const origins=starts.filter(o=>cells[o.i]);
     if(from.kind!=='seat')origins.splice(1);
