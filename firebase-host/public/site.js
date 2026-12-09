@@ -1,5 +1,7 @@
+import {merge,unpack,writes,changedObjects} from './layout.mjs';
+import {directoryData,showDirectory} from './directory.mjs';
 const $ = id => document.getElementById(id);
-const frame = document.querySelector('iframe');
+let frame = document.querySelector('iframe');
 let session;
 const jsonHeaders = { 'Content-Type': 'application/json' };
 
@@ -20,18 +22,33 @@ async function token(s) {
 }
 async function read(s, name) {
   const r=await fetch(s.endpoint+name,{headers:{Authorization:'Bearer '+await token(s)},cache:'no-store'});
-  if(r.status===404 && name==='layout')return null;
+  if(r.status===404 && ['layout','directory'].includes(name))return null;
   if(!r.ok)throw new Error('Нет доступа к карте или база недоступна.');
   return r.json();
 }
 async function load(s) {
+  if(s.role==='employee'){
+    const doc=await read(s,'directory');
+    if(session!==s)return;
+    if(!doc)throw Error('Справочник пока не опубликован. Обратитесь в ИТ.');
+    const view=document.createElement('section');view.id='staff';
+    showDirectory(view,JSON.parse(doc.fields.json.stringValue),'Обновлено '+new Date(doc.updateTime).toLocaleString('ru'));
+    frame.hidden=true;$('workspace').append(view);document.querySelector('header').hidden=false;
+    $('role').textContent='Сотрудник';$('gate').hidden=true;$('workspace').hidden=false;return;
+  }
+  frame.hidden=false;
   const [base, saved]=await Promise.all([read(s,'model'),read(s,'layout')]);
   const bytes=Uint8Array.from(atob(base.fields.gzip.bytesValue),c=>c.charCodeAt(0));
   const source=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
-  const layout=saved?JSON.parse(saved.fields.json.stringValue):null;
+  if(!saved)throw Error('Расстановка отсутствует. Обратитесь к владельцу проекта.');
+  const layout=s.base=unpack(saved);
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(source.replaceAll('\r','')));
+  const version=Array.from(new Uint8Array(digest).slice(0,5),x=>x.toString(16).padStart(2,'0')).join('')+' · '+new Date(base.updateTime).toLocaleDateString('ru');
+  let draft=null;
+  try{if(s.role==='admin')draft=JSON.parse(sessionStorage.getItem(s.keyDraft))}catch{}
   let preferences={};
   try{preferences=JSON.parse(localStorage.getItem('atlas-appearance-v1'))||{}}catch{}
-  const state=JSON.stringify({role:s.role,origin:location.origin,layout,preferences}).replaceAll('<','\\u003c');
+  const state=JSON.stringify({role:s.role,origin:location.origin,layout,preferences,version,draft,target:location.hash.slice(1,450),tickets:!!s.ticketTemplate}).replaceAll('<','\\u003c');
   document.querySelector('header').hidden=source.includes('atlas-logout');
   const policy="default-src 'none'; script-src 'unsafe-inline' https://office-atlas-lz77t1sj.web.app; style-src 'unsafe-inline'; img-src https://office-atlas-lz77t1sj.web.app data: blob:; connect-src https://office-atlas-lz77t1sj.web.app; form-action 'none'; base-uri 'none'";
   if(session!==s)return;
@@ -47,23 +64,61 @@ $('login').onsubmit=async e=>{
   button.textContent='Входим…';$('notice').textContent='';
   try {
     const role=form.username.value.trim().toLowerCase();
-    if(!['admin','viewer'].includes(role))throw new Error('Проверьте логин и пароль.');
-    const {apiKey,projectId}=await config();
+    const shared=['admin','viewer'].includes(role);
+    if(!shared&&!role.includes('@'))throw new Error('Введите логин или рабочую почту.');
+    const {apiKey,projectId,ticketTemplate}=await config();
     const r=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+encodeURIComponent(apiKey),{
-      method:'POST',headers:jsonHeaders,body:JSON.stringify({email:role+'@atlas.invalid',password:form.password.value,returnSecureToken:true})
+      method:'POST',headers:jsonHeaders,body:JSON.stringify({email:shared?role+'@atlas.invalid':role,password:form.password.value,returnSecureToken:true})
     });
     if(!r.ok)throw new Error(r.status===429?'Слишком много попыток. Попробуйте позднее.':'Проверьте логин и пароль.');
     const data=await r.json();
     session={role,key:apiKey,idToken:data.idToken,refresh:data.refreshToken,expires:Date.now()+3000000,
       endpoint:'https://firestore.googleapis.com/v1/projects/'+projectId+'/databases/(default)/documents/atlas/'};
+    session.uid=data.localId;session.keyDraft='atlas-draft:'+projectId+':'+data.localId;
+    if(typeof ticketTemplate==='string'&&/^https:\/\/[^/]+\/.*\{id\}/.test(ticketTemplate))session.ticketTemplate=ticketTemplate;
+    if(!shared){
+      const membership=await read({...session,endpoint:session.endpoint.slice(0,-6)+'atlasUsers/'},data.localId);
+      session.role=membership.fields.role.stringValue;
+      if(!['viewer','admin','employee'].includes(session.role))throw Error('Роль не назначена.');
+    }
     await load(session);form.password.value='';$('notice').textContent='';
   }catch(err){session=null;$('notice').textContent=err.message}
   finally{button.disabled=false;button.removeAttribute('aria-busy');button.textContent='Войти'}
 };
-$('logout').onclick=()=>{session=null;frame.removeAttribute('srcdoc');$('workspace').hidden=true;$('gate').hidden=false;$('login').password.focus()};
+window.addEventListener('beforeunload',e=>{if(session?.dirty){e.preventDefault();e.returnValue=''}});
+$('logout').onclick=()=>{
+  if(session?.dirty&&!confirm('Выйти и удалить несохранённый черновик этой вкладки?'))return;
+  try{sessionStorage.removeItem(session.keyDraft)}catch{}
+  session?.updates?.close();$('staff')?.remove();$('preview')?.remove();
+  session=null;
+  // Destroy the nested browsing context, including its private navigation history.
+  const empty=document.createElement('iframe');
+  for(const a of frame.attributes)if(!['src','srcdoc','hidden'].includes(a.name))empty.setAttribute(a.name,a.value);
+  frame.replaceWith(empty);frame=empty;
+  $('workspace').hidden=true;$('gate').hidden=false;$('login').password.focus()
+};
+setInterval(async()=>{
+  const s=session;
+  if(!s?.base||document.hidden||s.busy||s.checking)return;
+  s.checking=true;
+  try{
+    const meta=await read(s,'layout?mask.fieldPaths=rev');
+    if(Number(meta.fields.rev.integerValue)>s.base.rev){
+      const latest=unpack(await read(s,'layout'));
+      if(session===s&&!s.busy&&latest.rev>s.base.rev)s.updates?.postMessage({type:'atlas-latest',layout:latest});
+    }
+  }catch{if(session===s)frame.contentWindow.postMessage({type:'atlas-offline'},'*')}
+  finally{s.checking=false}
+},120000);
 window.addEventListener('message',async e=>{
-  if(!session || e.source!==frame.contentWindow || e.origin!=='null')return;
+  if(!session || session.role==='employee'||e.source!==frame.contentWindow || e.origin!=='null')return;
+  if(e.data?.type==='atlas-subscribe'&&e.ports[0]){session.updates?.close();session.updates=e.ports[0];return}
   if(e.data?.type==='atlas-logout'){$('logout').click();return}
+  if(e.data?.type==='atlas-ticket'&&session.ticketTemplate&&/^[\w.-]{1,80}$/.test(e.data.id)){
+    const url=new URL(session.ticketTemplate.replace('{id}',encodeURIComponent(e.data.id)));
+    if(url.protocol==='https:')window.open(url.href,'_blank','noopener,noreferrer');
+    return;
+  }
   if(e.data?.type==='atlas-preferences'){
     const value=e.data.preferences;
     if(value && ['light','dark'].includes(value.theme)){
@@ -74,23 +129,76 @@ window.addEventListener('message',async e=>{
     }
     return;
   }
-  if(e.data?.type!=='atlas-save' || !e.ports[0])return;
+  if(e.data?.type==='atlas-adopt'&&e.data.layout?.rev>session.base.rev){session.base=e.data.layout;return}
+  if(e.data?.type==='atlas-draft'&&session.role==='admin'){
+    session.dirty=!!e.data.layout;
+    try{
+      if(session.dirty)sessionStorage.setItem(session.keyDraft,JSON.stringify({base:e.data.original||session.base,layout:e.data.layout}));
+      else sessionStorage.removeItem(session.keyDraft);
+    }catch{frame.contentWindow.postMessage({type:'atlas-storage-error'},'*')}
+    return;
+  }
+  if(!['atlas-directory','atlas-save','atlas-history','atlas-export'].includes(e.data?.type)||!e.ports[0])return;
   const port=e.ports[0],s=session;
   try {
     if(s?.role!=='admin')throw new Error('Требуется вход администратора.');
+    if(e.data.type==='atlas-directory'){
+      const {mode,rev,plans}=e.data;
+      const doc=await read(s,'directory');
+      if(session!==s)throw Error('Сеанс завершён.');
+      if(mode==='status'){port.postMessage({rev:Number(doc?.fields.rev.integerValue)||0});return}
+      if(mode==='preview'){
+        const dlg=document.createElement('dialog'),close=document.createElement('button'),view=document.createElement('section');
+        dlg.id='preview';close.textContent='Закрыть предпросмотр';close.onclick=()=>dlg.close();dlg.onclose=()=>dlg.remove();
+        showDirectory(view,plans,'Предпросмотр · версия '+rev);dlg.append(close,view);document.body.append(dlg);dlg.showModal();
+        port.postMessage({ok:true});return;
+      }
+      if(!['publish','withdraw'].includes(mode)||s.dirty||s.busy||rev!==s.base.rev)throw Error('Сначала сохраните карту и обновите предпросмотр.');
+      const auth=await token(s),headers={...jsonHeaders,Authorization:'Bearer '+auth};
+      const condition=doc?'updateTime='+encodeURIComponent(doc.updateTime):'exists=false';
+      let options={method:'DELETE',headers};
+      if(mode==='publish'){
+        const json=JSON.stringify(directoryData(plans));
+        if(new TextEncoder().encode(json).length>750000)throw Error('Справочник превышает 750 КБ.');
+        options={method:'PATCH',headers,body:JSON.stringify({fields:{rev:{integerValue:String(rev)},json:{stringValue:json}}})};
+      }
+      if(session!==s)throw Error('Сеанс завершён.');
+      if(!doc&&mode==='withdraw'){port.postMessage({ok:true});return}
+      const r=await fetch(s.endpoint+'directory?currentDocument.'+condition,options);
+      if(!r.ok)throw Error('Справочник не изменён. Проверьте права и актуальность версии карты.');
+      port.postMessage({ok:true});return;
+    }
+    if(e.data.type==='atlas-history'){
+      const rev=e.data.rev;
+      if(!Number.isSafeInteger(rev)||rev<1)throw Error('Укажите номер версии.');
+      const doc=await read(s,'layout/history/'+rev);
+      const previous=unpack(doc);
+      const next=rev+1===s.base.rev?s.base:unpack(await read(s,'layout/history/'+(rev+1)));
+      if(session===s)port.postMessage({layout:previous,changed:changedObjects(previous,next),author:doc.fields.author.stringValue,date:doc.fields.savedAt.timestampValue});
+      return;
+    }
+    if(e.data.type==='atlas-export'){
+      const csv=typeof e.data.csv==='string';
+      const url=URL.createObjectURL(new Blob([csv?e.data.csv:JSON.stringify(e.data.layout)],{type:csv?'text/csv;charset=utf-8':'application/json'}));
+      const a=document.createElement('a');a.href=url;a.download=csv?'atlas.csv':'atlas-'+s.base.rev+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+      port.postMessage({ok:true});return;
+    }
     const {layout,base}=e.data;
     if(!Number.isSafeInteger(base)||layout?.rev!==base+1||!Array.isArray(layout.rows))throw new Error('Некорректная расстановка.');
-    const body=JSON.stringify(layout);
-    if(new TextEncoder().encode(body).length>750000)throw new Error('Расстановка превышает допустимый размер.');
-    const old=await read(s,'layout');
-    if(old?.fields.json.stringValue!==body){
-      if(Number(old?.fields.rev.integerValue||0)!==base)throw new Error('Другой администратор уже сохранил изменения. Войдите заново, чтобы открыть новую версию.');
-      const condition=old?'currentDocument.exists=true':'currentDocument.exists=false';
+    if(s.busy||base!==s.base.rev)throw Error('Проверьте версию и повторите сохранение.');
+    s.busy=true;
+    try{
+      const old=await read(s,'layout'),live=unpack(old);
+      const next=live.rev===(e.data.original||s.base).rev?layout:merge(e.data.original||s.base,layout,live);
       const auth=await token(s);
-      if(session!==s)throw new Error('Сеанс завершён.');
-      const r=await fetch(s.endpoint+'layout?'+condition,{method:'PATCH',headers:{...jsonHeaders,Authorization:'Bearer '+auth},body:JSON.stringify({fields:{rev:{integerValue:String(layout.rev)},json:{stringValue:body}}})});
-      if(!r.ok)throw new Error('Сервер отклонил сохранение. Проверьте соединение и актуальность версии.');
-    }
-    port.postMessage({ok:true});
+      if(session!==s)throw Error('Сеанс завершён.');
+      if(JSON.stringify({...next,rev:live.rev})!==JSON.stringify(live)){
+        const r=await fetch(s.endpoint.slice(0,-7)+':commit',{method:'POST',headers:{...jsonHeaders,Authorization:'Bearer '+auth},
+          body:JSON.stringify({writes:writes(old.name,old,next,s.uid)})});
+        if(!r.ok)throw Error('Сохранение отклонено. Проверьте права, версию и повторите попытку.');
+        s.base=next;
+      }else s.base=live;
+      port.postMessage({ok:true,layout:s.base});
+    }finally{s.busy=false}
   }catch(err){port.postMessage({error:err.message})}finally{port.close()}
 });

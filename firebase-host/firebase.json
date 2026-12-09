@@ -1,6 +1,7 @@
 {
   "hosting": {
     "public": "public",
+    "ignore": ["firebase.json", "**/.*", "**/node_modules/**", "assets/walk-faces/**", "assets/walk-models/**", "assets/three/**"],
     "headers": [{
       "source": "**",
       "headers": [

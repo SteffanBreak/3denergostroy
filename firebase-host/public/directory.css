@@ -1,0 +1,31 @@
+#workspace>header{background:#fff;color:#152940}
+#logout,.directory button,#preview>button{background:white;color:#1b405e;border:1px solid #c8d6e5;min-height:44px;padding:8px 14px}
+#preview{width:min(96vw,1440px);height:94dvh;border:0;border-radius:20px;background:#eff4fa;color:#152940;overflow:auto}
+#preview::backdrop{background:#0d2038aa}
+#preview[open]{display:flex;flex-direction:column;gap:12px}
+#preview>button{align-self:flex-end}
+.directory{color-scheme:light;color:#152940;background:#eff4fa;display:grid;grid-template-columns:minmax(290px,350px) minmax(0,1fr);flex:1;min-height:0;gap:18px;padding:18px}
+.directory aside,.way-map{background:white;border:1px solid #d5e0ed;border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:12px;min-height:0;min-width:0}
+.directory h2{margin:0;font-size:23px}
+.directory input{background:#f5f8fc;border-color:#94acc1;color:#172e47;width:100%}
+.way-buttons,.way-info{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.directory button[aria-pressed=true]{background:#1058c8;color:white;border-color:#1058c8}
+.directory button:hover{border-color:#1058c8;box-shadow:0 0 0 1px #1058c8}
+.directory small{display:block;color:#50657b;letter-spacing:normal;font-weight:400}
+.directory [aria-pressed=true] small{color:white}
+.way-list{overflow:auto;min-height:0;flex:1;padding:4px;scrollbar-gutter:stable}
+.way-list button{display:block;text-align:left;width:100%;margin-bottom:6px;overflow-wrap:anywhere}
+.way-info strong{font-size:20px;overflow-wrap:anywhere}
+.way-info span{color:#405872}
+.way-info a{color:#1058c8;padding:10px}
+.way-map svg{background:#f1f6fc;flex:1;width:100%;min-height:180px;border-radius:14px;touch-action:none}
+.way-pin{cursor:pointer}
+.way-pin:hover rect{fill:#1058c8}
+@media(max-width:760px){
+ .directory{display:block;overflow:auto;padding:8px}
+ .directory aside,.way-map{padding:12px;gap:8px}
+ .way-list{flex:none;max-height:34dvh}
+ .way-map{margin-top:10px;min-height:80dvh}
+ .directory button{padding:8px 10px;font-size:14px}
+ #workspace>header{font-size:14px;padding:6px 10px}
+}

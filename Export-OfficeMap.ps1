@@ -15,6 +15,8 @@ param(
     [Parameter(Mandatory)]
     [string]$WorkstationsCsv,
     [string]$Server,
+    [string]$DirectoryJson,
+    [switch]$CheckReachability,
     [string]$OutputPath = (Join-Path $PSScriptRoot 'office-domain.html')
 )
 
@@ -77,8 +79,27 @@ $computers = @(
         }
     }
 )
+if ($CheckReachability) {
+    foreach ($pc in $computers) {
+        if ($pc.status -ne 'ok' -or !$pc.dns) { continue }
+        $ping = New-Object System.Net.NetworkInformation.Ping
+        try {
+            $reply = $ping.Send([string]$pc.dns,1200)
+            $result = if ($reply.Status -eq 'Success') { 'reply' } else { 'unknown' }
+        } catch { $result = 'unknown' } finally { $ping.Dispose() }
+        $pc | Add-Member -NotePropertyName ping -NotePropertyValue $result
+        $pc | Add-Member -NotePropertyName checkedAt -NotePropertyValue ([DateTime]::UtcNow.ToString('o'))
+    }
+}
 $snapshot = [ordered]@{ updatedAt = [DateTime]::UtcNow.ToString('o'); computers = $computers }
 $json = ConvertTo-Json -InputObject $snapshot -Depth 4 -Compress
+if ($DirectoryJson) {
+    $out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($DirectoryJson)
+    if ([IO.Path]::GetExtension($out) -ine '.json') { throw 'Choose a new JSON path outside the repository.' }
+    $stream = [IO.File]::Open($out,'CreateNew','Write','None')
+    try { $bytes=[Text.Encoding]::UTF8.GetBytes($json); $stream.Write($bytes,0,$bytes.Length) } finally { $stream.Dispose() }
+    return
+}
 $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json))
 $html = $template.Replace($marker + '</script>', $marker + $encoded + '</script>')
 $temporary = Join-Path ([IO.Path]::GetDirectoryName($target)) ([IO.Path]::GetRandomFileName())

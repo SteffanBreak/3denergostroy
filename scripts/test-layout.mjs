@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import {directoryData} from '../firebase-host/public/directory.mjs';
+const privateField={notes:'SECRET',ip:'SECRET',asset:'SECRET',devices:['SECRET']};
+const projection=directoryData([{...privateField,floor:3,outline:[[0,0,'SECRET']],walls:[[1,2,3,4,'SECRET']],lift:[2,3],places:[{...privateField,title:'Иван',kind:'person',point:[2,4],phone:'123',path:[[2,3]]}]}]);
+assert(!JSON.stringify(projection).includes('SECRET'));
+assert.equal(projection[0].places[0].phone,'123');
+import {merge,encoded,unpack,writes} from '../firebase-host/public/layout.mjs';
+const base={rev:4,rows:[],profiles:{a:{name:'A'},b:{name:'B'}}};
+const mine={...base,rev:5,profiles:{...base.profiles,a:{name:'new'}}};
+const live={...base,rev:5,profiles:{...base.profiles,b:{name:'other'}}};
+assert.deepEqual(merge(base,mine,live).profiles,{a:{name:'new'},b:{name:'other'}});
+assert.throws(()=>merge(base,mine,{...live,removed:['a']}),/Конфликт/);
+assert.throws(()=>merge(base,mine,{...live,ports:{p:[]}}),/Конфликт/);
+const stored={...base,stock:[{uid:'d',type:'monitor'}]};
+assert.throws(()=>merge(stored,{...mine,stock:[]},{...live,stock:[]}),/Конфликт/);
+assert.equal(merge(base,{...mine,stock:stored.stock},live).stock[0].uid,'d');
+assert.throws(()=>encoded({...base,notes:'я'.repeat(380000)}));
+assert.deepEqual(unpack({fields:encoded(base)}),base);
+console.log('PASS merge, conflicts, UTF-8 limit, round-trip');
+if(process.argv.includes('--emulator')){
+ const root='projects/demo-atlas/databases/(default)/documents',url='http://127.0.0.1:18961/v1/'+root;
+ const admin='__ADMIN_UID__',viewer='__VIEWER_UID__';
+ function token(uid){return [{alg:'none',typ:'JWT'},{aud:'demo-atlas',iss:'https://securetoken.google.com/demo-atlas',sub:uid,user_id:uid,email_verified:uid!=='unverified',iat:Math.floor(Date.now()/1000),exp:Math.floor(Date.now()/1000)+1800,firebase:{sign_in_provider:'password'}}].map(v=>Buffer.from(JSON.stringify(v)).toString('base64url')).join('.')+'.'}
+ async function call(path,uid,body,expected=200){
+  const r=await fetch(url+path,{method:!body?'GET':path===':commit'?'POST':'PATCH',headers:{'Content-Type':'application/json',...(uid?{Authorization:'Bearer '+(uid==='owner'?uid:token(uid))}:{})},body:body&&JSON.stringify(body)});
+  const data=await r.json();assert.equal(r.status,expected,JSON.stringify(data).slice(0,800));return data;
+ }
+ const path='/atlas/layout';
+ await call(path,'owner',{fields:encoded(base)});
+ const old=await call(path,viewer);
+ await call(path,null,null,403);await call(path,'stranger',null,403);
+ await call('/atlasUsers/personal','owner',{fields:{role:{stringValue:'admin'}}});
+ await call(path,'personal');
+ await call('/atlas/model','personal',{fields:{gzip:{bytesValue:'YQ=='}}},403);
+ await call('/atlasUsers/stranger','stranger',{fields:{role:{stringValue:'admin'}}},403);
+ await call(path,admin,{fields:encoded(mine)},403);
+ const batch={writes:writes(old.name,old,mine,admin)};
+ await call(':commit',viewer,batch,403);await call(':commit',admin,batch);
+ assert.deepEqual(unpack(await call(path+'/history/4',admin)),base);
+ await call(path+'/history/4',viewer,null,403);
+ const current=await call(path,admin);
+ await call(':commit','personal',{writes:writes(current.name,current,{...base,rev:6},'personal')});
+ assert.equal(unpack(await call(path,viewer)).rev,6);
+ const dir='/atlas/directory',staff='staff',doc={fields:{rev:{integerValue:'6'},json:{stringValue:JSON.stringify(projection)}}};
+ await call('/atlasUsers/staff','owner',{fields:{role:{stringValue:'employee'}}});
+ await call('/atlasUsers/staff',staff);
+ await call('/atlasUsers/personal',staff,null,403);
+ await call(dir,admin,doc);
+ await call(dir,staff);
+ await call('/atlasUsers/unverified','owner',{fields:{role:{stringValue:'employee'}}});
+ await call(dir,'unverified',null,403);
+ for(const name of [path,'/atlas/model',path+'/history/4','/atlas'])await call(name,staff,null,403);
+ for(const uid of [null,viewer,'stranger'])await call(dir,uid,null,403);
+ for(const uid of [staff,viewer])await call(dir,uid,doc,403);
+ await call('/atlasUsers/staff',staff,{fields:{role:{stringValue:'admin'}}},403);
+ await call(dir,admin,{fields:{...doc.fields,rev:{integerValue:'5'}}},403);
+ await call(dir,admin,{fields:{...doc.fields,secret:{stringValue:'x'}}},403);
+ console.log('PASS employee projection, access isolation, stale publication rejection');
+ console.log('PASS anonymous denial, personal roles, viewer isolation, atomic backup and restore');
+}

@@ -1,11 +1,41 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function admin() { return request.auth != null && request.auth.uid == '__ADMIN_UID__'; }
-    function member() { return admin() || (request.auth != null && request.auth.uid == '__VIEWER_UID__'); }
+    // Membership is provisioned only by the project owner. Clients cannot grant roles.
+    function personal(role) {
+      return request.auth != null && request.auth.token.email_verified == true
+        && get(/databases/$(database)/documents/atlasUsers/$(request.auth.uid)).data.role == role;
+    }
+    function admin() { return request.auth != null && (request.auth.uid == '__ADMIN_UID__' || personal('admin')); }
+    function member() { return request.auth != null && (request.auth.uid == '__VIEWER_UID__' || admin() || personal('viewer')); }
+    match /atlasUsers/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+    }
+    match /atlas/layout/history/{revision} {
+      allow get: if admin();
+      allow create: if admin()
+        && request.resource.data.keys().hasOnly(['json','rev','author','next','savedAt'])
+        && request.resource.data.author == request.auth.uid
+        && request.resource.data.savedAt == request.time
+        && request.resource.data.rev == get(/databases/$(database)/documents/atlas/layout).data.rev
+        && revision == string(request.resource.data.rev)
+        && request.resource.data.json == get(/databases/$(database)/documents/atlas/layout).data.json
+        && request.resource.data.next == request.resource.data.rev + 1
+        && getAfter(/databases/$(database)/documents/atlas/layout).data.rev == request.resource.data.next;
+    }
+    // Staff may fetch one approved projection. No list, history, raw model or layout.
+    match /atlas/directory {
+      allow get: if admin() || personal('employee');
+      allow delete: if admin();
+      allow create, update: if admin()
+        && request.resource.data.keys().hasOnly(['json','rev'])
+        && request.resource.data.rev is int
+        && request.resource.data.rev == get(/databases/$(database)/documents/atlas/layout).data.rev
+        && request.resource.data.json is string && request.resource.data.json.size() <= 750000;
+    }
     match /atlas/model {
       allow get: if member();
-      allow create, update: if admin() && request.resource.data.keys().hasOnly(['gzip'])
+      allow create, update: if request.auth != null && request.auth.uid == '__ADMIN_UID__' && request.resource.data.keys().hasOnly(['gzip'])
         && request.resource.data.gzip is bytes && request.resource.data.gzip.size() < 1000000;
     }
     match /atlas/layout {
@@ -16,7 +46,8 @@ service cloud.firestore {
       }
       allow get: if member();
       allow create: if admin() && valid() && request.resource.data.rev == 1;
-      allow update: if admin() && valid() && request.resource.data.rev == resource.data.rev + 1;
+      allow update: if admin() && valid() && request.resource.data.rev == resource.data.rev + 1
+        && getAfter(/databases/$(database)/documents/atlas/layout/history/$(string(resource.data.rev))).data.savedAt == request.time;
     }
   }
 }

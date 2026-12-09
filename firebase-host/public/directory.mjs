@@ -1,0 +1,102 @@
+// The only projection accepted by the employee client. Never spread source objects.
+export function directoryData(input){
+ const number=n=>{if(!Number.isFinite(n))throw Error('Ошибка координат схемы');return Math.round(n*100)/100};
+ const xy=([x,y])=>[number(x),number(y)];
+ const label=s=>typeof s==='string'?s.trim().slice(0,90):'';
+ return input.map(f=>({
+  floor:number(f.floor),outline:f.outline.map(xy),lift:xy(f.lift),
+  walls:f.walls.map(([a,b,c,d])=>[...xy([a,b]),...xy([c,d])]),
+  places:f.places.map(p=>({
+   kind:['person','printer','room'].includes(p.kind)?p.kind:'room',
+   title:label(p.title),room:label(p.room),department:label(p.department),
+   phone:p.kind==='person'&&/^\d{2,8}$/.test(p.phone)?String(p.phone):'',
+   point:xy(p.point),path:p.path.map(xy),toRoom:p.toRoom===true
+  }))
+ }));
+}
+export function showDirectory(root,input,stamp){
+ const floors=directoryData(input);
+ const make=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e};
+ const button=(t,fn)=>{const b=make('button',t);b.onclick=fn;return b};
+ const svg=(t,attrs)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',t);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n};
+ const kinds={room:'Кабинеты',person:'Коллеги',printer:'Принтеры'};
+ const all=floors.flatMap(f=>f.places.map(p=>({...p,f})));
+ const norm=s=>s.toLocaleLowerCase('ru').replaceAll('ё','е');
+ let floor=floors[0],selected=null,category='',limit=false,scale=1,center=null;
+ const sidebar=make('aside'),map=make('section',null,'way-map'),search=make('input'),tabs=make('div',null,'way-buttons'),levels=make('div',null,'way-buttons');
+ const list=make('div',null,'way-list'),count=make('small'),info=make('div',null,'way-info'),controls=make('div',null,'way-buttons');
+ const drawing=svg('svg',{role:'group','aria-label':'Схема этажа. Все объекты доступны также в списке.'});
+ search.type='search';search.placeholder='Кабинет, отдел, имя или телефон';search.setAttribute('aria-label',search.placeholder);
+ count.setAttribute('role','status');info.setAttribute('aria-live','polite');
+ sidebar.append(make('h2','Найти в офисе'),search,tabs,count,list,make('small',stamp));
+ map.append(levels,info,drawing,controls);root.replaceChildren(sidebar,map);root.classList.add('directory');
+ function select(p){
+  selected=p;floor=p.f;scale=1;center=null;
+  if(innerWidth<761&&p.path.length){
+   const points=[...p.path,p.point,floor.lift],range=(a,i)=>Math.max(...a.map(v=>v[i]))-Math.min(...a.map(v=>v[i]));
+   scale=Math.max(1,Math.min(3,...[0,1].map(i=>(range(floor.outline,i)+4)/(range(points,i)+6))));
+   center=[0,1].map(i=>Math.min(...points.map(v=>v[i]))+range(points,i)/2);
+  }
+  render();
+  if(innerWidth<761)map.scrollIntoView({block:'start'});
+ }
+ const subtitle=p=>[p.f.floor+' этаж',p.kind!=='room'&&p.room&&'каб. '+p.room,p.department,p.phone&&'доб. '+p.phone].filter(Boolean).join(' · ');
+ function results(){
+  const words=norm(search.value.trim()).split(/\s+/);
+  const rows=all.filter(p=>(!limit||p.f===floor)&&(!category||category===p.kind)&&words.every(w=>norm([p.title,p.room,subtitle(p)].join(' ')).includes(w)))
+   .sort((a,b)=>Number(b.room===search.value)-Number(a.room===search.value)||a.title.localeCompare(b.title,'ru',{numeric:true}));
+  count.textContent=rows.length?'Найдено: '+rows.length:'Нет совпадений. Проверьте этаж или измените поиск.';
+  list.replaceChildren(...rows.map(p=>{const b=button(p.title,()=>select(p));b.append(make('small',subtitle(p)));b.setAttribute('aria-pressed',p===selected);return b}));
+ }
+ search.oninput=results;
+ search.onkeydown=e=>{if(e.key==='Enter')list.firstElementChild?.click();if(e.key==='ArrowDown'){e.preventDefault();list.firstElementChild?.focus()}};
+ function choices(parent,options,current,fn){
+  parent.replaceChildren(...options.map(([value,text])=>{const b=button(text,()=>fn(value));b.setAttribute('aria-pressed',current===value);return b}));
+ }
+ function frame(){
+  const pts=selected&&scale>1?[selected.point]:floor.outline;
+  const xs=floor.outline.map(p=>p[0]),ys=floor.outline.map(p=>p[1]);
+  const w=(Math.max(...xs)-Math.min(...xs)+4)/scale,h=(Math.max(...ys)-Math.min(...ys)+4)/scale;
+  const [x,y]=center||(pts.length===1?pts[0]:[(Math.max(...xs)+Math.min(...xs))/2,(Math.max(...ys)+Math.min(...ys))/2]);
+  drawing.setAttribute('viewBox',[x-w/2,y-h/2,w,h].join(' '));
+  drawing.style.touchAction=scale>1?'none':'pan-y';
+ }
+ let drag=null;
+ drawing.onpointerdown=e=>{if(scale>1){drag=[e.clientX,e.clientY,drawing.getScreenCTM().a,drawing.viewBox.baseVal.x+drawing.viewBox.baseVal.width/2,drawing.viewBox.baseVal.y+drawing.viewBox.baseVal.height/2]}};
+ drawing.onpointermove=e=>{if(!drag||!e.buttons)return;const [x,y,k,a,b]=drag;if(Math.hypot(x-e.clientX,y-e.clientY)<4)return;drawing.setPointerCapture(e.pointerId);center=[a+(x-e.clientX)/k,b+(y-e.clientY)/k];frame()};
+ drawing.onpointerup=drawing.onpointercancel=()=>{drag=null};
+ for(const [text,factor] of [['− Уменьшить',.5],['+ Приблизить',2],['Весь этаж',0]])controls.append(button(text,()=>{scale=factor?Math.max(1,Math.min(8,scale*factor)):1;if(scale===1)center=null;frame()}));
+ function render(){
+  choices(tabs,[['','Все'],...Object.entries(kinds)],category,k=>{category=k;render()});
+  choices(levels,[[null,'Все этажи'],...floors.map(f=>[f,f.floor+' этаж'])],limit?floor:null,f=>{limit=!!f;floor=f||floor;selected=null;center=null;scale=1;render()});
+  results();info.replaceChildren(make('strong',selected?.title||floor.floor+' этаж'));
+  if(selected){
+   info.append(make('span',subtitle(selected)));
+   if(selected.phone){const a=make('a','Набрать '+selected.phone);a.href='tel:'+selected.phone;info.append(a)}
+   info.append(make('span',selected.path.length?(selected.toRoom?'Синяя линия ведёт от лифта до кабинета. Последний участок уточните на месте.':'От лифта на этом этаже идите по синей линии. Маршрут ориентировочный.'):'Путь от лифта требует проверки. Точка отмечена на плане.'));
+   if(selected.kind==='room')for(const p of all.filter(p=>p.f===floor&&p.room===selected.room&&p.kind!=='room'))info.append(button(p.title,()=>select(p)));
+   info.append(button('К списку',()=>{search.focus();sidebar.scrollIntoView({block:'start'})}));
+  }else info.append(make('span','Выберите кабинет на схеме или найдите его в списке.'));
+  drawing.replaceChildren(svg('polygon',{points:floor.outline.join(' '),fill:'#fff',stroke:'#697e93','stroke-width':.12}),
+   svg('path',{d:floor.walls.map(([x,y,u,v])=>'M'+x+' '+y+'L'+u+' '+v).join(''),stroke:'#8c9dad','stroke-width':.13}));
+  if(selected?.path.length)drawing.append(svg('polyline',{points:selected.path.join(' '),stroke:'#1265df','stroke-width':.31,'stroke-linejoin':'round',fill:'none'}));
+  function pin(point,name,color,fn){
+   const g=svg('g',{transform:'translate('+point+')'}),w=Math.max(1.7,name.length*.49+.45);
+   g.append(svg('rect',{x:-w/2,y:-.59,width:w,height:1.18,rx:.24,fill:color,stroke:'#fff','stroke-width':.07}));
+   const t=svg('text',{'text-anchor':'middle',y:.26,'font-size':.76,'font-weight':650,fill:'white'});t.textContent=name;g.append(t);
+   if(fn){g.setAttribute('class','way-pin');g.onclick=fn}drawing.append(g);
+  }
+  for(const p of all)if(p.f===floor&&p!==selected&&(p.kind==='room'||p.kind==='printer'&&category==='printer')){
+   const [x,y]=p.point,[lx,ly]=floor.lift;
+   const pt=Math.abs(x-lx)<1.6&&Math.abs(y-ly)<1?[x+2.1,y]:p.point;
+   if(pt!==p.point)drawing.append(svg('line',{x1:x,y1:y,x2:pt[0],y2:pt[1],stroke:'#61788a','stroke-width':.08}));
+   pin(pt,p.kind==='room'?p.room:'П','#39516b',()=>select(p));
+  }
+  const [lx,ly]=floor.lift;
+  drawing.append(svg('line',{x1:lx,y1:ly,x2:lx,y2:ly+1.9,stroke:'#00755f','stroke-width':.12}),svg('circle',{cx:lx,cy:ly,r:.25,fill:'#00755f'}));
+  pin([lx,ly+1.9],'Лифт','#00755f');
+  if(selected)pin(selected.point,selected.room||'Здесь','#1058c8');
+  frame();
+ }
+ render();
+}

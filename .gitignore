@@ -6,3 +6,8 @@
 *.key
 firebase-debug.log*
 .firebase/
+office-domain.html
+workstations.csv
+atlas-*.json
+atlas.csv
+office-directory.json
