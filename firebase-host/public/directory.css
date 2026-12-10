@@ -45,6 +45,10 @@
 .directory textarea{width:100%;padding:10px;font:inherit;border:1px solid #8a9eb2;border-radius:10px}
 .way-info{align-items:center;gap:8px 14px;max-height:34dvh;overflow:auto}
 .way-info strong{font-size:22px}
+.directory .way-info>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.directory .way-info select{max-width:min(100%,360px);text-overflow:ellipsis}
+.way-legs{display:flex;gap:6px}
+.way-legs [aria-pressed=true]{background:#194970;color:white}
 .way-info select{font:inherit;padding:7px 10px;border:1px solid #8a9eb2;border-radius:10px;background:white;color:#18324c}
 .way-info summary{cursor:pointer;color:#114f95;padding:9px 0}
 .way-info details[open]{width:100%}

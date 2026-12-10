@@ -11,6 +11,54 @@ function run(mode){
  update();
  if(mode==='buttons'){exerciseControls();return}
  if(mode==='cards'){exerciseCards();return}
+ if(mode.startsWith('route')||mode.startsWith('focus')||mode==='ports'||mode==='rooms'){
+  const tap=(x,y)=>{const r=canvas.getBoundingClientRect();drag={id:71,moved:false};canvas.onpointerup({pointerId:71,button:0,clientX:r.left+x,clientY:r.top+y})};
+  selectDesign('ios');changeFloor(3);state.rooms=true;draw();
+  for(const key of Object.keys(designs)){
+   selectDesign(key);
+   check(getComputedStyle(rooms).overflowY==='visible','nested scroll '+key);
+  }
+  selectDesign('ios');
+  if(mode==='ports'){networkList();return}
+  if(mode==='rooms'){if(root.classList.contains('compact'))navToggle.click();rooms.scrollIntoView({block:'start'});return}
+  paint();
+  const a=roomSites.find(o=>o.label==='301'),b=fieldRoom;
+  const marker=hits.find(h=>h.o===a);check(marker,'room badge');
+  tap(marker.x,marker.y);check(state.selection===a.id&&state.zoom>1,'tap room zoom');
+  if(mode.startsWith('focus'))return;
+  paint();
+  const zoom=state.zoom;
+  const blank=[[1,1],[1,canvas.clientHeight-1],[canvas.clientWidth-1,1]].find(p=>!nearest(...p)&&!deskUnder(...p));
+  check(blank,'blank area');tap(...blank);check(!state.selection&&state.zoom===zoom,'blank clears without reset');
+  changeFloor(0);state.rooms=true;paint();
+  const stacked=hits.find(h=>h.o?.kind==='room');check(stacked,'stacked labels');
+  tap(stacked.x,stacked.y);check(state.floor===stacked.o.floor&&state.zoom>1,'building to room');
+  changeFloor(3);routeToggle.click();
+  paint();const first=hits.find(h=>h.o?.kind==='room');check(first,'visible start');tap(first.x,first.y);
+  check(routeStart===first.o&&pickingEnd,'select room on map');
+  el('.route-clear').click();
+  const pick=(select,id)=>{select.value=id;select.onchange()};
+  pick(originSelect,a.id);pick(destinationSelect,b.id);
+  check(routeLegs.length===2&&!pickingEnd&&!pickingStart,'two room legs');
+  check(Object.values(guidedView(routeLegs[1],routeLegs[1].length)).every(Number.isFinite),'arrival pose');
+  el('.route-legs button:last-child').click();check(state.floor===5,'second leg');
+  el('.route-swap').click();check(routeStart===b&&routeDesk===a.id&&routeLegs.length===2,'reverse');
+  const desk=seats().find(s=>s.room===b.id&&!isStand(s));
+  choose(desk);check(!routing&&state.selection===desk.id,'ordinary selection ends route');
+  routeToggle.click();pick(originSelect,a.id);pick(destinationSelect,roomSites.find(o=>o.label==='302').id);
+  check(routeLegs.length===1,'same floor rooms');
+  routeToggle.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  check(!routing&&!routeLegs.length&&routePanel.hidden,'escape');
+  routeToggle.click();pick(originSelect,a.id);pick(destinationSelect,b.id);
+  if(mode.endsWith('mobile'))picker.open=true;
+  const r=routeToggle.getBoundingClientRect();
+  check(r.width&&r.y>=0&&r.bottom<=innerHeight&&routeToggle.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),'route exit covered');
+  check(canvas.clientHeight>=160,'map too small');
+  for(const animation of walkButton.getAnimations())animation.finish();
+  const walkStyle=getComputedStyle(walkButton);
+  check(!walkButton.disabled&&walkStyle.color!==walkStyle.backgroundColor&&walkStyle.backgroundColor!=='rgba(0, 0, 0, 0)','walk contrast');
+  return;
+ }
  if(mode.startsWith('map'))return;
  if(mode==='review'){reviewQueue();return}
  if(mode==='menu-mobile'){navToggle.click();return}
@@ -57,6 +105,13 @@ function run(mode){
    view.querySelector('.way-list button').click();
    const from=info.querySelector('select');from.value='3';from.onchange();
    check(info.textContent.includes('Поднимитесь на 5 этаж'),'change floor at lift');
+   from.value=third.places.find(p=>p.room==='301').roomId;from.onchange();
+   check(view.querySelector('polyline')&&info.querySelectorAll('.way-legs button').length===2,'employee room route');
+   info.querySelector('.way-legs button:last-child').click();check(view.querySelector('polyline'),'arrival leg');
+   const same=info.querySelector('select');same.value=data.find(f=>f.floor===5).places.find(p=>p.room==='500').roomId;same.onchange();
+   check(view.querySelector('polyline')&&!info.querySelector('.way-legs'),'same floor employee route');
+   view.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+   check(!view.querySelector('polyline'),'employee escape');
    const svg=view.querySelector('svg'),zoom=view.querySelector('.way-map .way-buttons').children;
    zoom[2].click();const full=svg.getAttribute('viewBox');zoom[1].click();check(full!==svg.getAttribute('viewBox'),'zoom in');
    zoom[0].click();check(full===svg.getAttribute('viewBox'),'zoom out');
@@ -84,12 +139,23 @@ function run(mode){
  if(mode==='test'){
   for(const n of [3,4,5]){
    level.value=n;level.onchange();check(player.scene.floor.n===n,'floor');
+   const f=player.scene.floor;
+   check(player.scene.faces.every(face=>face.points.flat().every(Number.isFinite)),'finite wall geometry');
+   for(const [a,,b] of f.arch.doors){
+    const x=(a[0]+b[0])/2,y=(a[1]+b[1])/2;
+    check(player.scene.faces.some(face=>face.points.every(p=>p[2]===2.06)&&inside([x,y],face.points)),'missing lintel');
+   }
    switchCamera();check(!player.third,'first person');switchCamera();
    held.add('KeyW');held.add('ShiftLeft');lastTick=100;stepExplore(140);
    check(player.sprint,'run');stopControls();
    player.facing=true;player.stride=1;player.phase=1;player.crouch=1;showExplore();
    player.crouch=0;player.air=.25;showExplore();
    check(screen.width&&screen.height,'screen');
+  }
+  const [a,,b]=player.scene.floor.arch.doors[0],angle=Math.atan2(b[1]-a[1],b[0]-a[0])+Math.PI/2;
+  for(const d of [-.6,-.12,0,.12,.6]){
+   Object.assign(player,{x:(a[0]+b[0])/2+d*Math.cos(angle),y:(a[1]+b[1])/2+d*Math.sin(angle),angle,air:0,third:true});
+   showExplore();
   }
   tour.close();check(!tour.open,'exit');
  }else if(mode!=='back'&&mode!=='gpu'){

@@ -5,6 +5,7 @@ export function directoryData(input){
  const label=s=>typeof s==='string'?s.trim().slice(0,90):'';
  return input.map(f=>({
   floor:number(f.floor),outline:f.outline.map(xy),lift:xy(f.lift),
+  links:(f.links||[]).filter(pair=>Array.isArray(pair)&&pair.length===2&&pair.every(i=>Number.isSafeInteger(i)&&i>=0)).map(([i,j])=>[i,j]),
   walls:f.walls.map(([a,b,c,d])=>[...xy([a,b]),...xy([c,d])]),
   places:f.places.map((p,index)=>({
    // Before explicit IDs, the export listed every room in floor-plan order.
@@ -17,6 +18,38 @@ export function directoryData(input){
    point:xy(p.point),path:p.path.map(xy),toRoom:p.toRoom===true
   }))
  }));
+}
+// Older publications only have paths to the lift. Shared vertices still
+// allow turns, but never draw a shortcut across an unverified wall.
+function between(f,a,b){
+ if(!a.length||!b.length)return [];
+ const nodes=new Map();
+ function node(p){
+  const k=p.join();
+  if(!nodes.has(k))nodes.set(k,{p,edges:new Set(),distance:Infinity});
+  return nodes.get(k);
+ }
+ function link(u,v){if(u&&v){u.edges.add(v);v.edges.add(u)}}
+ for(const place of f.places){
+  let prev;
+  for(const p of place.path){const v=node(p);link(prev,v);prev=v}
+ }
+ const points=[...nodes.values()];
+ for(const [i,j] of f.links)link(points[i],points[j]);
+ const start=node(a.at(-1)),goal=node(b.at(-1)),pending=new Set(points);
+ start.distance=0;
+ while(pending.size){
+  let u;
+  for(const v of pending)if(!u||v.distance<u.distance)u=v;
+  if(!Number.isFinite(u.distance))break;
+  if(u===goal){const path=[];for(let v=u;v;v=v.prev)path.push(v.p);return path.reverse()}
+  pending.delete(u);
+  for(const v of u.edges){
+   const d=u.distance+Math.hypot(u.p[0]-v.p[0],u.p[1]-v.p[1]);
+   if(d<v.distance){v.distance=d;v.prev=u}
+  }
+ }
+ return [];
 }
 export function showDirectory(root,input,stamp,options={}){
  const floors=directoryData(input);
@@ -36,7 +69,7 @@ export function showDirectory(root,input,stamp,options={}){
  const available=Object.entries(kinds).filter(([k])=>all.some(p=>p.kind===k));
  const roomURL=p=>options.origin&&p.roomId?options.origin+'/#room='+encodeURIComponent(p.roomId):'';
  const norm=s=>s.toLocaleLowerCase('ru').replaceAll('ё','е');
- let floor=floors[0],selected=null,category='',limit=false,scale=1,center=null,startFloor=null;
+ let floor=floors[0],selected=null,category='',limit=false,scale=1,center=null,startFloor=null,origin=null,routing=false;
  const sidebar=make('aside'),map=make('section',null,'way-map'),search=make('input'),tabs=make('div',null,'way-buttons'),levels=make('div',null,'way-buttons');
  const list=make('div',null,'way-list'),count=make('small'),info=make('div',null,'way-info'),controls=make('div',null,'way-buttons');
  const drawing=svg('svg',{role:'group','aria-label':'Схема этажа. Все объекты доступны также в списке.'});
@@ -47,9 +80,9 @@ export function showDirectory(root,input,stamp,options={}){
  sidebar.append(make('h2','Найти в офисе'),search,tabs,count,list,make('small',stamp));
  tabs.hidden=available.length<2;
  sidebar.insertBefore(levels,tabs);map.append(info,drawing,controls);root.replaceChildren(sidebar,map);root.classList.add('directory');
- function select(p){
-  selected=p;floor=p.f;scale=1;center=null;
-  if(innerWidth<761&&p.path.length){
+ function select(p,focus=false){
+  selected=p;floor=p.f;scale=focus?3:1;center=focus?p.point:null;origin=null;startFloor=null;routing=!focus;
+  if(!focus&&innerWidth<761&&p.path.length){
    const points=[...p.path,p.point,floor.lift],range=(a,i)=>Math.max(...a.map(v=>v[i]))-Math.min(...a.map(v=>v[i]));
    scale=Math.max(1,Math.min(3,...[0,1].map(i=>(range(floor.outline,i)+4)/(range(points,i)+6))));
    center=[0,1].map(i=>Math.min(...points.map(v=>v[i]))+range(points,i)/2);
@@ -57,7 +90,19 @@ export function showDirectory(root,input,stamp,options={}){
   root.classList.add('has-place');render();
   if(innerWidth<761){root.scrollTop=0;info.tabIndex=-1;info.focus({preventScroll:true})}
  }
+ function clear(keepMap=false){
+  if(keepMap){
+   const box=drawing.viewBox.baseVal;
+   center=[box.x+box.width/2,box.y+box.height/2];
+  }else{
+   if(selected)floor=selected.f;
+   center=null;scale=1;root.classList.remove('has-place');
+  }
+  selected=origin=startFloor=null;routing=false;render();
+ }
+ function closeRoute(){routing=false;origin=startFloor=center=null;floor=selected.f;scale=1;render()}
  function back(){
+  clear();
   root.classList.remove('has-place');search.focus({preventScroll:true});root.scrollTop=0;
   list.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
  }
@@ -69,7 +114,8 @@ export function showDirectory(root,input,stamp,options={}){
   });return b;
  }
  root.onkeydown=e=>{
-  if(e.key==='Escape'&&selected&&root.classList.contains('has-place')){e.preventDefault();back();return}
+  if(e.key==='Escape'&&routing&&selected){e.preventDefault();closeRoute();return}
+  if(e.key==='Escape'&&root.classList.contains('has-place')){e.preventDefault();back();return}
   if((e.ctrlKey||e.metaKey)&&e.code==='KeyK'){e.preventDefault();back();search.select()}
  };
  list.onkeydown=e=>{
@@ -121,26 +167,46 @@ export function showDirectory(root,input,stamp,options={}){
   center=scale===1?null:[box.x+box.width/2+(u-x)/k,box.y+box.height/2+(v-y)/k];
   drag=[x,y,d];frame();
  };
- drawing.addEventListener('click',e=>{if(moved)e.stopPropagation()},true);
+ drawing.addEventListener('click',e=>{if(moved)e.stopPropagation();else if(!e.target.closest('.way-pin'))clear(true)},true);
  drawing.onpointerup=drawing.onpointercancel=drawing.onlostpointercapture=e=>{contacts.delete(e.pointerId);drag=gesture()};
  for(const [text,factor] of [['− Уменьшить',.5],['+ Приблизить',2],['Весь этаж',0]])controls.append(button(text,()=>{scale=factor?Math.max(1,Math.min(8,scale*factor)):1;if(scale===1)center=null;frame()}));
  function render(){
   choices(tabs,[['','Все'],...available],category,k=>{category=k;render()});
   choices(levels,[[null,'Все этажи'],...floors.map(f=>[f,f.floor+' этаж'])],limit?floor:null,f=>{limit=!!f;floor=f||floor;selected=null;center=null;scale=1;root.classList.remove('has-place');render()});
   results();info.replaceChildren(make('strong',selected?.title||floor.floor+' этаж'));
+  let path=[];
   if(selected){
    info.append(make('span',subtitle(selected)));
    if(selected.phone){const a=make('a','Набрать '+selected.phone);a.href='tel:'+selected.phone;info.append(a)}
-   const from=make('select'),steps=make('span');
-   from.setAttribute('aria-label','Начало маршрута у лифта');
-   for(const f of floors)from.add(new Option('От лифта '+f.floor+' этажа',f.floor));
-   from.value=String(startFloor||floor.floor);
-   const directions=()=>{
-    const n=Number(from.value),dest=floor.floor;
-    const change=n===dest?'':(n<dest?'Поднимитесь':'Спуститесь')+' на '+dest+' этаж. ';
-    steps.textContent=change+(selected.path.length?(selected.toRoom?'Синяя линия ведёт от лифта до кабинета. Последний участок уточните на месте.':'От лифта идите по синей линии. Маршрут ориентировочный.'):'Путь от лифта требует проверки. Точка отмечена на плане.');
-   };
-   steps.setAttribute('aria-live','polite');from.onchange=()=>{startFloor=Number(from.value);directions()};directions();info.append(from,steps);
+   if(!routing)info.append(button('Маршрут · Бета',()=>{routing=true;scale=1;center=null;render()}));
+   else{
+    const from=make('select'),steps=make('span'),dest=selected.f.floor;
+    from.setAttribute('aria-label','Откуда идти');
+    for(const f of floors)from.add(new Option('От лифта '+f.floor+' этажа',f.floor));
+    for(const p of all.filter(p=>p.kind==='room'&&p!==selected).sort((a,b)=>a.title.localeCompare(b.title,'ru',{numeric:true}))){
+     from.add(new Option('Из каб. '+p.room+' · '+subtitle(p),p.roomId));
+    }
+    from.value=origin?.roomId||String(startFloor||dest);
+    from.onchange=()=>{
+     origin=all.find(p=>p.kind==='room'&&p.roomId===from.value)||null;
+     startFloor=origin?.f.floor||Number(from.value);floor=origin?.f||selected.f;scale=1;center=null;render();
+     info.querySelector('select')?.focus({preventScroll:true});
+    };
+    const n=startFloor||dest,cross=origin&&n!==dest;
+    if(selected.path.length&&(!origin||origin.path.length)){
+     path=!origin?selected.path:cross?(floor===origin.f?origin.path.slice().reverse():selected.path):between(floor,origin.path,selected.path);
+    }
+    info.append(make('strong','Маршрут · Бета'),button('Закрыть маршрут',closeRoute),from);
+    if(cross&&path.length)choicesForLegs();
+    function choicesForLegs(){
+     const legs=make('div',null,'way-legs');
+     choices(legs,[[origin.f,n+' этаж'],[selected.f,dest+' этаж']],floor,f=>{floor=f;scale=1;center=null;render()});
+     info.append(legs);
+    }
+    const change=n===dest?'':(origin?'Дойдите до лифта. ':'')+(n<dest?'Поднимитесь':'Спуститесь')+' на '+dest+' этаж. ';
+    steps.textContent=!path.length?'Проход по плану не подтверждён. Уточните путь на месте.':path.length===1?'Вы у цели.':change+'Идите по синей линии.'+(selected.toRoom?' Последний участок от кабинета уточните на месте.':'');
+    info.append(steps);
+   }
    if(selected.kind==='room')for(const p of all.filter(p=>p.f===floor&&p.roomId&&p.roomId===selected.roomId&&p.kind!=='room'))info.append(button(p.title,()=>select(p)));
    const url=roomURL(selected);
    info.prepend(button('← К поиску',back));
@@ -150,10 +216,13 @@ export function showDirectory(root,input,stamp,options={}){
    const output=make('div');
    const refresh=()=>output.replaceChildren(copy('Скопировать для ИТ',[selected.title,subtitle(selected),url,note.value].filter(Boolean).join('\n')));
    note.oninput=refresh;refresh();feedback.append(make('small','Скопируйте описание и отправьте его в вашу службу поддержки. Автоматической отправки нет.'),note,output);info.append(feedback);
-  }else info.append(make('span','Выберите кабинет на схеме или найдите его в списке.'));
-  drawing.replaceChildren(svg('polygon',{points:floor.outline.join(' '),fill:'#fff',stroke:'#697e93','stroke-width':.12}),
+  }else{
+   if(root.classList.contains('has-place'))info.prepend(button('← К поиску',back));
+   info.append(make('span','Выберите кабинет на схеме или найдите его в списке.'));
+  }
+  drawing.replaceChildren(svg('polygon',{points:floor.outline.join(' '),fill:'#e4edf5',stroke:'#697e93','stroke-width':.12}),
    svg('path',{d:floor.walls.map(([x,y,u,v])=>'M'+x+' '+y+'L'+u+' '+v).join(''),stroke:'#8c9dad','stroke-width':.13}));
-  if(selected?.path.length)drawing.append(svg('polyline',{points:selected.path.join(' '),stroke:'#1265df','stroke-width':.31,'stroke-linejoin':'round',fill:'none'}));
+  if(path.length)drawing.append(svg('polyline',{points:path.join(' '),stroke:'#1265df','stroke-width':.31,'stroke-linejoin':'round',fill:'none'}));
   function pin(point,name,color,fn){
    const g=svg('g',{transform:'translate('+point+')'}),w=Math.max(1.7,name.length*.49+.45);
    g.append(svg('rect',{x:-w/2,y:-.59,width:w,height:1.18,rx:.24,fill:color,stroke:'#fff','stroke-width':.07}));
@@ -164,12 +233,12 @@ export function showDirectory(root,input,stamp,options={}){
    const [x,y]=p.point,[lx,ly]=floor.lift;
    const pt=Math.abs(x-lx)<1.6&&Math.abs(y-ly)<1?[x+2.1,y]:p.point;
    if(pt!==p.point)drawing.append(svg('line',{x1:x,y1:y,x2:pt[0],y2:pt[1],stroke:'#61788a','stroke-width':.08}));
-   pin(pt,p.kind==='room'?p.room:'П','#39516b',()=>select(p));
+   pin(pt,p.kind==='room'?p.room:'П',routing&&p===origin?'#00755f':'#39516b',()=>select(p,true));
   }
   const [lx,ly]=floor.lift;
   drawing.append(svg('line',{x1:lx,y1:ly,x2:lx,y2:ly+1.9,stroke:'#00755f','stroke-width':.12}),svg('circle',{cx:lx,cy:ly,r:.25,fill:'#00755f'}));
   pin([lx,ly+1.9],'Лифт','#00755f');
-  if(selected)pin(selected.point,selected.room||'Здесь','#1058c8');
+  if(selected?.f===floor)pin(selected.point,selected.room||'Здесь','#1058c8',()=>select(selected,true));
   frame();
  }
  const target=all.find(p=>p.kind==='room'&&p.roomId===options.room);
