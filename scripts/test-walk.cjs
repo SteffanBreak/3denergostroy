@@ -10,6 +10,12 @@ function run(mode){
  const check=(v,m)=>{if(!v)throw Error(m)};
  update();
  if(mode==='map')return;
+ if(mode.startsWith('registry')){
+  startEditing();registry();
+  const dlg=root.querySelector('dialog[open]'),table=dlg.querySelector('table');
+  check(table.rows.length>1&&dlg.scrollWidth<=dlg.clientWidth+1,'registry width');
+  return;
+ }
  if(mode==='admin'){startEditing();choose(seats().find(s=>s.room===fieldRoom.id&&!isStand(s)),true);return}
  if(mode.startsWith('staff')){
   const data=staffPlans();
@@ -21,8 +27,18 @@ function run(mode){
    const link=document.createElement('link');link.rel='stylesheet';link.href='/'+name+'.css';document.head.append(link);
   }
   import('/directory.mjs').then(({showDirectory})=>{
-   showDirectory(view,data,'Тестовый просмотр');
+   const third=data.find(f=>f.floor===3),twins=third.places.filter(p=>p.room==='313');
+   third.places.push({...twins[0],kind:'person',title:'Только первая зона'});
+   showDirectory(view,data,'Тестовый просмотр',{room:twins[1].roomId});
+   const info=view.querySelector('.way-info');
+   check(info.textContent.includes(twins[1].hint)&&!info.textContent.includes('Только первая зона'),'room link isolation');
+   info.querySelector('button').click();
    const q=view.querySelector('input');q.value='513';q.dispatchEvent(new Event('input'));
+   view.querySelector('.way-list button').click();
+   const from=info.querySelector('select');from.value='3';from.onchange();
+   check(info.textContent.includes('Поднимитесь на 5 этаж'),'change floor at lift');
+   info.querySelector('button').click();
+   check(q.value==='513'&&!view.classList.contains('has-place'),'return to search');
    view.querySelector('.way-list button').click();
    requestAnimationFrame(()=>{document.title=view.querySelector('polyline')&&document.documentElement.scrollWidth<=innerWidth?'DIRECTORY_OK':'FAIL route or width'});
   });return;
@@ -64,13 +80,13 @@ const server=http.createServer((req,res)=>{
   res.setHeader('Content-Type',req.url.endsWith('css')?'text/css':'text/javascript');return res.end(fs.readFileSync('firebase-host/public'+req.url));
  }
  const phone=mode==='staff-mobile'?narrow.replace('onload="document.title=this.contentDocument.title"','onload="setInterval(()=>document.title=this.contentDocument.title,50)"'):narrow;
- res.setHeader('Content-Type','text/html;charset=utf-8');res.end(req.url==='/'&&['mobile','staff-mobile'].includes(mode)?phone:['/','/phone'].includes(req.url)?page:'')
+ res.setHeader('Content-Type','text/html;charset=utf-8');res.end(req.url==='/'&&['mobile','staff-mobile','registry-mobile'].includes(mode)?phone:['/','/phone'].includes(req.url)?page:'')
 });
 server.listen(0,'127.0.0.1',()=>{
  const png=path.join(dir,mode+'.png');
  const args=['--headless=new','--disable-background-networking','--no-first-run','--no-default-browser-check','--user-data-dir='+dir,'--window-size='+(mode==='mobile'?'420,820':'1000,720'),'--virtual-time-budget=1500','--dump-dom'];
  if(mode!=='test')args.push('--screenshot='+png);
- if(mode==='staff-mobile')args.push('--window-size=390,844');
+ if(mode.endsWith('-mobile'))args.push('--window-size=390,844');
  if(mode==='admin'||mode==='staff')args.push('--window-size=1440,900');
  if(mode==='gpu')args.push('--enable-unsafe-swiftshader','--use-angle=swiftshader');
  else args.push('--disable-gpu');

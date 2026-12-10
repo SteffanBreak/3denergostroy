@@ -4,6 +4,11 @@
 <main id="gate"><form id="login"><small>ЗАО Алабуга Политех</small><h1>Атлас офиса</h1>
 <label>Логин или рабочая почта<input name="username" required autocomplete="username" autocapitalize="none" spellcheck="false"></label>
 <label>Пароль<input name="password" type="password" required autocomplete="current-password"></label>
-<button>Войти</button><p id="notice" role="status"></p></form></main>
+<label class="reveal"><input type="checkbox" id="reveal">Показать пароль</label>
+<button>Войти</button><p id="notice" role="status"></p>
+<details class="access-help"><summary>Как получить доступ или восстановить пароль?</summary>
+<p>Для первого входа обратитесь в ИТ и подтвердите рабочую почту. Используйте пароль атласа. Доступные разделы определяются вашей ролью.</p>
+<p>Для личной учётной записи введите почту выше и запросите ссылку для смены пароля. По вопросам общих учётных записей обратитесь к администратору.</p>
+<button type="button" id="resetPassword">Запросить ссылку на почту</button></details></form></main>
 <section id="workspace" hidden><header><strong>Атлас офиса</strong><span id="role"></span><button id="logout">Выйти</button></header><iframe title="Интерактивная карта офиса" sandbox="allow-scripts allow-pointer-lock" allowfullscreen referrerpolicy="no-referrer"></iframe></section>
 <script type="module" src="/site.js"></script></body></html>

@@ -32,6 +32,15 @@ const probe=`
   floor.places.push({...room,kind:'person',title:'Тестовый контакт',phone:'1234'},{...room,kind:'printer',title:'Общий принтер'});
   await hostRequest('atlas-directory',{mode:'preview',rev:2,plans});
   await hostRequest('atlas-directory',{mode:'publish',rev:2,plans});
+  const status=await hostRequest('atlas-directory',{mode:'status'});
+  if(!status.stamp||!status.plans.length)throw Error('directory comparison');
+  let blocked=false;
+  try{await hostRequest('atlas-directory',{mode:'publish',rev:2,plans,stamp:'obsolete'})}catch{blocked=true}
+  if(!blocked)throw Error('stale preview allowed');
+  await staffDialog();
+  const compare=root.querySelector('dialog[open]');
+  if(!compare.textContent.includes('исчезнет 2'))throw Error('missing directory changes');
+  compare.close();
   parent.postMessage({test:'PASS'},hosted.origin);
  }catch(e){parent.postMessage({test:'FAIL '+e.message},hosted.origin)}
 })();`;
@@ -88,7 +97,8 @@ const server=http.createServer(async(req,res)=>{
  if(p.endsWith('/documents:commit')){
   const [backup,save]=JSON.parse(body).writes;
   if(backup.update.name!==prefix+'/history/1'||save.update.name!==prefix||!save.currentDocument.updateTime){res.statusCode=400;return send({})}
-  history=backup.update;history.fields.savedAt={timestampValue:layout.updateTime};layout=save.update;return send({});
+  history=backup.update;history.fields.savedAt={timestampValue:layout.updateTime};
+  layout={...save.update,updateTime:'2026-01-02T12:00:00Z'};return send({});
  }
  res.statusCode=404;send({});
 });

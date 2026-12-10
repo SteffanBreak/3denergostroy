@@ -15,6 +15,8 @@ try {
   Run-Node scripts/test-walk.cjs staff
   Run-Node scripts/test-walk.cjs staff-mobile
   Run-Node scripts/test-walk.cjs admin
+  Run-Node scripts/test-walk.cjs registry
+  Run-Node scripts/test-walk.cjs registry-mobile
   Run-Node scripts/test-host.cjs
   if (!$EmulatorJar) { Write-Warning 'Firestore emulator skipped. Pass -EmulatorJar to test access rules.'; return }
   $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,18961)

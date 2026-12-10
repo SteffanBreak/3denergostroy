@@ -29,3 +29,23 @@
  .directory button{padding:8px 10px;font-size:14px}
  #workspace>header{font-size:14px;padding:6px 10px}
 }
+.directory [hidden]{display:none!important}
+.directory .way-buttons{gap:5px}
+.directory aside .way-buttons button{padding:7px 10px;font-size:14px;flex:auto}
+.directory textarea{width:100%;padding:10px;font:inherit;border:1px solid #8a9eb2;border-radius:10px}
+.way-info{align-items:center;gap:8px 14px;max-height:34dvh;overflow:auto}
+.way-info strong{font-size:22px}
+.way-info select{font:inherit;padding:7px 10px;border:1px solid #8a9eb2;border-radius:10px;background:white;color:#18324c}
+.way-info summary{cursor:pointer;color:#114f95;padding:9px 0}
+.way-info details[open]{width:100%}
+.directory .way-map svg{min-height:145px}
+@media(max-width:760px){
+ .directory.has-place aside{display:none}
+ .directory.has-place .way-map{margin:0;height:100%;min-height:370px;gap:6px}
+ .directory.has-place .way-info{font-size:15px;max-height:38dvh}
+ .directory.has-place .way-info strong{font-size:18px}
+ .directory:not(.has-place) aside{min-height:100%}
+ .directory .way-list{flex:1;max-height:52dvh}
+ .directory .way-map .way-buttons button{font-size:13px;padding:6px;flex:auto}
+ .directory .way-info button{font-size:14px}
+}

@@ -32,7 +32,7 @@ async function load(s) {
     if(session!==s)return;
     if(!doc)throw Error('Справочник пока не опубликован. Обратитесь в ИТ.');
     const view=document.createElement('section');view.id='staff';
-    showDirectory(view,JSON.parse(doc.fields.json.stringValue),'Обновлено '+new Date(doc.updateTime).toLocaleString('ru'));
+    showDirectory(view,JSON.parse(doc.fields.json.stringValue),'Обновлено '+new Date(doc.updateTime).toLocaleString('ru'),{origin:location.origin,room:new URLSearchParams(location.hash.slice(1)).get('room')});
     frame.hidden=true;$('workspace').append(view);document.querySelector('header').hidden=false;
     $('role').textContent='Сотрудник';$('gate').hidden=true;$('workspace').hidden=false;return;
   }
@@ -56,6 +56,23 @@ async function load(s) {
   $('role').textContent=s.role==='admin'?'Администратор':'Просмотр';
   $('gate').hidden=true; $('workspace').hidden=false;
 }
+$('reveal').onchange=()=>{$('login').password.type=$('reveal').checked?'text':'password'};
+$('resetPassword').onclick=async()=>{
+  const email=$('login').username.value.trim().toLowerCase(),b=$('resetPassword');
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.endsWith('@atlas.invalid')){
+    $('notice').textContent='Укажите рабочую почту личной учётной записи.';$('login').username.focus();return;
+  }
+  b.disabled=true;
+  try{
+    const {apiKey}=await config();
+    const r=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key='+encodeURIComponent(apiKey),{
+      method:'POST',headers:jsonHeaders,body:JSON.stringify({requestType:'PASSWORD_RESET',email})
+    });
+    if(!r.ok&&(await r.json()).error?.message!=='EMAIL_NOT_FOUND')throw Error();
+    $('notice').textContent='Если почта зарегистрирована, на неё придёт ссылка. Проверьте также папку «Спам».';
+  }catch{$('notice').textContent='Не удалось запросить ссылку. Попробуйте позже или обратитесь в ИТ.'}
+  finally{b.disabled=false}
+};
 $('login').onsubmit=async e=>{
   e.preventDefault();
   const form=e.currentTarget,button=form.querySelector('button');
@@ -81,7 +98,7 @@ $('login').onsubmit=async e=>{
       session.role=membership.fields.role.stringValue;
       if(!['viewer','admin','employee'].includes(session.role))throw Error('Роль не назначена.');
     }
-    await load(session);form.password.value='';$('notice').textContent='';
+    await load(session);form.password.value='';$('reveal').checked=false;$('reveal').onchange();$('notice').textContent='';
   }catch(err){session=null;$('notice').textContent=err.message}
   finally{button.disabled=false;button.removeAttribute('aria-busy');button.textContent='Войти'}
 };
@@ -146,14 +163,15 @@ window.addEventListener('message',async e=>{
       const {mode,rev,plans}=e.data;
       const doc=await read(s,'directory');
       if(session!==s)throw Error('Сеанс завершён.');
-      if(mode==='status'){port.postMessage({rev:Number(doc?.fields.rev.integerValue)||0});return}
+      if(mode==='status'){port.postMessage({rev:Number(doc?.fields.rev.integerValue)||0,stamp:doc?.updateTime||'',plans:doc?directoryData(JSON.parse(doc.fields.json.stringValue)):[]});return}
       if(mode==='preview'){
         const dlg=document.createElement('dialog'),close=document.createElement('button'),view=document.createElement('section');
         dlg.id='preview';close.textContent='Закрыть предпросмотр';close.onclick=()=>dlg.close();dlg.onclose=()=>dlg.remove();
-        showDirectory(view,plans,'Предпросмотр · версия '+rev);dlg.append(close,view);document.body.append(dlg);dlg.showModal();
+        showDirectory(view,plans,'Предпросмотр · версия '+rev,{origin:location.origin});dlg.append(close,view);document.body.append(dlg);dlg.showModal();
         port.postMessage({ok:true});return;
       }
       if(!['publish','withdraw'].includes(mode)||s.dirty||s.busy||rev!==s.base.rev)throw Error('Сначала сохраните карту и обновите предпросмотр.');
+      if(e.data.stamp!==undefined&&e.data.stamp!==(doc?.updateTime||''))throw Error('Справочник изменил другой администратор. Откройте его заново и проверьте отличия.');
       const auth=await token(s),headers={...jsonHeaders,Authorization:'Bearer '+auth};
       const condition=doc?'updateTime='+encodeURIComponent(doc.updateTime):'exists=false';
       let options={method:'DELETE',headers};
