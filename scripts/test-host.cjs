@@ -28,6 +28,26 @@ const probe=`
   const back=root.querySelector('dialog[open]');
   if(back?.querySelector('input')?.value!=='TEST')throw Error('browser back');
   back.close();
+  const find=t=>[...root.querySelectorAll('dialog[open] button')].find(b=>b.textContent.startsWith(t));
+  const until=async(test,name)=>{for(let i=0;i<120;i++){if(test())return;await new Promise(r=>setTimeout(r,25))}throw Error(name)};
+  choose(fieldRoom,true);el('.inspector button[title]')?.focus();
+  [...el('.inspector').querySelectorAll('button')].find(b=>b.textContent.startsWith('QR-код и ссылка')).click();
+  const qr=root.querySelector('dialog[open]');
+  if(!qr.querySelector('img')||!qr.querySelector('input').value.endsWith('#room='+fieldRoom.id))throw Error('QR destination');
+  qr.close();
+  versions();find('Скачать копию JSON').click();find('Закрыть').click();
+  registry();find('Скачать выборку CSV').click();find('Закрыть').click();
+  await staffDialog();
+  if(!find('Опубликовать').disabled||!find('Снять с публикации').disabled)throw Error('publication guards');
+  find('Посмотреть глазами').click();
+  await until(()=>!find('Опубликовать').disabled,'preview unlock');
+  parent.postMessage({test:'CLOSE_PREVIEW'},hosted.origin);
+  find('Опубликовать').click();if(!confirmBox.open)throw Error('publish confirmation');accept.click();
+  await until(()=>find('Снять с публикации')&&!find('Снять с публикации').disabled,'publish refresh');
+  find('Снять с публикации').click();accept.click();
+  await until(()=>find('Снять с публикации')?.disabled&&find('Посмотреть глазами')&&!find('Посмотреть глазами').disabled,'withdraw refresh');
+  if((await hostRequest('atlas-directory',{mode:'status'})).rev)throw Error('withdraw failed');
+  find('Закрыть').click();
   const plans=staffPlans(),floor=plans.find(f=>f.floor===5),room=floor.places.find(p=>p.room==='513');
   floor.places.push({...room,kind:'person',title:'Тестовый контакт',phone:'1234'},{...room,kind:'printer',title:'Общий принтер'});
   await hostRequest('atlas-directory',{mode:'preview',rev:2,plans});
@@ -50,12 +70,16 @@ let layout={name:prefix,updateTime:'2026-01-01T00:00:00Z',fields:{rev:{integerVa
 let directory,technicalRequests=0;
 const mock=`<script>
 const real=fetch;
+const downloads=[],anchorClick=HTMLAnchorElement.prototype.click;
+HTMLAnchorElement.prototype.click=function(){if(this.download){downloads.push(this.download);return}return anchorClick.call(this)};
 window.fetch=(url,options)=>real(String(url).replace(/^https:\\/\\/[^/]+/,'/mock'),options);
 window.addEventListener('message',async e=>{
  if(!e.data?.test)return;
+ if(e.data.test==='CLOSE_PREVIEW'){document.querySelector('#preview button').click();return}
  if(e.data.test==='VIEWER_OK'){real('/result',{method:'POST',body:'PASS'});return}
  let result=e.data.test;
  if(result==='PASS')try{
+  if(!downloads.includes('atlas.csv')||!downloads.includes('atlas-2.json'))throw Error('export controls');
   if(!document.querySelector('#preview svg'))throw Error('preview missing');
   document.querySelector('#preview button').click();document.getElementById('logout').click();
   const f=document.querySelector('form');f.username.value='staff@example.invalid';f.password.value='test';f.requestSubmit();
@@ -72,7 +96,17 @@ window.addEventListener('message',async e=>{
  }catch(err){result='FAIL '+err.message}
  real('/result',{method:'POST',body:result});
 });
-window.onload=()=>{const f=document.querySelector('form');f.username.value='admin';f.password.value='test';f.requestSubmit()};
+window.onload=async()=>{
+ try{
+  const f=document.querySelector('form'),reveal=document.getElementById('reveal'),reset=document.getElementById('resetPassword'),notice=document.getElementById('notice');
+  reveal.click();if(f.password.type!=='text')throw Error('reveal');reveal.click();if(f.password.type!=='password')throw Error('hide password');
+  f.username.value='admin';reset.click();if(!notice.textContent.includes('рабочую почту'))throw Error('shared password hint');
+  f.username.value='staff@example.invalid';reset.click();
+  for(let i=0;i<80&&reset.disabled;i++)await new Promise(r=>setTimeout(r,25));
+  if(!notice.textContent.includes('придёт ссылка'))throw Error('reset mock');
+  f.username.value='admin';f.password.value='test';f.requestSubmit();
+ }catch(e){real('/result',{method:'POST',body:'FAIL '+e.message})}
+};
 </script>`;
 let finish;
 const server=http.createServer(async(req,res)=>{
@@ -84,9 +118,11 @@ const server=http.createServer(async(req,res)=>{
  if(['/site.js','/layout.mjs','/directory.mjs'].includes(p))return send(pub(p.slice(1)),'text/javascript');
  if(['/site.css','/directory.css'].includes(p))return send(pub(p.slice(1)),'text/css');
  if(p==='/project.json')return send({projectId:'demo',apiKey:'demo'});
+ if(p.includes('sendOobCode')){if(JSON.parse(body).requestType!=='PASSWORD_RESET')res.statusCode=400;return send({})}
  if(p.includes('signInWithPassword'))return send(body.includes('staff@')?{localId:'staff',idToken:'staff'}:{localId:'admin',idToken:'test'});
  if(p.endsWith('/atlasUsers/staff'))return send({fields:{role:{stringValue:'employee'}}});
  if(p.endsWith('/directory')){
+  if(req.method==='DELETE'){directory=undefined;return send({})}
   if(req.method==='PATCH')directory={...JSON.parse(body),updateTime:layout.updateTime};
   if(!directory)res.statusCode=404;
   return send(directory||{});

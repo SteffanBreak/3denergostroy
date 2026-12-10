@@ -62,20 +62,20 @@ $('resetPassword').onclick=async()=>{
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.endsWith('@atlas.invalid')){
     $('notice').textContent='Укажите рабочую почту личной учётной записи.';$('login').username.focus();return;
   }
-  b.disabled=true;
+  b.disabled=true;$('notice').textContent='Запрашиваем ссылку…';
   try{
     const {apiKey}=await config();
     const r=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key='+encodeURIComponent(apiKey),{
       method:'POST',headers:jsonHeaders,body:JSON.stringify({requestType:'PASSWORD_RESET',email})
     });
-    if(!r.ok&&(await r.json()).error?.message!=='EMAIL_NOT_FOUND')throw Error();
+  if(!r.ok&&(await r.json()).error?.message!=='EMAIL_NOT_FOUND')throw Error();
     $('notice').textContent='Если почта зарегистрирована, на неё придёт ссылка. Проверьте также папку «Спам».';
   }catch{$('notice').textContent='Не удалось запросить ссылку. Попробуйте позже или обратитесь в ИТ.'}
   finally{b.disabled=false}
 };
 $('login').onsubmit=async e=>{
   e.preventDefault();
-  const form=e.currentTarget,button=form.querySelector('button');
+  const form=e.currentTarget,button=form.querySelector('button[type=submit]');
   if(button.disabled)return;
   button.disabled=true;button.setAttribute('aria-busy','true');
   button.textContent='Входим…';$('notice').textContent='';

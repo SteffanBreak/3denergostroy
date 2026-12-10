@@ -68,12 +68,22 @@ export function showDirectory(root,input,stamp,options={}){
    catch{const box=make('textarea');box.value=value;box.readOnly=true;box.setAttribute('aria-label','Скопируйте текст');b.after(box);box.select();box.onblur=()=>box.remove()}
   });return b;
  }
- root.onkeydown=e=>{if(e.key==='Escape'&&selected)back()};
+ root.onkeydown=e=>{
+  if(e.key==='Escape'&&selected&&root.classList.contains('has-place')){e.preventDefault();back();return}
+  if((e.ctrlKey||e.metaKey)&&e.code==='KeyK'){e.preventDefault();back();search.select()}
+ };
+ list.onkeydown=e=>{
+  if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;
+  e.preventDefault();
+  const b=e.target.closest('button');
+  (e.key==='Home'?list.firstElementChild:e.key==='End'?list.lastElementChild:e.key==='ArrowDown'?b?.nextElementSibling:b?.previousElementSibling||search)?.focus();
+ };
  function results(){
   const words=norm(search.value.trim()).split(/\s+/);
   const rows=all.filter(p=>(!limit||p.f===floor)&&(!category||category===p.kind)&&words.every(w=>norm([p.title,p.room,subtitle(p)].join(' ')).includes(w)))
    .sort((a,b)=>Number(b.room===search.value)-Number(a.room===search.value)||a.title.localeCompare(b.title,'ru',{numeric:true}));
-  count.textContent=rows.length?'Найдено: '+rows.length:'Нет совпадений. Проверьте этаж или измените поиск.';
+  count.textContent=rows.length?'Найдено · '+rows.length:'Ничего не найдено. Проверьте этаж или измените поиск.';
+  if(!rows.length)count.append(button('Сбросить поиск и фильтры',()=>{search.value='';category='';limit=false;selected=null;center=null;scale=1;root.classList.remove('has-place');render();search.focus()}));
   list.replaceChildren(...rows.map(p=>{const b=button(p.title,()=>select(p));b.append(make('small',subtitle(p)));b.setAttribute('aria-pressed',p===selected);return b}));
  }
  search.oninput=results;
@@ -148,7 +158,7 @@ export function showDirectory(root,input,stamp,options={}){
    const g=svg('g',{transform:'translate('+point+')'}),w=Math.max(1.7,name.length*.49+.45);
    g.append(svg('rect',{x:-w/2,y:-.59,width:w,height:1.18,rx:.24,fill:color,stroke:'#fff','stroke-width':.07}));
    const t=svg('text',{'text-anchor':'middle',y:.26,'font-size':.76,'font-weight':650,fill:'white'});t.textContent=name;g.append(t);
-   if(fn){g.setAttribute('class','way-pin');g.onclick=fn}drawing.append(g);
+   if(fn){g.setAttribute('class','way-pin');g.onclick=fn;const t=svg('title',{});t.textContent=name;g.append(t)}drawing.append(g);
   }
   for(const p of all)if(p.f===floor&&p!==selected&&(p.kind==='room'||p.kind==='printer'&&category==='printer')){
    const [x,y]=p.point,[lx,ly]=floor.lift;

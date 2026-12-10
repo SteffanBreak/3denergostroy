@@ -21,6 +21,16 @@
 .way-map svg{background:#f1f6fc;flex:1;width:100%;min-height:180px;border-radius:14px;touch-action:none}
 .way-pin{cursor:pointer}
 .way-pin:hover rect{fill:#1058c8}
+.directory button:focus-visible,.directory input:focus-visible,.directory select:focus-visible,.directory summary:focus-visible{outline:3px solid #1559ba;outline-offset:2px}
+.directory .way-buttons button:disabled{opacity:.55;cursor:default}
+.directory small button{display:block;margin-top:8px}
+.directory .way-info:focus{outline:none}
+.directory .way-info textarea{font-size:16px;min-height:84px;resize:vertical}
+.directory .way-info a{font-weight:600}
+.directory .way-list button{line-height:1.4;padding:12px}
+.directory .way-list button small{margin-top:3px}
+.directory .way-map,.directory aside{border-radius:14px}
+.directory .way-map svg{border:1px solid #d5e0ed}
 @media(max-width:760px){
  .directory{display:block;overflow:auto;padding:8px}
  .directory aside,.way-map{padding:12px;gap:8px}

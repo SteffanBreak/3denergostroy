@@ -9,7 +9,27 @@ const exe=process.env.ATLAS_BROWSER||path.join(process.env.ProgramFiles,'Google'
 function run(mode){
  const check=(v,m)=>{if(!v)throw Error(m)};
  update();
- if(mode==='map')return;
+ if(mode==='buttons'){exerciseControls();return}
+ if(mode==='cards'){exerciseCards();return}
+ if(mode.startsWith('map'))return;
+ if(mode==='review'){reviewQueue();return}
+ if(mode==='menu-mobile'){navToggle.click();return}
+ if(mode==='dark'){themeChoice.value='dark';savePreferences();registry();return}
+ if(mode.startsWith('admin-')){
+  startEditing();choose(seats().find(s=>s.room===fieldRoom.id&&!isStand(s)),true);
+  if(mode==='admin-full-mobile'){
+   const c=el('.edit-level');c.value='full';c.dispatchEvent(new Event('change'));
+   const visible=b=>{const r=b.getBoundingClientRect();return r.width>0&&r.height>0&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};
+   check(visible(el('.panelhead .jump'))&&visible(el('[data-edit=commit]')),'card or save covered');
+   el('.panelhead .jump').click();check(visible(reopen),'cannot reopen card');
+   expandTools.click();check(visible(el('[data-edit=empty]')),'cannot add desk');expandTools.click();
+   reopen.click();check(visible(el('.seat-tabs button')),'tabs covered');
+   el('.seat-tabs').children[2].click();check(seatView.index===2,'phone network tab');
+   el('.seat-tabs').children[0].click();
+  }
+  if(mode==='admin-tools')el('.seat-tabs').children[1].click();
+  return;
+ }
  if(mode.startsWith('registry')){
   startEditing();registry();
   const dlg=root.querySelector('dialog[open]'),table=dlg.querySelector('table');
@@ -37,8 +57,14 @@ function run(mode){
    view.querySelector('.way-list button').click();
    const from=info.querySelector('select');from.value='3';from.onchange();
    check(info.textContent.includes('Поднимитесь на 5 этаж'),'change floor at lift');
+   const svg=view.querySelector('svg'),zoom=view.querySelector('.way-map .way-buttons').children;
+   zoom[2].click();const full=svg.getAttribute('viewBox');zoom[1].click();check(full!==svg.getAttribute('viewBox'),'zoom in');
+   zoom[0].click();check(full===svg.getAttribute('viewBox'),'zoom out');
    info.querySelector('button').click();
    check(q.value==='513'&&!view.classList.contains('has-place'),'return to search');
+   q.value='no-match';q.dispatchEvent(new Event('input'));
+   view.querySelector('aside small button').click();check(!q.value&&view.querySelector('.way-list button'),'empty results recovery');
+   q.value='513';q.dispatchEvent(new Event('input'));
    view.querySelector('.way-list button').click();
    requestAnimationFrame(()=>{document.title=view.querySelector('polyline')&&document.documentElement.scrollWidth<=innerWidth?'DIRECTORY_OK':'FAIL route or width'});
   });return;
@@ -73,21 +99,22 @@ function run(mode){
  }
 }
 const probe='try{('+run.toString()+')('+JSON.stringify(mode)+');document.title="PASS"}catch(e){document.title="FAIL "+e.message+" "+e.stack}';
-const page=source.replace(anchor,()=>anchor+probe);
+const tests=['buttons','cards'].includes(mode)?fs.readFileSync('scripts/controls.fixture.js','utf8'):'';
+const page=source.replace(anchor,()=>anchor+tests+'\n'+probe);
 const narrow='<!doctype html><style>*{margin:0;border:0}</style><iframe src="/phone" width="390" height="780" onload="document.title=this.contentDocument.title"></iframe>';
 const server=http.createServer((req,res)=>{
  if(['/site.css','/directory.css','/directory.mjs'].includes(req.url)){
   res.setHeader('Content-Type',req.url.endsWith('css')?'text/css':'text/javascript');return res.end(fs.readFileSync('firebase-host/public'+req.url));
  }
  const phone=mode==='staff-mobile'?narrow.replace('onload="document.title=this.contentDocument.title"','onload="setInterval(()=>document.title=this.contentDocument.title,50)"'):narrow;
- res.setHeader('Content-Type','text/html;charset=utf-8');res.end(req.url==='/'&&['mobile','staff-mobile','registry-mobile'].includes(mode)?phone:['/','/phone'].includes(req.url)?page:'')
+ res.setHeader('Content-Type','text/html;charset=utf-8');res.end(req.url==='/'&&(mode==='mobile'||mode.endsWith('-mobile'))?phone:['/','/phone'].includes(req.url)?page:'')
 });
 server.listen(0,'127.0.0.1',()=>{
  const png=path.join(dir,mode+'.png');
  const args=['--headless=new','--disable-background-networking','--no-first-run','--no-default-browser-check','--user-data-dir='+dir,'--window-size='+(mode==='mobile'?'420,820':'1000,720'),'--virtual-time-budget=1500','--dump-dom'];
  if(mode!=='test')args.push('--screenshot='+png);
  if(mode.endsWith('-mobile'))args.push('--window-size=390,844');
- if(mode==='admin'||mode==='staff')args.push('--window-size=1440,900');
+ if(['admin','admin-tools','staff','buttons','map-wide'].includes(mode))args.push('--window-size=1440,900');
  if(mode==='gpu')args.push('--enable-unsafe-swiftshader','--use-angle=swiftshader');
  else args.push('--disable-gpu');
  const proc=spawn(exe,[...args,'http://127.0.0.1:'+server.address().port+'/'],{windowsHide:true,stdio:['ignore','pipe','ignore']});
