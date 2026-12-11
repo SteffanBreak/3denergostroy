@@ -11,6 +11,8 @@ try {
   Run-Node --check firebase-host/public/directory.mjs
   Run-Node scripts/test-layout.mjs
   Run-Node scripts/test-editor.cjs
+  Run-Node scripts/test-walk.cjs workplace
+  Run-Node scripts/test-walk.cjs layers
   Run-Node scripts/test-walk.cjs buttons
   Run-Node scripts/test-walk.cjs route
   Run-Node scripts/test-walk.cjs route-mobile

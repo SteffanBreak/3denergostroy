@@ -9,6 +9,7 @@ const exe=process.env.ATLAS_BROWSER||path.join(process.env.ProgramFiles,'Google'
 function run(mode){
  const check=(v,m)=>{if(!v)throw Error(m)};
  update();
+ if(mode==='workplace'||mode==='layers'){exerciseWorkplace(mode);return}
  if(mode==='buttons'){exerciseControls();return}
  if(mode==='cards'){exerciseCards();return}
  if(mode.startsWith('route')||mode.startsWith('focus')||mode==='ports'||mode==='rooms'){
@@ -124,11 +125,14 @@ function run(mode){
    requestAnimationFrame(()=>{document.title=view.querySelector('polyline')&&document.documentElement.scrollWidth<=innerWidth?'DIRECTORY_OK':'FAIL route or width'});
   });return;
  }
- preferences.simple=mode!=='gpu';
+ const sceneRoom=({'walk-304':'304','walk-401':'401','walk-513':'513'})[mode];
+ if(sceneRoom){const r=roomSites.find(o=>o.label===sceneRoom);check(r,'walk room '+sceneRoom);changeFloor(r.floor);choose(r,true,null,true)}
+ preferences.simple=mode!=='gpu'&&!sceneRoom;
  explore.click();
  check(tour.open&&player&&explore.textContent.includes('Бета'),'start');
  check(!tour.querySelector('.walk-avatar'),'old picker');
- if(mode==='gpu')check(!world.hidden,'WebGL renderer unavailable');
+ if(mode==='gpu'||sceneRoom)check(!world.hidden,'WebGL renderer unavailable');
+ if(sceneRoom){check(!player.third&&player.scene.floor.n===Number(sceneRoom[0]),'room walk in first person');showExplore();return}
  if(mode==='mobile'){
   check(innerWidth===390,'viewport');
   for(const node of [walkBar,posture,pad,el('.walk-exit')]){
@@ -141,11 +145,11 @@ function run(mode){
    level.value=n;level.onchange();check(player.scene.floor.n===n,'floor');
    const f=player.scene.floor;
    check(player.scene.faces.every(face=>face.points.flat().every(Number.isFinite)),'finite wall geometry');
-   for(const [a,,b] of f.arch.doors){
+   for(const [a,,b] of f.visibleDoors){
     const x=(a[0]+b[0])/2,y=(a[1]+b[1])/2;
     check(player.scene.faces.some(face=>face.points.every(p=>p[2]===2.06)&&inside([x,y],face.points)),'missing lintel');
    }
-   switchCamera();check(!player.third,'first person');switchCamera();
+   check(!player.third,'default first person');switchCamera();check(player.third,'optional third person');switchCamera();
    held.add('KeyW');held.add('ShiftLeft');lastTick=100;stepExplore(140);
    check(player.sprint,'run');stopControls();
    player.facing=true;player.stride=1;player.phase=1;player.crouch=1;showExplore();
@@ -165,7 +169,7 @@ function run(mode){
  }
 }
 const probe='try{('+run.toString()+')('+JSON.stringify(mode)+');document.title="PASS"}catch(e){document.title="FAIL "+e.message+" "+e.stack}';
-const tests=['buttons','cards'].includes(mode)?fs.readFileSync('scripts/controls.fixture.js','utf8'):'';
+const tests=['buttons','cards','workplace','layers'].includes(mode)?fs.readFileSync('scripts/controls.fixture.js','utf8'):'';
 const page=source.replace(anchor,()=>anchor+tests+'\n'+probe);
 const narrow='<!doctype html><style>*{margin:0;border:0}</style><iframe src="/phone" width="390" height="780" onload="document.title=this.contentDocument.title"></iframe>';
 const server=http.createServer((req,res)=>{
@@ -181,7 +185,7 @@ server.listen(0,'127.0.0.1',()=>{
  if(mode!=='test')args.push('--screenshot='+png);
  if(mode.endsWith('-mobile'))args.push('--window-size=390,844');
  if(['admin','admin-tools','staff','buttons','map-wide'].includes(mode))args.push('--window-size=1440,900');
- if(mode==='gpu')args.push('--enable-unsafe-swiftshader','--use-angle=swiftshader');
+ if(mode==='gpu'||mode.startsWith('walk-'))args.push('--enable-unsafe-swiftshader','--use-angle=swiftshader');
  else args.push('--disable-gpu');
  const proc=spawn(exe,[...args,'http://127.0.0.1:'+server.address().port+'/'],{windowsHide:true,stdio:['ignore','pipe','ignore']});
  let out='';proc.stdout.on('data',v=>out+=v);

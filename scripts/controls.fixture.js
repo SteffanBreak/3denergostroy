@@ -78,7 +78,7 @@ function exerciseControls(){
  const duplicates=compareDirectory({computers:[1,2].map(()=>({name:adName,seat:id,status:'ok'}))});
  check(!duplicates.some(r=>r.host),'no ambiguous AD binding');
  adSeat.profile.computerNumber='';
- for(const [key,expected] of [['empty',0],['add',4]]){
+ for(const [key,expected] of [['empty',0],['add',5]]){
   choose(fieldRoom,true);const before=seats().length;
   edit(key);check(seats().length===before+1,'new desk '+key);
   let added=selectedObject();check(added.profile.devices.length===expected,'desk template '+key);
@@ -109,7 +109,7 @@ function exerciseControls(){
  const port=socket.ports.find(p=>p.label==='TEST-LAN');check(port,'port creation');
  const portRow=()=>el('.port-list [data-port-id="'+port.id+'"]');
  const assign=foldOpen(portRow().querySelector('.assign-port'));change(assign.querySelector('[data-link=seat]'),id);
- const device=siteById.get(id).profile.devices[0];change(assign.querySelector('[data-link=unit]'),diskUnit(device));
+ const device=siteById.get(id).profile.devices.find(d=>d.type==='phone')||siteById.get(id).profile.devices[0];change(assign.querySelector('[data-link=unit]'),diskUnit(device));
  hit(assign.querySelector('[data-link-action=connect]'),'connect port');check(port.to?.seat===id,'wired endpoint');
  hit(portRow().querySelector('[data-link-action=go-unit]'),'follow cable');check(selectedObject().id===id&&selectedUnit===device.id,'open linked device');
  goToPort(socket,port.id);hit(portRow().querySelector('[data-link-action=disconnect]'),'disconnect');check(confirmBox.open&&port.to,'confirm disconnect');accept.click();check(!port.to,'release port');
@@ -122,6 +122,59 @@ function exerciseControls(){
  check(!errors.length,errors.join(' '));
 }
 
+function exerciseWorkplace(mode){
+ const check=(v,m)=>{if(!v)throw Error(m)};
+ if(mode==='layers'){
+  if(root.classList.contains('compact'))navToggle.click();
+  const box=el('.layers');if(box.closest('details'))box.closest('details').open=true;
+  const inputs=[...box.querySelectorAll('input[type=checkbox]')];check(inputs.length>1,'layer controls');
+  for(const name of Object.keys(designs)){selectDesign(name);for(const input of inputs){
+   const initial=input.checked;
+   for(const flag of [false,true]){input.checked=flag;const t=getComputedStyle(input),thumb=getComputedStyle(input,'::before');
+    const move=thumb.transform==='none'?0:new DOMMatrix(thumb.transform).m41;
+    check(parseFloat(t.width)===38&&parseFloat(thumb.width)===16&&parseFloat(thumb.left)+move+parseFloat(thumb.width)<=36,'switch bounds '+name);
+   }input.checked=initial;
+  }}
+  selectDesign('ios');box.scrollIntoView({block:'center'});return;
+ }
+ changeFloor(3);for(const id of ['313','323'])check([...rooms.querySelectorAll('.room-pair')].some(d=>d.querySelector('summary').textContent.includes(id)&&d.querySelectorAll('button').length===2),'group '+id);
+ for(const room of roomSites){check(roomRings(room).length,'missing outline '+room.id);
+  check(containsRoomPoint(room,[room.x,room.y]),'label outside '+room.id);
+  check(!roomSites.some(o=>o!==room&&o.floor===room.floor&&containsRoomPoint(room,[o.x,o.y])),'outline includes neighbour '+room.id);
+ }
+ check([...furnitureObjects.keys()].every(id=>!id.startsWith('table-4-')),'unverified desks on floor 4');
+ check(!doorObstructions().length,'obstructed doorway');
+ startEditing();const s=seats().find(o=>o.room===fieldRoom.id&&!isStand(o));s.profile=profileFor('test-new','ready');
+ const p=s.profile,items=p.devices;
+ check(p.width===1.2&&p.depth===.65&&items.length===5&&items.some(d=>d.type==='tower'),'ready desk');
+ for(const type of ['monitor','laptop','mobile']){const n=items.length;addDevice(s,type);check(items.length===n+1,'extra '+type)}
+ check(!items.some(d=>overlapsDevice(d,items)),'overlapping units');check(items.filter(d=>d.type==='monitor').every(d=>d.v<0),'rear monitors');
+ const phone=items.find(d=>d.type==='phone'),pc=items.find(d=>d.type==='tower'),socket=sites.find(movableOutlet);
+ const port=createPort(socket,'QA-LAN','Сеть'),form=dom('div');connectionForm(form,{outlet:socket,port});
+ const pick=form.querySelector('[data-link=seat]');pick.value=s.id;pick.onchange();
+ const units=form.querySelector('[data-link=unit]');check(units.value===diskUnit(phone)&&units.options.length===2,'LAN only to desk phone');
+ form.querySelector('[data-link-action=connect]').click();check(port.to?.unit===diskUnit(phone)&&port.to.jack==='LAN','phone LAN');
+ const fields=dom('div');phonePatch(fields,s,port);const out=fields.querySelector('select');out.value=diskUnit(pc);out.onchange();
+ check(linksTo(s,diskUnit(pc)).length===1&&port.to.pc===diskUnit(pc),'downstream PC');
+ const snap=snapshotLayout(3);applyLayout(JSON.parse(JSON.stringify(snap)));
+ const saved=socket.ports.find(o=>o.id===port.id);check(saved?.to.pc===diskUnit(pc),'persisted phone chain');
+ const seat=siteById.get(s.id);freeLinks(seat,diskUnit(pc));check(saved.to.unit===diskUnit(phone)&&!saved.to.pc,'detach PC only');
+ choose(seat,true);el('.seat-tabs').children[1].click();const stage=el('.device-layout');
+ check(stage&&stage.querySelectorAll('button').length===7,'table diagram without tower');
+ const btn=stage.querySelector('button');btn.click();check(el('[data-equipment-card="'+items[0].id+'"]').open,'open device card');
+ const mouse=seat.profile.devices.find(d=>d.type==='mouse'),source=[mouse.u,mouse.v],target={...mouse},zone=stage.getBoundingClientRect();
+ let spot=null;
+ for(let v=-.27;v<.27&&!spot;v+=.04)for(let u=-.55;u<.55&&!spot;u+=.04){
+  moveDevice(target,u,v,seat.profile);if(!overlapsDevice(target,seat.profile.devices.filter(d=>d!==mouse))&&Math.hypot(target.u-source[0],target.v-source[1])>.06)spot=[target.u,target.v]
+ }
+ check(spot,'empty desktop location');const move=stage.querySelector('[data-device=mouse]');move.setPointerCapture=()=>{};
+ const send=(type,x,y)=>move.dispatchEvent(new PointerEvent(type,{bubbles:true,button:0,pointerId:7,clientX:x,clientY:y}));
+ finishEditAction();const n=editUndo.length;send('pointerdown',100,100);
+ send('pointermove',100+(spot[0]-source[0])*zone.width/seat.profile.width,100+(spot[1]-source[1])*zone.height/seat.profile.depth);send('pointerup',100,100);finishEditAction();
+ check(editUndo.length===n+1&&Math.hypot(mouse.u-source[0],mouse.v-source[1])>.03,'drag recorded');undoEdit();
+ const restored=siteById.get(seat.id).profile.devices.find(d=>d.type==='mouse');check(restored.u===source[0]&&restored.v===source[1],'undo diagram drag');
+ el('.seat-tabs').children[1].click();el('.device-layout').scrollIntoView({block:'center'});
+}
 function exerciseCards(){
  // Rendering the 3D scene is covered separately. Exercise all inspector builders,
  // including hidden device tabs, without redrawing the entire floor for every card.
