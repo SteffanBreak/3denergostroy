@@ -4543,6 +4543,59 @@ function switchCamera(){
   if(!player)return;
   player.third=!player.third;showExplore();
 }
+// Resolve static room outlines once. A label must be on the same side of
+// the walls and closed thresholds as the player, even near a shared hall.
+const walkPlaces=new WeakMap();
+function indexWalkPlaces(f){
+  // Door and room indices follow the drawing and the entrance photos.
+  const entrance={'3-r0':4,'3-r3':7,'3-r2':8,'3-r17':36,'3-r25':38,'3-r26':39,
+    '5-r3':2,'5-r0':4,'5-r5':5,'5-r6':6,'5-r23':35,'5-r26':37,'5-r25':38};
+  const rooms=[],entries=[];
+  const barriers=f.arch.lines.map(([a,b,c,d])=>[[a,b],[c,d]]);
+  for(const [a,,b] of f.arch.doors)barriers.push([a,b]);
+  const halls=[315,323,324,426,427,428,429,524,525,526,527];
+  for(const room of roomSites){
+    if(room.floor!==f.n||halls.includes(Number(room.label)))continue;
+    const points=roomRings(room).flat();
+    if(!points.length)continue;
+    const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+    const l=Math.min(...xs),r=Math.max(...xs),t=Math.min(...ys),b=Math.max(...ys);
+    const walls=barriers.filter(([[x,y],[u,v]])=>Math.max(x,u)>=l&&Math.min(x,u)<=r&&Math.max(y,v)>=t&&Math.min(y,v)<=b);
+    const note=room.id==='3-r17'?' · у стекла':room.id==='3-r24'?' · угловая часть':'';
+    const title=(wetRooms.get(room.label)?.kind||'Каб.')+' '+room.label+note+(room.sign?' · на двери '+room.sign:'');
+    rooms.push({room,l,r,t,b,walls,center:[room.x,room.y],title});
+    const doorIndex=entrance[room.id];
+    if(doorIndex===undefined)continue;
+    const [a,,c]=f.arch.doors[doorIndex],x=(a[0]+c[0])/2,y=(a[1]+c[1])/2;
+    const nx=a[1]-c[1],ny=c[0]-a[0],side=Math.sign((room.x-x)*nx+(room.y-y)*ny);
+    const doors=f.visibleDoors.filter(([p,,q])=>p!==a&&distanceToSegment(x,y,...p,...q)<=2);
+    const caption=room.sign?'Дверь '+room.sign+' · план '+room.label:'Вход в '+room.label+note;
+    entries.push({x,y,mid:[x,y],doors,nx:nx*side,ny:ny*side,title:caption});
+  }
+  const places={rooms,entries};walkPlaces.set(f,places);return places;
+}
+function walkLocation({scene,grid,x,y,angle}){
+  const i=grid.index(x,y);
+  if(!grid.free[i])return '';
+  const {rooms,entries}=walkPlaces.get(scene.floor)||indexWalkPlaces(scene.floor);
+  for(const o of rooms){
+    if(x<o.l||x>o.r||y<o.t||y>o.b)continue;
+    const p=[x,y];
+    if(containsRoomPoint(o.room,p)&&!o.walls.some(([a,b])=>crosses(p,o.center,a,b)))return o.title;
+  }
+  let best=.91,title='';
+  for(const e of entries){
+    const dx=e.x-x,dy=e.y-y,d2=dx*dx+dy*dy;
+    if(d2>4||dx*e.nx+dy*e.ny<=0)continue;
+    const facing=(dx*Math.cos(angle)+dy*Math.sin(angle))/Math.sqrt(d2);
+    if(facing<=best)continue;
+    const j=grid.index(e.x,e.y);
+    if(!grid.free[j]||!grid.clearLine(i,j,grid.free))continue;
+    if(e.doors.some(([a,,b])=>crosses([x,y],e.mid,a,b)))continue;
+    best=facing;title=e.title;
+  }
+  return title;
+}
 function showExplore(){
   const p=player;
   transit.hidden=!nearLift();
@@ -4560,7 +4613,9 @@ function showExplore(){
   const returning=flight&&(p.vx||Math.cos(p.angle))*flight[6]<0;
   const direction=lane?(returning?-lane.sign:lane.sign):
     flight&&!returning?(p.y<(flight[4]+flight[5])/2?flight[6]:-flight[6]):0;
-  stairHint.hidden=!direction;
+  const place=!direction&&!lane&&transit.hidden?walkLocation(p):'';
+  stairHint.hidden=!direction&&!place;
+  if(place&&stairHint.textContent!==place)stairHint.textContent=place;
   if(direction){
     const target=returning?floor.n:floor.n+direction;
     const text=floors.has(target)

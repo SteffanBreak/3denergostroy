@@ -135,7 +135,7 @@ function run(mode){
  check(tour.open&&player&&explore.textContent.includes('Бета'),'start');
  check(!tour.querySelector('.walk-avatar'),'old picker');
  if(mode==='gpu'||sceneRoom)check(!world.hidden,'WebGL renderer unavailable');
- if(sceneRoom){check(!player.third&&player.scene.floor.n===Number(sceneRoom[0]),'room walk in first person');showExplore();return}
+ if(sceneRoom){check(!stairHint.hidden&&stairHint.textContent.includes(sceneRoom),'WebGL room number');check(!player.third&&player.scene.floor.n===Number(sceneRoom[0]),'room walk in first person');showExplore();return}
  if(mode==='mobile'){
   check(innerWidth===390,'viewport');
   for(const node of [walkBar,posture,pad,el('.walk-exit')]){
@@ -162,7 +162,21 @@ function run(mode){
    const p=pad.getBoundingClientRect(),l=transit.getBoundingClientRect();
    if(Math.min(p.right,l.right)>Math.max(p.left,l.left)&&Math.min(p.bottom,l.bottom)>Math.max(p.top,l.top))faults.push('lift overlaps pad '+w);
   }
+  check(stairHint.hidden,'room number in lift');
   liftMenu.lastElementChild.click();
+  enterFloor(floors.get(3),siteById.get('3-r24'));
+  for(const [w,h] of [[320,568],[360,640],[390,780],[568,320]]){
+   resize(w,h);
+   for(const third of [false,true]){
+    player.third=third;showExplore();
+    const p=stairHint.getBoundingClientRect();
+    check(p.width>0&&p.x>=0&&p.right<=w&&p.bottom<=h&&stairHint.textContent.includes('313'),'room hint '+w);
+    for(const node of [walkBar,posture,pad,exit,transit]){
+     const b=node.getBoundingClientRect();
+     if(Math.min(p.right,b.right)>Math.max(p.left,b.left)&&Math.min(p.bottom,b.bottom)>Math.max(p.top,b.top))faults.push('hint overlaps '+node.className+' '+w);
+    }
+   }
+  }
   // Native dialog close events can arrive after a new session opens.
   exit.click();explore.click();tour.dispatchEvent(new Event('close'));
   if(!tour.open||!player||!tour.classList.contains('exploring'))faults.push('reopened exploration lost');
@@ -176,6 +190,7 @@ function run(mode){
    for(let i=0;i<4;i++){
     walkButton.click();tour.dispatchEvent(new Event('close'));
     if(!tour.open||!walkScenes.length||player||scheduled.size!==1)faults.push('reopened tour '+i);
+    if(!stairHint.hidden)faults.push('room hint in guided tour');
     reachableButton(pauseWalk,'pause');reachableButton(exit,'exit');
     exit.click();
    }

@@ -192,7 +192,54 @@ async function checks(){
   }
   check(!N.chairMismatch,'Chair bounds '+n);
   check(!N.modelMismatch,'Model leaves '+n);
+  // Photograph-backed entrances, approached from the hall. The sign of
+  // the offset is relative to each door's hinge-to-latch axis.
+  const entries={3:[[4,1,306],[7,-1,303],[8,-1,304],[36,-1,313],[38,1,311],[39,1,312]],
+   4:[],5:[[2,1,503],[4,-1,500],[5,-1,513],[6,-1,505],[35,-1,511],[37,-1,509],[38,1,510]]};
+  const hint=()=>stairHint.hidden?'':stairHint.textContent;
+  N.entryHints=0;N.roomHints=0;N.hiddenEntries=0;
+  for(const [i,side,number] of entries[n]){
+   const [a,,b]=f.arch.doors[i],mid=at(a,b,.5),dx=(b[0]-a[0])/distance(a,b),dy=(b[1]-a[1])/distance(a,b);
+   const p=[mid[0]-side*dy*.65,mid[1]+side*dx*.65],angle=Math.atan2(mid[1]-p[1],mid[0]-p[0]);
+   check(free(p)&&doorReferences[n+'-d'+i],'Entry approach '+n+'/'+i);
+   for(const third of [false,true]){
+    place(...p,angle,third);showExplore();
+    check(hint().includes(number)&&(number!==511||hint().includes(512)),'Entry hint '+n+'/'+i);
+    player.angle+=Math.PI;showExplore();
+    check(!hint().includes(number),'Entry behind camera '+n+'/'+i);
+   }
+   place(...p,angle);showExplore();const title=hint();
+   for(let j=0;j<grid.free.length;j++){
+    if(!grid.free[j])continue;
+    const q=grid.point(j);
+    if(distance(q,mid)>2)continue;
+    const wall=scene.walls.some(([x,y,u,v])=>crosses(q,mid,[x,y],[u,v]));
+    const other=f.visibleDoors.some(([u,,v])=>u!==a&&crosses(q,mid,u,v));
+    if(!wall&&!other)continue;
+    const seen=walkLocation({scene,grid,x:q[0],y:q[1],angle:Math.atan2(mid[1]-q[1],mid[0]-q[0])});
+    check(seen!==title,'Door sign past partition or another entrance '+n+'/'+i);
+    N.hiddenEntries++;
+   }
+   N.entryHints++;
+  }
+  // Unlabelled revision area by 415 and the space below 513.
+  if(n===4||n===5){
+   const [x,y]=n===4?[27.7,19]:[32,12];
+   place(x,y);showExplore();
+   check(free([x,y])&&!hint(),'Room number in unlabelled area '+n);
+  }
   for(const room of roomSites.filter(o=>o.floor===n)){
+   const choices=grid.nearby(room,3),spawn=choices.find(o=>grid.wide[o.i])||choices[0];
+   place(...spawn.p);showExplore();
+   const hall=[315,323,324,426,427,428,429,524,525,526,527].includes(Number(room.label));
+   if(hall)check(!/\d{3}/.test(hint()),'Number in hall '+room.id);
+   else{
+    check(hint().includes(room.label),'Room hint '+room.id);
+    if(room.id==='3-r17')check(hint().includes('стекл'),'Glass 313');
+    if(room.id==='3-r24')check(hint().includes('углов'),'Corner 313');
+    if(room.id==='5-r23')check(hint().includes(511),'Sign 511');
+    N.roomHints++;
+   }
    check(containsRoomPoint(room,[room.x,room.y]),'Label outside contour '+room.id);
    const leg=floorRoute(f,liftLobby(f),room,grid);
    check(!!leg===(room.id!=='3-r24'),'Unexpected room access '+room.id);
