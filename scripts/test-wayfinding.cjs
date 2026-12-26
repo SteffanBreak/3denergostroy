@@ -77,7 +77,7 @@ function checks(){
  // Fill every workstation, printer, device and known patch port. A narrow
  // fixture wouldn't exercise UTF-8 limits, read-back or a full publication.
  const day=surveyToday(),internal='Только для ИТ';
- let people=0,devices=0,printers=0,ports=0,edges=0;
+ let people=0,devices=0,printers=0,ports=0,edges=0,directions=0,connected=0;
  for(const s of seats()){
   const p=s.profile;
   if(!isStand(s)){
@@ -116,6 +116,27 @@ function checks(){
   check(data.links.length<=4096,'Too many links on floor '+data.floor);
   check(data.links.every(([a,b])=>pass(cells[a],cells[b])),
    'Invalid public segment on floor '+data.floor);
+  // Cover all choices in the employee "From" selector, including the
+  // turns to desks and printers which may not share a path from the lift.
+  for(const room of data.places.filter(p=>p.kind==='room')){
+   const trees=new Map(),at=p=>grid.index(...p.at(-1));
+   for(const place of data.places){
+    if(room===place)continue;
+    directions++;
+    const path=between(data,room.path,place.path),id=room.room+' → '+place.title;
+    check(!!path.length===!!(room.path.length&&place.path.length),'Connectivity '+id);
+    if(!path.length)continue;
+    connected++;
+    const i=at(room.path),j=at(place.path);
+    check(grid.index(...path[0])===i&&at(path)===j,'Endpoints '+id);
+    const route=cells=>cells[i]&&cells[j]&&traceRoute(floors.get(data.floor),grid,cells,[{i}],[{i:j}],trees);
+    const ref=route(grid.wide)||route(grid.free);
+    check(!!ref,'Missing reference '+id);
+    if(!ref)continue;
+    const length=measureLeg({points:path}).length,reference=measureLeg(ref).length;
+    check(length<=reference*1.5||length<=reference+3,'Directory detour '+id);
+   }
+  }
  }
  applyLayout(JSON.parse(JSON.stringify(layout)));
  const restored=snapshotLayout(42);
@@ -127,7 +148,8 @@ function checks(){
    before.devices.every((d,i)=>['uid','asset','serial','checkedOn','checkedBy','notes'].every(k=>after.devices[i]?.[k]===d[k])),'Device data changed on reload '+id);
  }
  check(JSON.stringify(directoryData(staffPlans()))===publicText,'Publication changed on reload');
- return {errors,people,devices,printers,ports,layoutBytes,bytes,edges,time,links:full.map(f=>f.links.length)};
+ check(directions===5622&&connected===5315,'Missing room or destination in full directory');
+ return {errors,people,devices,printers,ports,layoutBytes,bytes,edges,time,directions,connected,links:full.map(f=>f.links.length)};
 }
 
 run(checks);

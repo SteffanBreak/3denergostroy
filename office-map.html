@@ -6798,13 +6798,18 @@ function staffConnections(f,grid,places){
  // Keep the original indices first so older clients can ignore extra turns.
  for(const place of places)for(const p of place.path)index(p);
  const base=[...nodes.keys()];
- const rooms=places.filter(p=>p.kind==='room'&&p.path.length).map(p=>grid.index(...p.path.at(-1)));
- // Routes to the lift can miss a doorway joining adjacent rooms. Reuse a
- // single search per room, storing only turns on actual room-to-room paths.
- for(let i=1;i<rooms.length&&links.length<limit;i++){
+ const endpoints=places.filter(p=>p.path.length),lastCell=p=>grid.index(...p.path.at(-1));
+ const rooms=endpoints.filter(p=>p.kind==='room').map(lastCell);
+ const other=new Set(endpoints.filter(p=>p.kind!=='room').map(lastCell));
+ // Every room can be a starting point. Include the last turns to published
+ // desks and printers too, so a trip across a room needn't return to its door.
+ // Reuse one search per origin and never include private assets in the graph.
+ for(let i=0;i<rooms.length&&links.length<limit;i++){
   const trees=new Map();
-  for(let j=0;j<i;j++){
-   const route=traceRoute(f,grid,grid.free,[{i:rooms[i]}],[{i:rooms[j]}],trees);
+  for(const goal of [...rooms.slice(0,i),...other]){
+   if(links.length>=limit)break;
+   if(goal===rooms[i])continue;
+   const route=traceRoute(f,grid,grid.free,[{i:rooms[i]}],[{i:goal}],trees);
    if(!route||links.length+route.points.length-1>limit)continue;
    let previous;
    for(const p of route.points){
