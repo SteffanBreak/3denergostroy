@@ -1744,6 +1744,9 @@ function choose(o,focus=false,pc=null,onFloor=false){
   if(!o)return;
   if(cleanView&&movableOutlet(o))cleanButton.click();
   const zone=zoneFor(o);
+  if(onFloor&&o.kind==='room'&&(state.mode==='room'||state.mode==='survey')){
+    state.mode='model';state.zone=null;state.angle=innerWidth<701?-1.42:-.25;
+  }
   if(state.mode==='survey'&&zone?.key!==state.zone){state.mode='model';state.zone=null;recenter()}
   if(state.floor!==o.floor){state.floor=o.floor;recenter()}
   if(state.mode==='room'&&!belongsToSurvey(o)){state.mode='model';state.angle=-.25;recenter()}
@@ -1784,9 +1787,7 @@ roomTour.onchange=()=>{
   const value=roomTour.value;
   if(value==='model-513'){setMode('room');return}
   if(value.startsWith('room:')){
-    const o=siteById.get(value.slice(5));
-    if(state.mode==='room'||state.mode==='survey')changeFloor(o.floor);
-    choose(o,true,null,true);return;
+    showRoomOnMap(siteById.get(value.slice(5)));return;
   }
   if(routing)routeMode(false);
   if(value&&value!=='overview'){visitZone(photoZones.get(value));status('');update();save()}
@@ -1921,13 +1922,49 @@ function phoneMatcher(value){
   const digits=/^\+?[\d ()-]+$/.test(q)&&q.replace(/\D/g,'');
   return number=>!!(digits&&number&&number.replace(/\D/g,'').includes(digits));
 }
+// The sidebar, global search and room picker share names and landmarks.
+// Keep the printed number as the key, even when the door carries another one.
+function roomDepartment(o){
+ const title=roomZones.get(o.id)?.title.split(' · ').slice(1).join(' · ');
+ return checks[o.id]?.department?.trim()||(title!==roomHint(o)&&title)||'';
+}
+function matchesRoom(o,text){
+ const q=normalizeSearch(text).replace(/^(?:каб(?:инет)?\.?|помещение)\s*(?=№?\s*\d)/,'').replace(/^№\s*/,'');
+ if(!q)return true;
+ if(/^\d+[а-яa-z]?$/.test(q))return [o.label,o.sign].some(n=>n&&normalizeSearch(n).includes(q));
+ const kind=wetRooms.get(o.label)?.kind;
+ const facilities=kind&&kind!=='Душевая'?'туалет туалеты санузел санузлы wc':'';
+ const name=normalizeSearch([roomTitle(o),roomNumber(o),roomDepartment(o),facilities,o.floor+' этаж'].join(' '));
+ return q.split(' ').every(word=>name.includes(word==='кадры'?'кадров':word));
+}
+function showRoomOnMap(o,pc=null){
+ choose(o,true,pc,true);
+}
 function suggestObjects(value){
   const normalize=normalizeSearch,q=normalize(value);if(!q)return;
   const network=exactNetworkQuery(q);
   const eq=(value)=>typeof value==='string'&&normalize(value)===q;
   const results=[];
   const roomQuery=q.match(/^(?:каб(?:инет)?\.?|помещение)\s*№?\s*(\d+[а-яa-z]?)$/i)?.[1];
-  const lift=['лифт','шахта'].includes(q)?floors.get(state.floor||5).liftTarget:null;
+  if(/^(лифт[ы]?|шахта)$/.test(q)){
+    for(const f of plans)results.push({o:f.liftTarget});
+    results.sort((a,b)=>Number(b.o.floor===state.floor)-Number(a.o.floor===state.floor));
+    showResults(results,openResult,q);return;
+  }
+  if(/^(принтер[ы]?|мфу|печать)(?: (?:на )?([345])(?:[ -]?м)?(?: этаж[е]?)?)?$/.test(q)){
+    const floor=Number(q.match(/[345]/)?.[0]);
+    for(const o of [...floorPrinters(),...seats()]){
+      if(floor&&floor!==o.floor)continue;
+      if(o.kind==='printer')results.push({o,print:true});
+      else for(const d of o.profile.devices)if(d.type==='printer')results.push({o,d,print:true});
+    }
+    const label=({o,d})=>[o.customName,d?.name,o.model,d?.model].filter(Boolean).join(' ');
+    const priority=r=>q.startsWith('мфу')&&!/мфу|mfp/i.test(label(r))?1:0;
+    for(const r of results)r.otherPrinter=!!priority(r);
+    results.sort((a,b)=>priority(a)-priority(b)||Number(b.o.floor===state.floor)-Number(a.o.floor===state.floor)||a.o.floor-b.o.floor||
+      roomLabel(locationRoom(a.o)).localeCompare(roomLabel(locationRoom(b.o)),'ru',{numeric:true}));
+    showResults(results,openResult,q);return;
+  }
   for(const o of sites){
     if(removedOutlets.has(o.id))continue;
     const seat=o.kind==='seat',outlet=movableOutlet(o);
@@ -1936,8 +1973,8 @@ function suggestObjects(value){
       if(ports.length){for(const port of ports)results.push({o,port});continue}
       if(nearbyLabel(o,q)){results.push({o,nearby:true});continue}
     }
-    if((o.kind==='printer'&&[o.customName,o.ip,o.model,objectCode(o)].some(eq))||eq(o.label)||eq(o.id)||(outlet&&(eq(o.tag)||[o.drawingLabel,o.planTag].some(s=>s&&drawingKey(s)===drawingKey(q))))||((seat||outlet)&&eq(customName(o)))||o===lift
-      ||(o.kind==='room'&&(o.label===roomQuery||o.sign&&(eq(o.sign)||o.sign===roomQuery)||(q==='отдел кадров'&&o.label==='500')))
+    if((o.kind==='printer'&&[o.customName,o.ip,o.model,objectCode(o)].some(eq))||eq(o.label)||eq(o.id)||(outlet&&(eq(o.tag)||[o.drawingLabel,o.planTag].some(s=>s&&drawingKey(s)===drawingKey(q))))||((seat||outlet)&&eq(customName(o)))
+      ||(o.kind==='room'&&(o.label===roomQuery||o.sign&&(eq(o.sign)||o.sign===roomQuery)))
       ||(seat&&(eq(o.profile.employee)||searchValues(o.profile).some(eq)||eq(o.profile.notes))))results.push({o});
     if(seat)for(const d of o.profile.devices){if(searchValues(d).some(eq)||eq(d.notes))results.push({o,d})}
   }
@@ -1956,7 +1993,7 @@ function suggestObjects(value){
     const words=q.split(' ');
     const matches=value=>value&&words.every(word=>normalize(value).includes(word));
     for(const o of floorPrinters())if([o.customName,o.ip,o.model,objectCode(o)].some(matches))results.push({o});
-    for(const o of roomSites)if(matches(o.label)||matches(roomLabel(o))||matches('кабинет '+o.label)||matches(roomZones.get(o.id)?.title))results.push({o});
+    for(const o of roomSites)if(matchesRoom(o,q))results.push({o});
     for(const o of seats()){
       const d=o.profile.devices.find(d=>searchValues(d).some(matches));
       if(d||matches(o.profile.computerNumber)||matches(o.profile.employee)||matches(o.profile.name))results.push({o,d});
@@ -1987,6 +2024,8 @@ function suggestObjects(value){
     suggestions.hidden=true;
     if(o.kind==='stock'){stockCard(d);return}
     if(port){goToPort(o,port.id);return}
+    if(o.kind==='room'){showRoomOnMap(o,pc);return}
+    if(routing&&(pickingStart||pickingEnd)&&o.kind==='seat'){handleRouteDesk(o);return}
     choose(o,true,pc);
     if(o.kind==='seat'&&!deskVisit){
       state.rooms=true;state.zoom=Math.max(state.zoom,1.35);centerOn(o);draw();
@@ -5827,6 +5866,7 @@ const paths={
  in:'M5 12h14M12 5v14',out:'M5 12h14',left:'M3 5v6h6M3 11a9 9 0 1 1 3 8',
  right:'M21 5v6h-6m6 0a9 9 0 1 0-3 8',reverse:'M3 8h18l-5-5M21 16H3l5 5',
  top:'M3 5h18v14H3zM9 5v14M9 13h12',fit:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6M8 8h8v8H8z',
+ facilities:'M8 5a2 2 0 1 1-4 0 2 2 0 0 1 4 0M3 13v-2a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M5 13v8M7 13v8M12 3v18M20 5a2 2 0 1 1-4 0 2 2 0 0 1 4 0M17 9h2l2 8h-6zM18 17v4',
  lift:'M3 2h18v20H3zM8 16V8l-3 3m11-3v8l3-3',reset:'M3 11l9-8 9 8M5 10v11h14V10M10 21v-7h4v7',
  full:'M14 3h7v7M21 3l-8 8M3 14v7h7M3 21l8-8',close:'M6 6l12 12M18 6 6 18'
 };
@@ -5846,7 +5886,7 @@ const head=el('.head'),stage=el('.stage'),bar=el('.head .group'),spotlight=el('.
 const brand=dom('span','Энергострой');
 brand.append(dom('small','Интерактивный атлас офиса'));el('h2').lastChild.replaceWith(brand);
 head.insertBefore(spotlight,bar);spotlight.prepend(icon(spotlight.querySelector('button'),'search','Найти'));
-spotlight.append(dom('kbd','Ctrl K'));query.removeAttribute('list');query.autocomplete='off';
+spotlight.append(dom('kbd',/Mac|iPhone|iPad/.test(navigator.platform)?'⌘ K':'Ctrl K'));query.removeAttribute('list');query.autocomplete='off';
 query.placeholder='Кабинет, сотрудник, техника или порт';
 query.setAttribute('aria-label',query.placeholder);
 const suggestions=dom('div',null,'results');suggestions.hidden=true;spotlight.append(suggestions);
@@ -5854,7 +5894,7 @@ suggestions.id='atlas-results';suggestions.setAttribute('aria-label','Резул
 query.setAttribute('role','combobox');query.setAttribute('aria-autocomplete','list');
 query.setAttribute('aria-keyshortcuts','Control+K Meta+K');
 query.setAttribute('aria-controls',suggestions.id);query.setAttribute('aria-expanded','false');
-const clearSearch=action('×',()=>{query.value='';query.oninput();query.focus()},'clear-search');
+const clearSearch=action('×',()=>{query.value='';query.focus();query.oninput()},'clear-search');
 clearSearch.hidden=true;clearSearch.title='Очистить поиск';clearSearch.setAttribute('aria-label',clearSearch.title);spotlight.insertBefore(clearSearch,suggestions);
 new MutationObserver(()=>{query.setAttribute('aria-expanded',String(!suggestions.hidden));if(suggestions.hidden)query.removeAttribute('aria-activedescendant')}).observe(suggestions,{attributes:true,attributeFilter:['hidden']});
 spotlight.addEventListener('focusout',e=>{if(e.relatedTarget&&!spotlight.contains(e.relatedTarget))suggestions.hidden=true});
@@ -5953,11 +5993,11 @@ for(const b of nav.querySelectorAll('[data-floor]')){
 }
 let roomListKey;
 function listRooms(){
- const key=JSON.stringify(roomSites.map(r=>checks[r.id]?.hint))+'|'+JSON.stringify([state.floor,state.selection,filter.value]);
+ const key=JSON.stringify(roomSites.map(r=>[checks[r.id]?.hint,checks[r.id]?.department]))+'|'+JSON.stringify([state.floor,state.selection,filter.value]);
  if(key===roomListKey)return;
  roomListKey=key;
  rooms.replaceChildren();
- for(const o of roomSites.filter(o=>(filter.value.trim()||!state.floor||o.floor===state.floor)&&roomTitle(o).toLowerCase().includes(filter.value.trim().toLowerCase())).sort((a,b)=>a.label.localeCompare(b.label,'ru',{numeric:true}))){
+ for(const o of roomSites.filter(o=>(filter.value.trim()||!state.floor||o.floor===state.floor)&&matchesRoom(o,filter.value)).sort((a,b)=>a.label.localeCompare(b.label,'ru',{numeric:true}))){
   const peers=roomSites.filter(r=>r.floor===o.floor&&r.label===o.label);
   let parent=rooms;
   if(peers.length>1){
@@ -5967,7 +6007,7 @@ function listRooms(){
       parent.append(dom('summary',(o.label==='323'?'Коридор ':'Кабинет ')+o.label+' · '+peers.length+' зоны'));rooms.append(parent)}
     parent.open=!!filter.value||peers.some(r=>r.id===state.selection);
   }
-  const b=icon(action('',()=>{if(smallScreen.matches)compact();if(['survey','room'].includes(state.mode))changeFloor(o.floor);choose(o,true,null,true)}),'room',peers.length>1?roomHint(o):roomTitle(o),true);
+  const b=icon(action('',()=>{if(smallScreen.matches)compact();showRoomOnMap(o)}),'room',peers.length>1?roomHint(o):roomTitle(o),true);
   b.setAttribute('aria-pressed',String(o.id===state.selection));parent.append(b);
  }
  if(!rooms.childElementCount)rooms.append(dom('span','Нет совпадений'));
@@ -6064,12 +6104,36 @@ const accept=action('Подтвердить',()=>{});confirmBox.append(question,
 question.id='atlas-confirm-message';confirmBox.setAttribute('aria-labelledby',question.id);
 confirmBox.querySelector('button').autofocus=true;
 let cursor=-1;
+function startSuggestions(){
+ cursor=-1;suggestions.replaceChildren();suggestions.scrollTop=0;query.removeAttribute('aria-activedescendant');suggestions.hidden=false;
+}
+function resultOption(group,button){
+ button.id='atlas-result-'+suggestions.childElementCount+'-'+group.childElementCount;
+ button.setAttribute('role','option');button.setAttribute('aria-selected','false');button.tabIndex=-1;group.append(button);
+}
+function suggestCategories(){
+ startSuggestions();
+ const group=dom('div',null,'result-group search-start'),name=routing?'Выбрать точку':'Поиск по всем этажам';
+ group.setAttribute('role','group');group.setAttribute('aria-label',name);group.append(dom('b',name));suggestions.append(group);
+ function offer(key,title,detail,run){
+  const button=action('',()=>{suggestions.hidden=true;run()});
+  button.append(symbol(key),dom('span',title),dom('small',detail));resultOption(group,button);
+ }
+ function preset(word){query.value=word;query.focus();query.oninput();query.select()}
+ offer('room','Кабинеты','По номеру, названию или отделу',()=>preset('Кабинет'));
+ if(!routing){
+  offer('people','Сотрудники и места','По имени, добавочному номеру или компьютеру',()=>{query.blur();el('[data-command=people]').click()});
+  offer('desk_printer','Принтеры и МФУ','Показать устройства на карте',()=>preset('Принтеры'));
+  offer('lift','Лифты','Выбрать этаж',()=>preset('Лифт'));
+ }
+ offer('facilities','Санузлы','Туалеты и кабины на всех этажах',()=>preset('WC'));
+}
 function showResults(items,open,q){
  const phone=phoneMatcher(q);
- cursor=-1;suggestions.replaceChildren();suggestions.hidden=false;query.removeAttribute('aria-activedescendant');
+ startSuggestions();
  const groups=new Map();
  for(const r of items){
-  const group=r.o.kind==='stock'?'Склад':r.port?'Порты':r.pc?'Компьютеры':r.d?'Оборудование':r.o.kind==='room'?'Кабинеты':r.o.kind==='seat'?'Рабочие места':'Объекты';
+  const group=r.otherPrinter?'Другие принтеры':r.print?'Принтеры и МФУ':r.o.kind==='lift'?'Лифты':r.o.kind==='stock'?'Склад':r.port?'Порты':r.pc?'Компьютеры':r.d?'Оборудование':r.o.kind==='room'?'Кабинеты':r.o.kind==='seat'?'Рабочие места':'Объекты';
   if(!groups.has(group))groups.set(group,[]);groups.get(group).push(r);
  }
  if(!items.length){
@@ -6089,9 +6153,9 @@ function showResults(items,open,q){
    const {o,d,pc,port}=row,b=action('',()=>{suggestions.hidden=true;open(row);query.blur()});
    const room=o.kind==='room'?o:locationRoom(o),p=o.profile;
    const title=port?[port.switchName,port.switchPort,port.label].filter(Boolean).join(' · '):
-    d?deviceTitle(o,d):pc?.name||(o.kind==='room'?roomTitle(o):movableOutlet(o)?outletTitle(o):p?.employee||objectTitle(o)||o.label);
-   const details=[o.floor&&o.floor+' этаж',o!==room&&roomLabel(room),checks[room?.id]?.department,
-    o.kind==='stock'?'Склад':o.kind!=='room'&&(movableOutlet(o)?outletTitle(o):objectTitle(o)),row.nearby&&('рядом '+o.nearbyTag+' без значка'),p?.employee,d?.number,d?.asset,d?.ip];
+    d?deviceTitle(o,d):pc?.name||(o.kind==='lift'?'Лифт':o.kind==='room'?roomTitle(o):movableOutlet(o)?outletTitle(o):p?.employee||objectTitle(o)||o.label);
+   const details=[o.floor&&o.floor+' этаж',o!==room&&roomLabel(room),room&&roomDepartment(room),
+    o.kind==='stock'?'Склад':!['room','lift'].includes(o.kind)&&(movableOutlet(o)?outletTitle(o):objectTitle(o)),row.nearby&&('рядом '+o.nearbyTag+' без значка'),p?.employee,d?.number,d?.asset,d?.ip];
    // Show why a device or port matched, even when its name doesn't contain the query.
    const fields=port?[[port.panel,port.patch].filter(Boolean).join(' '),port.vlan&&'VLAN '+port.vlan]:d?searchValues(d):
     p?searchValues(p):[o.asset,o.serial,o.model,o.ip,o.mac];
@@ -6105,13 +6169,16 @@ function showResults(items,open,q){
    }
    if(o.kind==='room')b.dataset.room=o.label;
    if(movableOutlet(o))b.dataset.outlet=o.id;
-   b.id='atlas-result-'+suggestions.childElementCount+'-'+group.childElementCount;
-   b.setAttribute('role','option');b.setAttribute('aria-selected','false');b.tabIndex=-1;group.append(b);
+   resultOption(group,b);
   }
  }
 }
 query.oninput=()=>{clearSearch.hidden=!query.value;suggestions.hidden=true;if(query.value.trim())suggestObjects(query.value)};
-query.onfocus=()=>{if(suggestions.hidden)query.oninput()};
+function showSearch(){
+ if(!suggestions.hidden)return;
+ if(query.value.trim())query.oninput();else suggestCategories();
+}
+query.onfocus=showSearch;query.onclick=showSearch;
 function highlightResult(buttons,index){
  cursor=index;query.setAttribute('aria-activedescendant',buttons[index].id);
  buttons.forEach((b,i)=>b.setAttribute('aria-selected',String(i===index)));
@@ -6119,9 +6186,9 @@ function highlightResult(buttons,index){
 }
 function submitSearch(e){
  e.preventDefault();query.focus();
- if(suggestions.hidden)query.oninput();
+ showSearch();
  const buttons=suggestions.querySelectorAll('button');
- if(suggestions.hidden||!buttons.length)return;
+ if(suggestions.hidden||!buttons.length||(!query.value.trim()&&cursor<0))return;
  // A number can describe multiple rooms, outlets or switch assignments.
  const first=buttons[0].dataset,next=buttons[1]?.dataset;
  if(cursor<0&&((first.room&&first.room===next?.room)||(first.outlet&&next?.outlet))){highlightResult(buttons,0);return}
@@ -6131,6 +6198,7 @@ const searchButton=spotlight.querySelector('button');searchButton.type='button';
 spotlight.onsubmit=submitSearch;
 spotlight.onkeydown=e=>{
  if(e.target!==query||e.isComposing)return;
+ if(suggestions.hidden&&['ArrowUp','ArrowDown'].includes(e.key))showSearch();
  const buttons=suggestions.querySelectorAll('button');
  if(!suggestions.hidden&&buttons.length&&['ArrowUp','ArrowDown'].includes(e.key)){
   e.preventDefault();
@@ -6169,7 +6237,7 @@ document.addEventListener('keydown',e=>{
   const selected=selectedObject();
   if(selected&&(selected.kind==='seat'||selected.kind==='printer'||selected.kind==='furniture'||movableOutlet(selected))){e.preventDefault();el('[data-edit=delete]').click();return}
  }
- if((e.ctrlKey||e.metaKey)&&e.code==='KeyK'){e.preventDefault();query.focus();query.select()}
+ if((e.ctrlKey||e.metaKey)&&e.code==='KeyK'){e.preventDefault();query.focus();query.select();showSearch()}
  if(e.key==='Escape'){suggestions.hidden=true;if(!appearancePanel.hidden)appearanceToggle.click();el('.profile-menu')?.setAttribute('hidden','')}
 });
 for(const type of ['click','input','change'])document.addEventListener(type,e=>{
@@ -9382,6 +9450,15 @@ toolsStyle.textContent+=`
  & .result-group button{display:grid;gap:2px;padding:8px 10px;min-width:0;border:1px solid transparent;border-radius:9px}
  & .result-group button span{font-weight:600}
  & .result-group small{font-size:.9em;color:var(--soft)}
+ & .field .search-start button{grid-template-columns:32px minmax(0,1fr);align-items:center;column-gap:12px;padding:10px 6px}
+ & .field .search-start svg{box-sizing:border-box;grid-row:1/3;width:32px;height:32px;padding:6px;border-radius:9px;color:var(--accent);background:var(--tint)}
+ & .field .search-start small{grid-column:2}
+ & .field .result-group button:is([aria-selected=true],:hover){background:color-mix(in srgb,var(--accent) 10%,var(--paper));color:var(--ink)}
+ & .field .result-group button[aria-selected=true]{border-color:var(--accent)}
+ & .field .result-group button:focus-visible{outline-offset:-2px}
+ & .field .results{overscroll-behavior:contain}
+ & .field:has(.clear-search:not([hidden])) kbd{display:none}
+ @media(max-width:700px){& .field .results{max-height:min(65dvh,calc(100dvh - 138px))}}
  & .result-group mark{background:#ffea9f;color:#493100;border-radius:2px}
  @media(max-width:1150px){
   & .map-footer .bottom:has(.caption[hidden]):has(.compare-option[hidden]){display:none}
