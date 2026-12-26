@@ -238,6 +238,24 @@ async function checks(){
   }
   check(!N.chairMismatch,'Chair bounds '+n);
   check(!N.modelMismatch,'Model leaves '+n);
+  // A nearby cell between chairs may be isolated. A visit must start
+  // on an accessible side of the desk, in the room whenever possible.
+  N.furnitureStarts=0;
+  for(const o of seats().filter(s=>s.floor===n)){
+   const room=locationRoom(o),lift=liftLobby(f);
+   const leg=floorRoute(f,lift,o,grid);
+   check(!!leg===(room.id!=='3-r24'),'Route to furniture '+o.id);
+   enterFloor(f,o);
+   const p=[player.x,player.y],canExit=tree.previous[index(p)]>=0;
+   check(free(p)&&distance(p,[o.x,o.y])<=1.151,'Spawn away from furniture '+o.id);
+   check(canExit===!!leg,'Trapped behind furniture '+o.id);
+   // The glass office at the top of 505 has no separate room number.
+   if(grid.nearby(o,1.15).some(t=>containsRoomPoint(room,t.p))){
+    check(containsRoomPoint(room,p),'Spawn in another room '+o.id);
+    if(leg)check(containsRoomPoint(room,leg.points.at(-1)),'Route ends outside assigned room '+o.id);
+   }
+   N.furnitureStarts++;
+  }
   // Photograph-backed entrances, approached from the hall. The sign of
   // the offset is relative to each door's hinge-to-latch axis.
   const entries={3:[[4,1,306],[7,-1,303],[8,-1,304],[36,-1,313],[38,1,311],[39,1,312]],
@@ -335,6 +353,7 @@ async function checks(){
   }
  }
  check(report.floors.map(f=>f.surveyGlass).join('/')==='35/0/11','Missing glass surveys');
+ check(report.floors.reduce((n,f)=>n+f.furnitureStarts,0)===123,'Incomplete furniture starts');
  check(report.clipped===0,'Third-person camera through leaves');
  check(report.stairs===8&&report.camera>700,'Missing movement cases');
  check(report.floors.map(f=>[f.lines,f.columns,f.doors,f.hidden,f.chairs,f.rooms].join('/')).join(' ')==='279/30/43/7/59/26 293/28/49/4/0/30 274/41/45/6/44/27','Geometry coverage');

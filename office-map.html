@@ -3809,6 +3809,14 @@ function floorRoute(f,from,to,grid,trees){
         Math.hypot(Math.max(0,Math.abs(x-o.x)-w),Math.max(0,Math.abs(y-o.y)-d))<=reach);
     }
     const near=grid.nearby(o,o.kind==='seat'?1.15:.32);
+    if(o.kind==='seat'){
+      // An open entrance or an unpartitioned hall can put the shortest
+      // endpoint outside the desk's room. Prefer its own side. An unsigned
+      // glass office (505) may have no labelled contour around the desk.
+      const room=locationRoom(o);
+      const inside=room&&near.filter(q=>containsRoomPoint(room,q.p));
+      if(inside?.length)return inside;
+    }
     if(near.length||o.kind!=='room')return near;
     const more=grid.nearby(o,1.15);
     return more.filter(cell=>cell.distance<=more[0].distance+.18);
@@ -4618,11 +4626,17 @@ function startExplore(){
 function enterFloor(f,source){
   const grid=routeGrid(f),lobby=liftLobby(f);
   const origin=source?.floor===f.n?source:lobby;
-  const candidates=grid.nearby(origin,3);
-  const spawn=candidates.find(o=>grid.wide[o.i])||candidates[0]||grid.nearby(lobby,2)[0];
-  if(!spawn){tour.close();status('Не удалось найти свободное место для старта.');return}
+  // A free patch behind a desk can be cut off by chairs. When possible
+  // start exactly where the walk from the lift would end.
+  const furniture=origin.kind==='seat'||origin.kind==='printer';
+  let start=furniture&&floorRoute(f,lobby,origin,grid)?.points.at(-1);
+  if(!start){
+    const candidates=grid.nearby(origin,3);
+    start=(candidates.find(o=>grid.wide[o.i])||candidates[0]||grid.nearby(lobby,2)[0])?.p;
+  }
+  if(!start){tour.close();status('Не удалось найти свободное место для старта.');return}
   stopControls();
-  const [x,y]=spawn.p;
+  const [x,y]=start;
   player={x,y,grid,angle:0,pitch:.12,third:player?.third??false,phase:0,stride:0,air:0,vz:0,vx:0,vy:0,jumpQueued:false,crouch:player?.crouch||0,crouched:player?.crouched||false,running:player?.running||false,sprint:false,scene:walkScene(f)};
   syncPosture();
   let best=0;
