@@ -76,8 +76,11 @@ async function load(s) {
     const doc=await read(s,'directory');
     if(session!==s)return;
     if(!doc)throw Error('Справочник пока не опубликован. Обратитесь в ИТ.');
+    let plans;
+    try{plans=JSON.parse(doc.fields.json.stringValue)}
+    catch{throw Error('Не удалось открыть справочник. Попросите ИТ проверить публикацию.')}
     const view=document.createElement('section');view.id='staff';
-    showDirectory(view,JSON.parse(doc.fields.json.stringValue),'Обновлено '+new Date(doc.updateTime).toLocaleString('ru'),{origin:location.origin,room:new URLSearchParams(location.hash.slice(1)).get('room')});
+    showDirectory(view,plans,'Обновлено '+new Date(doc.updateTime).toLocaleString('ru'),{origin:location.origin,room:new URLSearchParams(location.hash.slice(1)).get('room')});
     frame.hidden=true;$('workspace').append(view);document.querySelector('header').hidden=false;
     $('role').textContent='Сотрудник';$('gate').hidden=true;$('workspace').hidden=false;return;
   }

@@ -166,6 +166,11 @@ window.addEventListener('message',async e=>{
   q.value='принтер';q.dispatchEvent(new Event('input'));view.querySelector('.way-list button').click();
   if(!view.querySelector('.way-info').textContent.includes('Общий принтер'))throw Error('printer');
   document.getElementById('logout').click();if(document.getElementById('staff'))throw Error('staff logout');
+  f.username.value='bad-staff@example.invalid';f.password.value='test';f.requestSubmit();
+  for(let i=0;i<100&&f.querySelector('button[type=submit]').disabled;i++)await new Promise(r=>setTimeout(r,40));
+  const bad=document.getElementById('notice').textContent;
+  if(!bad.includes('Попросите ИТ проверить публикацию')||bad.includes('private-fragment')||
+     document.getElementById('staff')||!document.getElementById('workspace').hidden)throw Error('corrupt directory feedback');
   f.username.value='viewer';f.password.value='test';f.requestSubmit();return;
  }catch(err){result='FAIL '+err.message}
  real('/result',{method:'POST',body:result});
@@ -186,16 +191,17 @@ let finish;
 const server=http.createServer(async(req,res)=>{
  const p=req.url.split('?')[0];let body='';for await(const chunk of req)body+=chunk;
  if(p==='/result'){res.end('ok');finish(technicalRequests?'FAIL technical request by employee':body);return}
- if(req.headers.authorization==='Bearer staff'&&!p.endsWith('/directory')&&!p.endsWith('/atlasUsers/staff'))technicalRequests++;
+ if(/^Bearer (bad-)?staff$/.test(req.headers.authorization)&&!p.endsWith('/directory')&&!p.endsWith('/atlasUsers/staff'))technicalRequests++;
  const send=(v,t='application/json')=>{res.setHeader('Content-Type',t);res.end(t==='application/json'?JSON.stringify(v):v)};
  if(p==='/')return send(pub('index.html').replace('</head>',mock+'</head>'),'text/html;charset=utf-8');
  if(['/site.js','/layout.mjs','/directory.mjs'].includes(p))return send(pub(p.slice(1)),'text/javascript');
  if(['/site.css','/directory.css'].includes(p))return send(pub(p.slice(1)),'text/css');
  if(p==='/project.json')return send({projectId:'demo',apiKey:'demo'});
  if(p.includes('sendOobCode')){if(JSON.parse(body).requestType!=='PASSWORD_RESET')res.statusCode=400;return send({})}
- if(p.includes('signInWithPassword'))return send(body.includes('staff@')?{localId:'staff',idToken:'staff'}:{localId:'admin',idToken:'test'});
+ if(p.includes('signInWithPassword'))return send(body.includes('staff@')?{localId:'staff',idToken:body.includes('bad-staff@')?'bad-staff':'staff'}:{localId:'admin',idToken:'test'});
  if(p.endsWith('/atlasUsers/staff'))return send({fields:{role:{stringValue:'employee'}}});
  if(p.endsWith('/directory')){
+  if(req.headers.authorization==='Bearer bad-staff')return send({fields:{json:{stringValue:'private-fragment'}}});
   if(req.method==='DELETE'){directory=undefined;return send({})}
   if(req.method==='PATCH')directory={...JSON.parse(body),updateTime:layout.updateTime};
   if(!directory)res.statusCode=404;
