@@ -848,7 +848,7 @@ function readProfile(obj,base){
     moveDevice(d,item.u,item.v,desk);used.add(d.id);devices.push(d);
   }
   const extension=obj.extension??base?.extension;
-  return {...inventoryRecord(obj),phoneIp:typeof obj.phoneIp==='string'?obj.phoneIp:'',computerNumber:typeof obj.computerNumber==='string'?obj.computerNumber:'',extensionNumber:typeof obj.extensionNumber==='string'?obj.extensionNumber:'',employee:typeof obj.employee==='string'?obj.employee:'',...desk,chair:obj.chair===true,finish:['oak','walnut'].includes(obj.finish)?obj.finish:'pale',
+  return {...inventoryRecord(obj),...(obj.survey?{survey:readSurvey(obj.survey)}:{}),phoneIp:typeof obj.phoneIp==='string'?obj.phoneIp:'',computerNumber:typeof obj.computerNumber==='string'?obj.computerNumber:'',extensionNumber:typeof obj.extensionNumber==='string'?obj.extensionNumber:'',employee:typeof obj.employee==='string'?obj.employee:'',...desk,chair:obj.chair===true,finish:['oak','walnut'].includes(obj.finish)?obj.finish:'pale',
     ...(['left','right'].includes(extension)?{extension}:{}),devices};
 }
 const outletUses=['Сеть','Электропитание','Сеть и питание','Телефония'];
@@ -1143,6 +1143,7 @@ function restorePrinters(layout){
     if(item.stand===true){printer.stand=true;printer.profile=readProfile(item.profile,standProfile())||standProfile()}
     for(const key of ['customName','model','cartridges',...recordKeys])printer[key]=typeof item[key]==='string'?item[key]:'';
     for(const key of ['checkedOn','checkedBy'])if(typeof item[key]==='string'&&item[key])printer[key]=item[key];
+    if(!printer.stand&&item.survey)printer.survey=readSurvey(item.survey);
     if(siteById.get(item.publicRoom)?.kind==='room'&&siteById.get(item.publicRoom).floor===floor)printer.publicRoom=item.publicRoom;
   }
 }
@@ -1246,7 +1247,7 @@ function registerSeat(room,id,x,y,angle,template){
 }
 const layoutKey='office-atlas.workstations.v1';
 let committed={rev:0,rows:[]},editing=false,editLevel='basic',activeRoom='',foundPC=null;
-let stock=[],seatView={};
+let stock=[],seatView={},surveyReturn=null;
 const editUndo=[],editRedo=[];
 let editActionBefore=null,restoringEditState=false;
 const HISTORY_LIMIT=100;
@@ -2206,6 +2207,10 @@ function renderInspector(){
   head.append(back);panel.replaceChildren(head);
   const feedback=dom('div',el('.status').textContent,'panel-feedback');
   feedback.hidden=!feedback.textContent;head.append(feedback);
+  if(surveyReturn&&surveyReturn.targetId===o?.id){
+   const {roomId,id,reviewer,scope}=surveyReturn;
+   panel.append(action('← К обходу кабинета',()=>{surveyReturn=null;renderInspector();openRoomSurvey(siteById.get(roomId),id,reviewer,scope)},'survey-return'));
+  }
   if(visitIndex)panel.prepend(action('← '+(visits[visitIndex-1]?.list?'К результатам':'Назад'),goBack));
   if(o?.room&&siteById.has(o.room))panel.append(action('Этаж '+o.floor+'  /  Кабинет '+roomLabel(siteById.get(o.room)),()=>choose(siteById.get(o.room),true)));
   if(o?.kind==='room')roomCheck(panel,o);
@@ -5434,6 +5439,7 @@ function networkFields(parent,p){
  box.addEventListener('input',check);check();if(warning.textContent)box.open=true;
 }
 function roomCheck(panel,o){
+ panel.append(action('Обход кабинета',()=>openRoomSurvey(o),'survey-start'));
  const box=detailsBox(panel,'Обследование · '+(checks[o.id]?.stage||'Не обследован'));
  const entry=checks[o.id]||{};
  dataField(box,entry,'department','Отдел для справочника сотрудников');
@@ -6649,8 +6655,242 @@ function guide(){
  'Сначала примените изменения в открытом окне. Затем сохраните карту кнопкой «Сохранить» или Ctrl+S. Справочник для сотрудников публикуется отдельно.']:['Вам доступен просмотр. Для исправления данных обратитесь к администратору.'])])steps.append(dom('li',t));
  dlg.append(steps,action('Найти на карте',()=>{dlg.close();compact();query.focus();query.select()},'primary-action'));
 }
+// The result belongs to the visited place, independently of device and port checks.
+function surveyToday(){
+ const date=new Date();
+ return new Date(date-date.getTimezoneOffset()*60000).toISOString().slice(0,10);
+}
+function readSurvey(raw){
+ const text=(v,n)=>typeof v==='string'?v.slice(0,n):'';
+ const by=text(raw?.by,80),note=text(raw?.note,500);
+ const date=typeof raw?.date==='string'&&/^\d{4}-\d\d-\d\d$/.test(raw.date)&&Number.isFinite(Date.parse(raw.date))&&new Date(raw.date).toISOString().slice(0,10)===raw.date&&raw.date<=surveyToday()?raw.date:'';
+ const status=by.trim()&&date&&(raw?.status==='checked'||raw?.status==='issue'&&note.trim())?raw.status:'pending';
+ return {status,date,by,note};
+}
+function surveyStatus(o){return (o.profile||o).survey?.status||'pending'}
+function surveyObjects(room){
+ if(!room)return [];
+ const order=o=>isStand(o)||o.kind==='printer'?1:0;
+ return [...seats(),...floorPrinters()].filter(o=>locationRoom(o)===room)
+  .sort((a,b)=>order(a)-order(b)||a.id.localeCompare(b.id,'ru',{numeric:true}));
+}
+function surveyInventory(parent,o,open){
+ const isDesk=o.kind==='seat'&&!isStand(o),p=o.profile;
+ const items=p?.devices||[o],links=linksTo(o);
+ const summary=dom('div',null,'survey-facts');
+ if(isDesk){
+  const name=p.employee?.trim()||'Сотрудник не указан',phone=extensionOf(p);
+  summary.append(dom('strong',name),dom('span',phone?'Доб. '+phone:'Нет добавочного'));
+ }
+ if(isDesk&&legacyComputer(o)){
+  const legacy=dom('div',null,'survey-legacy');
+  legacy.append(dom('span',['ПК места',p.computerNumber,p.ip].filter(Boolean).join(' · ')));
+  if(editing)legacy.append(action('Связать ПК с устройством',()=>open(o,'legacy'),'survey-reconcile'));
+  else legacy.append(dom('span','Требуется сверка ПК'));
+  summary.append(legacy);
+ }
+ const pcs=items.filter(isComputer).map(d=>d.number||d.asset||'Без имени');
+ if(isDesk&&pcs.length&&!legacyComputer(o))summary.append(dom('span','ПК · '+pcs.join(', '),'survey-pcs'));
+ const networkLinks=links.filter(({p})=>p.kind==='Сеть');
+ for(const {o:socket,p:port} of networkLinks){
+  const wire=dom('div',null,'survey-endpoint');
+  const name=[port.label,port.switchName||'Коммутатор не указан',port.switchPort?'порт '+port.switchPort:'Порт не указан'].join(' → ');
+  wire.append(action(name,()=>open(socket,'port',port.id)));
+  if(port.switchPort)wire.append(copyButton(port.switchPort,'порт коммутатора'));
+  summary.append(wire);
+ }
+ if(!networkLinks.length)summary.append(dom('small','Сеть · привязка не указана','survey-pcs'));
+ parent.prepend(summary);
+ const equipment=detailsBox(parent,'Техника · '+items.length,true);
+ if(!items.length)equipment.append(dom('small','Устройства не внесены.'));
+ for(const d of items){
+  const name=d===o?o.model||'Принтер':deviceTitle(o,d);
+  const button=action('',()=>open(o,'device',d.id),'survey-device');
+  button.append(dom('b',name),dom('span',[d.number,d.model!==name&&d.model,d.asset&&'Инв. '+d.asset,d.serial&&'Сер. '+d.serial,d.ip].filter(Boolean).join(' · ')||'Открыть карточку'));
+  equipment.append(button);
+ }
+ const network=detailsBox(parent,'Подключения · '+links.length,true);
+ if(!links.length)network.append(dom('small','Нет привязок. Фактическое подключение нужно проверить.'));
+ for(const {o:socket,p:port} of links){
+  const b=action('',()=>open(socket,'port',port.id),'survey-wire');
+  const line=[port.kind,objectTitle(socket),port.label,connectionPath(o,port.to)].filter(Boolean).join(' → ');
+  const sw=port.kind==='Сеть'?[port.panel,port.patch,port.switchName||'Коммутатор не указан',port.switchPort&&'порт '+port.switchPort].filter(Boolean).join(' → '):'';
+  b.append(dom('b',line),dom('span',[sw,port.verified?'Проверка порта · '+port.verified:'Нет даты проверки порта',switchConflict(port)&&'Повтор порта'].filter(Boolean).join(' · ')));
+  network.append(b);
+ }
+ if(isDesk)network.append(action('Открыть сеть места',()=>open(o,'network'),'survey-network'));
+}
+function openRoomSurvey(room,chosenId='',reviewer='',initialScope=''){
+ const allowed=!hosted||hosted.role==='admin';
+ const selected=selectedObject(),current=room||(selected?.kind==='room'?selected:selected&&locationRoom(selected));
+ const rooms=roomSites.filter(r=>r===current||surveyObjects(r).length)
+  .sort((a,b)=>a.floor-b.floor||roomLabel(a).localeCompare(roomLabel(b),'ru',{numeric:true}));
+ const dlg=toolDialog('Обход кабинета');dlg.classList.add('room-survey');
+ const roomName=dom('span',null,'survey-room-name');
+ dlg.querySelector('h3').append(roomName);
+ const toolbar=dom('div',null,'survey-tools'),picker=dom('select'),meter=dom('div',null,'survey-progress');
+ picker.dataset.survey='room';picker.setAttribute('aria-label','Выбрать кабинет');
+ for(const r of rooms)picker.add(new Option(r.floor+' этаж · '+roomLabel(r),r.id));
+ picker.value=(current||rooms[0])?.id||'';
+ const body=dom('div',null,'survey-body'),aside=dom('div',null,'survey-queue'),list=dom('div',null,'survey-list');
+ const detail=dom('div',null,'survey-detail'),filter=dom('select');
+ filter.setAttribute('aria-label','Фильтр по результату обхода');
+ const names={pending:'Не проверено',checked:'Проверено',issue:'Есть расхождение'};
+ filter.add(new Option('Все объекты',''));
+ for(const [key,name] of Object.entries(names))filter.add(new Option(name,key));
+ const notice=dom('div',null,'survey-message');notice.setAttribute('role','status');
+ toolbar.append(picker,meter);aside.append(filter,list);body.append(aside,detail);dlg.append(toolbar,notice,body);
+ let entries=[],active=null,saving=false;
+ function refreshList(){
+  const before=list.scrollTop;
+  const count=k=>entries.filter(o=>surveyStatus(o)===k).length;
+  const progress=dom('progress');progress.max=entries.length||1;progress.value=count('checked');
+  const text='Проверено '+progress.value+' из '+entries.length;
+  progress.setAttribute('aria-label',text);
+  meter.replaceChildren(dom('b',text),dom('span','Расхождений · '+count('issue')),progress);
+  list.replaceChildren();
+  for(const shared of [false,true]){
+   const group=entries.filter(o=>Boolean(isStand(o)||o.kind==='printer')===shared&&(!filter.value||surveyStatus(o)===filter.value));
+   if(!group.length)continue;
+   const checked=group.filter(o=>surveyStatus(o)==='checked').length;
+   list.append(dom('h4',(shared?'Тумбы и принтеры':'Рабочие места')+' · '+(filter.value?'':checked+' из ')+group.length));
+   for(const o of group){
+    const result=surveyStatus(o),b=action('',()=>view(o,true),'survey-place');
+    b.dataset.place=o.id;b.dataset.result=result;b.setAttribute('aria-current',String(o===active));
+    const caption=shared?customName(o)||o.model||o.profile?.devices.map(d=>d.name||d.model||d.printerKind).filter(Boolean).join(', '):o.profile.employee;
+    b.append(dom('b',shared?objectCode(o):o.id),dom('small',names[result]));
+    if(caption)b.append(dom('span',caption));
+    list.append(b);
+   }
+  }
+  if(!list.childElementCount)list.append(dom('p',entries.length?'Нет объектов с таким результатом.':'Здесь пока нет рабочих мест или принтеров. Выберите другой кабинет.'));
+  list.scrollTop=before;
+ }
+ function showList(){
+  dlg.classList.remove('at-place');
+  const row=list.querySelector('[aria-current=true]')||filter;
+  row.focus({preventScroll:true});row.scrollIntoView({block:'nearest'});
+ }
+ function open(target,tab,id){
+  if(saving)return;
+  if(siteById.get(target.id)!==target){reload(active.id,true);notice.textContent='Карта обновилась. Проверьте выбранное место.';return}
+  surveyReturn={roomId:picker.value,id:active.id,targetId:target.id,reviewer,scope:filter.value};
+  dlg.close();if(routing)routeMode(false);
+  if(tab==='port'){goToPort(target,id);return}
+  choose(target,editing);selectedUnit=id||0;renderInspector();
+  if(tab==='legacy'){reconcilePC(target);return}
+  if(tab==='network')el('.seat-tabs')?.children[2].click();
+ }
+ function start(){
+  if(!allowed||editing)return;
+  const resume=()=>{if(dlg.open&&editing)reload(active?.id,dlg.classList.contains('at-place'),filter.value)};
+  if(!hosted)editLogin.addEventListener('close',resume,{once:true});
+  el('[data-edit=start]').click();
+  if(hosted)resume();
+ }
+ function view(o,focus=false){
+  active=o;dlg.applyDraft=null;refreshList();detail.replaceChildren();notice.textContent='';
+  dlg.classList.toggle('at-place',!!o&&focus);
+  if(!o){detail.append(dom('p','Выберите объект в списке.'));return}
+  const info=dom('div',null,'survey-content'),footer=dom('div',null,'survey-footer');
+  const heading=dom('div',null,'survey-heading'),title=dom('h4',objectTitle(o));
+  title.tabIndex=-1;
+  heading.append(action('← Список',showList,'survey-back'),title,action('Карточка',()=>open(o),'survey-open'));
+  detail.append(heading,info,footer);
+  const saved=(o.profile||o).survey;
+  const previous=saved?[names[saved.status],saved.by,saved.date,saved.note].filter(Boolean).join(' · '):'Обход ещё не проводился.';
+  if(editing&&allowed){
+   const form=dom('form',null,'survey-form'),choices=dom('fieldset');
+   const by=dom('input'),date=dom('input'),note=dom('textarea');
+   const who=dom('div',null,'survey-who');
+   by.dataset.survey='by';by.value=saved?.by||reviewer;by.placeholder='Имя или инициалы';by.maxLength=80;
+   date.dataset.survey='date';date.type='date';date.max=surveyToday();date.value=saved?.date||date.max;
+   note.dataset.survey='note';note.rows=2;note.maxLength=500;note.value=saved?.note||'';
+   note.placeholder='Что нужно уточнить или исправить';
+   choices.append(dom('legend','Результат обхода'));
+   for(const key of ['checked','issue','pending']){
+    const label=dom('label'),radio=dom('input');
+    radio.type='radio';radio.name='survey-status';radio.value=key;radio.checked=surveyStatus(o)===key;
+    label.dataset.result=key;label.append(radio,dom('span',names[key]));choices.append(label);
+   }
+   field(who,'Кто проверил',by);field(who,'Дата',date);
+   form.append(choices,who);field(form,'Примечание',note);
+   info.append(form);
+   const button=action('Сохранить и далее',()=>form.requestSubmit(),'primary-action survey-next');
+   const hint=dom('small','Сохраняется весь черновик карты. Даты сверки техники и портов не меняются.');
+   footer.append(hint,button);
+   function write(){
+    if(saving||!editing||siteById.get(o.id)!==o)return false;
+    const status=choices.querySelector('input:checked').value;
+    const required=status!=='pending';
+    date.required=by.required=required;note.required=status==='issue';
+    by.setCustomValidity(required&&!by.value.trim()?'Укажите, кто проверил место.':'');
+    note.setCustomValidity(note.required&&!note.value.trim()?'Опишите расхождение.':'');
+    const value=readSurvey({status,date:date.value,by:by.value,note:note.value});
+    const changed=surveyStatus(o)!==value.status;
+    (o.profile||o).survey=value;
+    if(by.value.trim())reviewer=by.value.trim();
+    const missing=!by.value.trim()?'Укажите, кто проверил место.':!value.date?'Проверьте дату обхода.':'Опишите расхождение в примечании.';
+    notice.textContent=status!==value.status?missing+' Пока объект отмечен как непроверенный.':'';
+    if(changed)refreshList();
+    return true;
+   }
+   form.oninput=write;
+   form.onsubmit=async e=>{
+    e.preventDefault();
+    if(!write()||!form.reportValidity())return;
+    finishEditAction();trackDraft();
+    const scope=filter.value;
+    const next=entries.slice(entries.indexOf(o)+1).find(item=>!scope||surveyStatus(item)===scope)?.id;
+    saving=true;dlg.setAttribute('aria-busy','true');
+    const controls=[...dlg.querySelectorAll('button,input,select,textarea')].filter(b=>!b.disabled);
+    controls.forEach(b=>b.disabled=true);button.textContent='Сохранение…';
+    let ok=false;
+    try{
+     const result=await el('[data-edit=commit]').onclick();
+     ok=result!==false&&!editing;
+     if(!ok)notice.textContent='Черновик не сохранён. '+(el('.status').textContent||'Попробуйте ещё раз.');
+    }catch(err){notice.textContent='Не удалось сохранить. '+err.message}
+    finally{
+     saving=false;dlg.removeAttribute('aria-busy');controls.forEach(b=>b.disabled=false);button.textContent='Сохранить и далее';
+    }
+    if(!ok){button.focus();return}
+    if(next&&siteById.has(next)){
+     startEditing();reload(next,true,scope);notice.textContent='Сохранено · '+objectCode(o);
+    }else{
+     reload(o.id,false);showList();notice.textContent='Сохранено. Конец списка. Проверьте расхождения и пропущенные места.';
+    }
+   };
+   dlg.applyDraft=()=>{
+    if(!form.getClientRects().length){notice.textContent='Выберите объект в списке, чтобы сохранить результат.';return}
+    if(!saving)form.requestSubmit();
+   };
+  }else{
+   info.append(dom('p',previous,'survey-result'));
+   if(allowed)footer.append(dom('small','Сверьте место, технику и подключения.'),action('Начать обход',start,'primary-action survey-begin'));
+   else footer.append(dom('small','Только просмотр. Изменить результат может администратор.'));
+  }
+  surveyInventory(info,o,open);
+  if(focus){
+   title.focus({preventScroll:true});
+   list.querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest'});
+  }
+ }
+ function reload(id,focus=false,scope=''){
+  const r=siteById.get(picker.value);
+  roomName.textContent=r?' · '+roomLabel(r):'';
+  entries=surveyObjects(r);
+  filter.value=scope;
+  view(entries.find(o=>o.id===id)||entries.find(o=>surveyStatus(o)===(scope||'pending'))||entries[0],focus);
+ }
+ dlg.oncancel=e=>{if(saving)e.preventDefault()};
+ picker.onchange=()=>reload();
+ filter.onchange=()=>view(entries.find(o=>!filter.value||surveyStatus(o)===filter.value));
+ reload(chosenId,!!chosenId,initialScope);
+}
 function reviewQueue(){
  const dlg=toolDialog('Проверка данных'),rows=inventoryList();dlg.classList.add('review-dialog');
+ dlg.append(action('Обход кабинета',()=>{dlg.close();compact();openRoomSurvey()},'primary-action survey-start'));
  dlg.append(dom('p','Выберите строку, чтобы открыть соответствующий список. Одно устройство может попасть в несколько списков.'));
  const group=title=>{dlg.append(dom('h4',title));const box=dom('div',null,'audit-rows');dlg.append(box);return box};
  function item(box,title,n,open){
@@ -7053,6 +7293,101 @@ toolsStyle.textContent+=`
 #office-atlas .device-layout button svg{display:block;width:min(60%,22px);height:min(75%,22px);pointer-events:none}
 #office-atlas .device-layout button:active{cursor:grabbing}
 #office-atlas .device-layout button:focus-visible{outline:2px solid #1265df;outline-offset:-2px}
+`;
+toolsStyle.textContent+=`
+#office-atlas[data-theme][data-design] dialog.room-survey[open]{
+ --survey-good:light-dark(#09664e,#6fdfb5);--survey-warn:light-dark(#904606,#ffbd72);--survey-accent:light-dark(#1758b6,#9ac7ff);
+ display:flex;flex-direction:column;width:min(1000px,96vw);max-width:96vw;height:min(810px,94dvh);max-height:94dvh;overflow:hidden;padding:0;
+ & .atlas-top{position:static;margin:0;padding:12px 18px}
+ & :is(h4,p){margin:0}
+ & :is(button,select,input,textarea){font:inherit;line-height:1.35}
+ & button{white-space:normal;overflow-wrap:anywhere}
+ & :is(select,input,textarea){padding:8px 10px}
+ & :is(select,input,textarea,.survey-body>*,.survey-body *:not(svg)){min-width:0;box-sizing:border-box}
+ & :is(.survey-tools,.survey-body){display:grid;grid-template-columns: minmax(245px,32%) minmax(0,1fr)}
+ & .survey-tools{align-items:center;padding:12px 18px;gap:18px;border-bottom:1px solid var(--line)}
+ & select{text-overflow:ellipsis}
+ & .survey-progress{display:grid;grid-template-columns:1fr auto;gap:5px;color:var(--soft);font-size:.93em}
+ & .survey-progress b{color:inherit}
+ & progress{grid-column:1/-1;width:100%;height:7px;appearance:none;border:none;border-radius:5px;overflow:hidden;background:var(--line)}
+ & progress::-webkit-progress-bar{background:var(--line)}
+ & progress::-webkit-progress-value{background:var(--survey-good)}
+ & .survey-message:not(:empty){padding:8px 18px;background:color-mix(in srgb,var(--survey-accent) 9%,transparent);color:var(--survey-accent);max-height:16dvh;overflow:auto;overflow-wrap:anywhere}
+ & .survey-body{flex:1;min-height:0}
+ & .survey-queue{display:flex;flex-direction:column;gap:8px;padding:14px 12px 0;border-right:1px solid var(--line)}
+ & :is(.survey-queue,.survey-detail){min-height:0}
+ & .survey-list{overflow:auto;padding:0 4px 12px;scrollbar-width:thin;scroll-padding-block:6px}
+ & .survey-list h4{font-size:.9em;color:var(--soft);margin:12px 0 6px}
+ & .survey-place{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 8px;padding:10px 9px;border:1px solid transparent;border-bottom-color:var(--line);width:100%;text-align:left;background:transparent;box-shadow:none}
+ & .survey-place span{grid-column:1/-1;color:var(--soft);text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+ & .survey-place small{font-size:.85em;color:var(--soft)}
+ & .survey-place[aria-current=true]{border-color:var(--survey-accent);background:color-mix(in srgb,var(--survey-accent) 8%,transparent)}
+ & [data-result=issue] small{color:var(--survey-warn)}
+ & [data-result=checked] small{color:var(--survey-good)}
+ & .survey-detail{display:flex;flex-direction:column;overflow-wrap:anywhere}
+ & .survey-heading,& .survey-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px}
+ & .survey-heading{border-bottom:1px solid var(--line)}
+ & .survey-heading h4{font-size:1.12em;overflow:auto;max-height:9dvh}
+ & .survey-heading h4:focus{outline:none}
+ & .survey-room-name{display:none}
+ & .survey-heading button,& .survey-footer button{flex:none}
+ & .survey-back{display:none}
+ & .survey-content{min-height:0;overflow:auto;flex:1;padding:12px 18px 18px;scrollbar-width:thin}
+ & .survey-footer{border-top:1px solid var(--line)}
+ & .survey-footer small{color:var(--soft);line-height:1.4}
+ & .survey-footer button{padding:10px 18px;min-height:44px}
+ & .survey-form{display:grid;gap:10px}
+ & .survey-form fieldset{border:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:6px}
+ & legend{padding:0 0 6px;font-weight:650}
+ & .survey-form fieldset label{display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;cursor:pointer;position:relative;border:1px solid var(--line);border-radius:8px;padding:6px;line-height:1.3}
+ & .survey-form fieldset input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+ & .survey-form label:has(input:focus-visible){outline:3px solid var(--survey-accent);outline-offset:2px}
+ & .survey-form fieldset label:has(:checked){font-weight:650;color:var(--selected,var(--survey-accent));border-color:currentColor;background:color-mix(in srgb,currentColor 8%,transparent)}
+ & .survey-form [data-result=issue]{--selected:var(--survey-warn)}
+ & .survey-form [data-result=checked]{--selected:var(--survey-good)}
+ & .survey-form .stack{margin:0;font-size:.94em}
+ & .survey-who{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+ & .survey-form textarea{resize:vertical;max-width:100%}
+ & .survey-result{padding-bottom:10px;white-space:pre-line}
+ & .survey-facts:not(:empty){display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px 12px;padding:0 0 10px;border-bottom:1px solid var(--line);margin-bottom:12px}
+ & .survey-pcs{flex:1 0 100%;color:var(--soft)}
+ & .survey-endpoint{display:flex;align-items:center;gap:8px;justify-content:space-between;width:100%}
+ & .survey-endpoint button:first-child{padding:2px 0;text-align:left;border:0;box-shadow:none;color:var(--survey-accent);background:transparent;font-weight:600}
+ & .survey-endpoint .copy-value{flex:none}
+ & .survey-legacy{width:100%;display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:4px;color:var(--survey-warn)}
+ & .atlas-card{padding:8px 12px}
+ & :is(.survey-device,.survey-wire){display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr);gap:4px 8px;text-align:left;width:100%;border:none;border-top:1px solid var(--line);border-radius:0;padding:8px 4px;background:transparent;box-shadow:none}
+ & .survey-device b,& .survey-wire b{color:var(--survey-accent);font-weight:600}
+ & .survey-wire{grid-template-columns:minmax(0,1fr)}
+ & .survey-device span,& .survey-wire span{color:var(--soft)}
+ @media(max-width:700px){
+  width:calc(100vw - 12px);max-width:calc(100vw - 12px);height:calc(100dvh - 16px);max-height:calc(100dvh - 16px);--pad:12px;
+  & :is(.atlas-top,.survey-heading,.survey-footer,.survey-content,.survey-tools){padding:10px 12px}
+  & :is(select,input,textarea){font-size:16px}
+  & button,& select{min-height:44px}
+  & .survey-tools,& .survey-body{grid-template-columns:minmax(0,1fr);gap:6px}
+  & .survey-queue{border-right:0;padding-top:8px}
+  & .survey-heading{gap:6px}
+  & .survey-heading h4{font-size:1em}
+  & .survey-heading button{padding:6px;font-size:.9em}
+  & .survey-back{display:block}
+  & .survey-footer{display:grid;gap:6px}
+  & .survey-footer button{width:100%}
+  & .survey-form fieldset label{font-size:.9em;padding:5px}
+  & .survey-who{gap:8px;grid-template-columns:minmax(0,1fr) minmax(136px,1fr)}
+  & .survey-who input{padding:6px}
+  &.at-place .survey-queue,&:not(.at-place) .survey-detail{display:none}
+  &.at-place .survey-tools select{display:none}
+  &.at-place .survey-room-name{display:inline}
+  & .atlas-top h3{max-height:9dvh;overflow:auto;font-size:1.1em}
+  & .survey-facts .survey-endpoint :is(button,.copy-value){min-height:38px}
+ }
+ @media(max-height:560px){
+  & .survey-body,& .survey-detail,& .survey-queue,& .survey-content,& .survey-list{overflow:visible}
+  & .survey-footer{position:sticky;background:var(--sheet);bottom:0}
+  overflow:auto;display:block;
+ }
+}
 `;
 root.append(toolsStyle);
 new ResizeObserver(draw).observe(canvas);update();
