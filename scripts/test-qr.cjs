@@ -4,7 +4,7 @@ const fs=require('node:fs'),run=require('./browser-probe.cjs');
 const html=fs.readFileSync('office-map.html','utf8');
 const start=html.indexOf('(function officeAtlas(){'),end=html.indexOf('</script>',start);
 if(start<0||end<0)throw Error('Missing map startup');
-const boot=html.slice(start,end).replace(/\}\)\(\);\s*$/,'window.qrState={id:state.selection,unit:selectedUnit};})();');
+const boot=html.slice(start,end).replace(/\}\)\(\);\s*$/,'window.qrState={id:state.selection,unit:selectedUnit,ready:confirmBox.open,start:()=>routeStart?.lobby&&routeStart.floor,confirm:()=>accept.click(),cancel:()=>decline.click()};})();');
 function checkCodes(boot){
  const errors=[],check=(v,label)=>{if(!v)errors.push(label)};
  const origin='https://example.invalid',room='4-r0',seat='400-01',other='400-02';
@@ -24,6 +24,11 @@ function checkCodes(boot){
    const report=win.qrState;if(!report)throw Error('Map did not start for '+target);
    report.status=doc.querySelector('.status').textContent;
    report.stock=!!doc.querySelector('dialog[open]')?.textContent.includes('Склад');
+   if(target.startsWith('lift=')){
+    check(!report.start(),'lift chosen without confirmation');
+    if(report.ready){if(print==='confirm')report.confirm();else report.cancel()}
+    report.lift=report.start();return report;
+   }
    if(print){
     const button=[...doc.querySelectorAll('.inspector button')].find(b=>b.textContent===print);
     if(!button)throw Error('Missing '+print);
@@ -44,6 +49,12 @@ function checkCodes(boot){
  const unicode='seat='+encodeURIComponent('ТЕСТ-Ф02');
  check(scan(unicode).id===other,'encoded UID');
  check(scan('room='+room).id===room,'room scan');
+ for(const n of [3,4,5]){
+  const opened=scan('lift='+n,layout,'confirm');
+  check(opened.ready&&opened.lift===n,'start from lift '+n);
+ }
+ check(!scan('lift=3').lift,'ignore lift prompt');
+ for(const id of ['','9','3.0','3&room=4-r0','03'])check(!scan('lift='+id).ready,'invalid lift '+id);
  applyLayout(layout);
  startEditing();choose(siteById.get(seat),true);
  const field=el('[data-record=employee]');field.value='TEST';field.dispatchEvent(new Event('input',{bubbles:true}));

@@ -82,7 +82,10 @@ async function load(s) {
     try{plans=JSON.parse(doc.fields.json.stringValue)}
     catch{throw new AccessIssue('Не удалось открыть справочник. Попросите ИТ проверить публикацию.')}
     const view=document.createElement('section');view.id='staff';
-    showDirectory(view,plans,'Обновлено '+new Date(doc.updateTime).toLocaleString('ru'),{origin:location.origin,room:new URLSearchParams(location.hash.slice(1)).get('room')});
+    const target=new URLSearchParams(location.hash.slice(1,450));
+    showDirectory(view,plans,'Обновлено '+new Date(doc.updateTime).toLocaleString('ru'),{
+      origin:location.origin,room:target.get('room'),lift:target.get('lift')
+    });
     frame.hidden=true;$('workspace').append(view);document.querySelector('header').hidden=false;
     $('role').textContent='Сотрудник';$('gate').hidden=true;$('workspace').hidden=false;return;
   }
@@ -298,8 +301,18 @@ window.addEventListener('message',async e=>{
     }
     if(e.data.type==='atlas-export'){
       const csv=typeof e.data.csv==='string';
-      const url=URL.createObjectURL(new Blob([csv?e.data.csv:JSON.stringify(e.data.layout)],{type:csv?'text/csv;charset=utf-8':'application/json'}));
-      const a=document.createElement('a');a.href=url;a.download=csv?'atlas.csv':'atlas-'+s.base.rev+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+      let file,name;
+      if(e.data.kind==='lift'){
+        const {floor,image}=e.data;
+        if(![3,4,5].includes(floor)||!(image instanceof Blob)||image.type!=='image/png'||!image.size||image.size>1024*1024)
+          throw Error('Не удалось подготовить табличку для печати.');
+        file=image;name='atlas-lift-'+floor+'.png';
+      }else{
+        file=new Blob([csv?e.data.csv:JSON.stringify(e.data.layout)],{type:csv?'text/csv;charset=utf-8':'application/json'});
+        name=csv?'atlas.csv':'atlas-'+s.base.rev+'.json';
+      }
+      const url=URL.createObjectURL(file),a=document.createElement('a');
+      a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
       port.postMessage({ok:true});return;
     }
     const {layout,base}=e.data;

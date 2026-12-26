@@ -47,12 +47,25 @@ const probe=`
   registry();find('Скачать выборку CSV').click();find('Закрыть').click();
   await staffDialog();
   if(!find('Опубликовать').disabled||!find('Снять с публикации').disabled)throw Error('publication guards');
+  if(el('dialog[open] .lift-codes'))throw Error('lift codes without a publication');
   find('Посмотреть глазами').click();
   await until(()=>!find('Опубликовать').disabled,'preview unlock');
   parent.postMessage({test:'CLOSE_PREVIEW'},hosted.origin);
   find('Опубликовать').click();if(!confirmBox.open)throw Error('publish confirmation');accept.click();
   await until(()=>find('Снять с публикации')&&!find('Снять с публикации').disabled,'publish refresh');
   if(!root.querySelector('dialog[open]').textContent.includes('Содержимое совпадает'))throw Error('same directory incorrectly marked stale');
+  const lifts=el('dialog[open] .lift-codes');
+  if(!lifts)throw Error('lift codes for published directory');
+  lifts.click();
+  const poster=el('dialog.lift-poster[open]'),floorSelect=poster.querySelector('select');
+  for(const n of [3,4,5]){
+   floorSelect.value=String(n);floorSelect.dispatchEvent(new Event('change'));
+   const img=poster.querySelector('img'),url=poster.querySelector('input').value;
+   if(!img?.src.startsWith('data:image/png;base64,')||url!==hosted.origin+'/#lift='+n)throw Error('lift QR '+n);
+  }
+  poster.querySelector('.save-sign').click();
+  await until(()=>poster.querySelector('[role=status]').textContent.includes('Печать')||poster.querySelector('[role=status]').textContent.includes('Скачивание'),'prepare QR download');
+  poster.close();
   const checkPlans=staffPlans(),draft=structuredClone(checkPlans);
   const checkStatus=plans=>hostRequest('atlas-directory',{mode:'status',rev:committed.rev,plans});
   if((await checkStatus(checkPlans)).changed!==false)throw Error('projection rounding');
@@ -164,16 +177,22 @@ window.addEventListener('message',async e=>{
  let result=e.data.test;
  if(result==='PASS')try{
   if(opened.join()!==['IT-002','123','ABC-99','Z'.repeat(80)].map(id=>'https://tickets.invalid/#/card/'+id).join())throw Error('ticket URLs');
-  if(!downloads.includes('atlas.csv')||!downloads.includes('atlas-2.json'))throw Error('export controls');
+  if(!downloads.includes('atlas.csv')||!downloads.includes('atlas-2.json')||!downloads.includes('atlas-lift-5.png'))throw Error('export controls');
   if(!document.querySelector('#preview svg'))throw Error('preview missing');
   document.querySelector('#preview button').click();document.getElementById('logout').click();
   const f=document.querySelector('form');
   if(f.username.value||f.password.value||f.password.type!=='password'||f.querySelector('details').open)throw Error('login details visible after logout');
+  history.replaceState(null,'','#lift=3');
   f.username.value='staff@example.invalid';f.password.value='test';f.requestSubmit();
   for(let i=0;i<100&&!document.getElementById('staff');i++)await new Promise(r=>setTimeout(r,40));
   const view=document.getElementById('staff'),q=view.querySelector('input');
+  const lift=view.querySelector('.way-lift');
+  if(!lift||lift.querySelector('select').value!=='3')throw Error('lift link lost on sign in');
+  lift.querySelector('button').click();
   q.value='513';q.dispatchEvent(new Event('input'));view.querySelector('.way-list button').click();
   if(!view.querySelector('.way-info').textContent.includes('513')||!view.querySelector('polyline')||document.querySelector('iframe').hasAttribute('srcdoc'))throw Error('staff navigation');
+  if(view.querySelector('.way-info select').value!=='3')throw Error('route must start at the scanned lift');
+  history.replaceState(null,'',location.pathname);
   q.value='1234';q.dispatchEvent(new Event('input'));view.querySelector('.way-list button').click();
   if(view.querySelector('a')?.getAttribute('href')!=='tel:1234')throw Error('extension');
   q.value='принтер';q.dispatchEvent(new Event('input'));view.querySelector('.way-list button').click();

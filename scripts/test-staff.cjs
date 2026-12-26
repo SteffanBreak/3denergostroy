@@ -14,7 +14,7 @@ function staff(css){
  const original=JSON.stringify(plans);
  const by=(e,t)=>[...e.querySelectorAll('button')].find(b=>b.textContent===t);
  const box=e=>e.getBoundingClientRect();
- function open(w,h,id='',data=plans){
+ function open(w,h,id='',data=plans,lift){
   const frame=document.createElement('iframe');frame.width=w;frame.height=h;document.body.append(frame);
   const win=frame.contentWindow,doc=win.document,s=doc.createElement('script'),style=doc.createElement('style');
   s.textContent=[directoryData,between,showDirectory].join('\n');style.textContent=css;doc.head.append(style,s);
@@ -24,7 +24,7 @@ function staff(css){
   // Match the host: the login input stays focused until the directory is mounted.
   const gate=doc.createElement('input'),mount=view.parentNode,tasks=[],defer=win.queueMicrotask;
   view.remove();doc.body.append(gate);gate.focus();win.queueMicrotask=fn=>tasks.push(fn);
-  try{win.showDirectory(view,data,'Обновлено 01.01.2026, 12:00:00',{origin,room:new URLSearchParams(qr.hash.slice(1)).get('room')})}
+  try{win.showDirectory(view,data,'Обновлено 01.01.2026, 12:00:00',{origin,room:new URLSearchParams(qr.hash.slice(1)).get('room'),lift})}
   catch(e){frame.remove();throw e}
   mount.append(view);gate.hidden=true;win.queueMicrotask=defer;for(const fn of tasks)fn();gate.remove();
   const get=sel=>view.querySelector(sel),q=get('input'),list=get('.way-list'),info=get('.way-info');
@@ -37,6 +37,74 @@ function staff(css){
  }
  // The public plan may contain only rooms. A hidden category bar must not reserve a row.
  const bare=staffPlans().map(f=>({...f,places:f.places.filter(p=>p.kind==='room')}));
+ // A scanned lift is only a suggestion. Keep the room link and ordinary visits unchanged.
+ for(const [id,lift,data] of [['',undefined],['',''],['','03'],['',3],['','3 '],['','6'],['','3',bare.slice(1)],[destination.roomId,'3'],['3-r999','4']]){
+  const app=open(390,844,id,data,lift);
+  check(!app.get('.way-lift'),'unexpected lift prompt '+id+' '+lift);
+  if(id===destination.roomId)check(app.get('.way-route select')?.value==='5'&&!app.info.textContent.includes('Поднимитесь'),'room QR takes precedence');
+  app.close();
+ }
+ for(const [w,h,lift] of [[320,568,'3'],[390,844,'4'],[568,320,'5'],[768,800,'4'],[1280,800,'3']]){
+  const app=open(w,h,'',plans,lift),{doc,q,view,list,info,get,click,search,key}=app;
+  const panel=get('.way-lift'),accept=panel&&by(panel,'Да, к поиску');
+  check(accept&&doc.activeElement===accept&&!get('polyline'),'lift not offered before search '+w);
+  if(!accept){app.close();continue}
+  const start=panel.querySelector('select'),route=()=>info.querySelector('select'),steps=()=>get('.way-steps')?.textContent;
+  const change=value=>{start.value=value;start.dispatchEvent(new Event('change'))};
+  check(start.value===lift&&box(accept).bottom<=h&&panel.scrollWidth<=panel.clientWidth+1,'suggested lift '+w);
+  check(get('.way-title strong').textContent===lift+' этаж','QR and floor preview disagree '+w);
+  if(lift==='4')change('3');
+  click(accept);
+  check(doc.activeElement===q&&get('.way-levels [aria-pressed=true]').textContent==='Все этажи','start applied as destination filter '+w);
+  check(box(list).height>=65&&box(list).top+60<=h&&panel.scrollWidth<=panel.clientWidth+1,'lift blocks first result '+w);
+  check(Math.abs(box(q).height-box(q.parentElement).height)<2,'search icon misaligned beside lift '+w);
+  search('513');key('Enter');
+  const first=lift==='5'?'5':'3';
+  check(route()?.value===first&&get('polyline')&&get('.way-tag-target text')?.textContent==='513'&&steps().includes('Поднимитесь')===(first!=='5'),'wrong lift for 513 '+w);
+  click(by(info,'← К поиску'));change('5');
+  click(search('301'));
+  check(route()?.value==='5'&&steps().includes('Спуститесь на 3 этаж')&&get('polyline'),'descending route '+w);
+  app.from('4');key('Escape');click(by(info,'Маршрут · Бета'));
+  check(route()?.value==='4'&&start.value==='4','lift changed in route lost on reopen '+w);
+  click(by(info,'← К поиску'));click(search('313 угловая'));
+  check(route()?.value==='4'&&get('.way-warning')&&!get('polyline'),'invented route to 313 '+w);
+  click(by(info,'← К поиску'));click(by(panel,'Сбросить'));click(search('513'));
+  check(!get('.way-lift')&&route()?.value==='5','lift stuck after reset '+w);
+  app.close();
+ }
+ for(const action of ['ignore','skip','escape','pin']){
+  const app=open(390,844,'',bare,'4'),{get,view,click,search,key}=app,panel=get('.way-lift');
+  if(!panel){app.close();continue}
+  if(action==='skip')click(by(panel,'Пропустить'));
+  if(action==='escape')key('Escape');
+  if(action==='pin'){
+   click(by(panel,'Да, к поиску'));click(by(view,'3 этаж'));click(get('.way-show-map'));
+   const pin=get('.way-pin[tabindex="0"]');pin.focus();key('Enter');
+   check(get('.way-route select')?.value==='4'&&get('polyline'),'pin ignores confirmed lift');
+  }else{
+   click(search('513'));
+   check(!get('.way-lift')&&get('.way-route select')?.value==='5','lift applied without confirmation '+action);
+  }
+  app.close();
+ }
+ const liftApp=open(1024,700,'',plans,'3');
+ if(liftApp.get('.way-lift')){
+  const {doc,view,q,get,info,search,click,from}=liftApp;
+  click(by(view,'Да, к поиску'));
+  const panel=get('.way-lift'),picker=panel.querySelector('select');
+  for(const el of panel.children)el.style.fontSize='20px';
+  check(panel.scrollWidth<=panel.clientWidth+1,'large text cuts off lift controls');
+  click(search('1234'));
+  check(get('a')?.getAttribute('href')==='tel:1234'&&info.textContent.includes('Поднимитесь на 5 этаж'),'contact route from lift');
+  const message=get('textarea');message.value='Уточнение';
+  picker.focus();picker.value='5';picker.dispatchEvent(new Event('change'));
+  check(doc.activeElement===picker&&get('.way-route select').value==='5'&&!info.textContent.includes('Поднимитесь')&&get('textarea').value===message.value,'editing start loses route context');
+  from(departure.roomId);
+  check(!get('.way-lift')&&get('.way-legs'),'room origin still shows lift prompt');
+  click(by(info,'← К поиску'));click(search('513'));
+  check(!q.hasAttribute('aria-description')&&get('.way-route select').value==='5','previous QR overrides a room origin');
+ }
+ liftApp.close();
  const compact=open(568,320,'',bare);
  check(compact.get('.way-kinds').hidden&&box(compact.list).height>=120,'unused space below results');
  const rotate=(button,width,expected)=>{

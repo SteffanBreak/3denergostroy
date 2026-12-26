@@ -47,6 +47,31 @@
 .directory input::placeholder{color:#5d728b;opacity:1}
 .directory input:focus{background:#fff;border-color:var(--blue)}
 .directory input:focus-visible{outline:3px solid #185ac623;outline-offset:0}
+.way-lift{
+ display:grid;grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;align-items:center;
+ background:var(--tint);padding:8px;border-radius:12px;font-size:15px;font-weight:600;
+}
+.directory .way-lift :is(select,button){min-width:0;padding:6px 8px}
+.directory .way-lift select{font-size:16px}
+.directory .way-lift:not(.is-set) button:first-of-type{color:#fff;background:var(--blue);border-color:transparent}
+.directory .way-lift:not(.is-set) button:first-of-type:hover{background:var(--active)}
+.directory aside:has(.way-lift:not(.is-set)) .way-show-map{color:var(--active);background:white;border-color:var(--line)}
+.directory aside:has(.way-lift){overflow:auto}
+.directory aside:has(.way-lift) .way-list{min-height:82px}
+.way-lift.is-set{display:flex;gap:4px;padding:6px;justify-content:space-between;background:#e9f7f2;color:#065d4a;font-size:14px}
+.directory .way-lift.is-set :is(select,button){padding-inline:4px}
+.directory .way-lift.is-set select{flex:auto;min-width:min-content}
+.directory .way-lift.is-set button{flex:none}
+@media(min-width:460px) and (max-width:940px) and (max-height:530px){
+ .way-lift:not(.is-set){display:flex;flex-wrap:wrap;padding:4px 6px}
+ .way-lift select{flex:auto}
+}
+@media(min-width:540px) and (max-width:940px) and (max-height:380px){
+ .directory aside:has(.way-lift.is-set){grid-template-columns:fit-content(45%) minmax(0,1fr) auto}
+ .way-lift.is-set{grid-row:1;grid-column:1}
+ .directory aside:has(.way-lift.is-set) .way-search{grid-column:2;align-self:center}
+ .directory aside:has(.way-lift.is-set) .way-heading{grid-column:3}
+}
 .way-levels,.way-map-levels{background:#eef3f9;padding:3px;border-radius:11px;gap:2px}
 .directory :is(.way-levels,.way-map-levels,.way-kinds){flex-wrap:wrap}
 .directory :is(.way-levels,.way-map-levels,.way-kinds) button{flex:auto;white-space:nowrap;min-width:min-content;border:0;padding:6px 4px;min-height:36px;font-size:13px;background:transparent;color:#415973;border-radius:8px}

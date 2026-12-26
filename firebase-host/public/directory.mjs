@@ -104,6 +104,49 @@ export function showDirectory(root,input,stamp,options={}){
  sidebar.append(heading,field,levels,tabs,count,list,make('small',stamp,'way-stamp'));
  tabs.hidden=available.length<2;
  map.append(info,drawing,controls);root.replaceChildren(sidebar,map);root.classList.add('directory');
+ // A QR near a lift suggests a start. It never determines the destination filter.
+ const lifts=floors.filter(f=>[3,4,5].includes(f.floor));
+ const suggested=!options.room&&lifts.find(f=>String(f.floor)===options.lift);
+ let lift=null,prompt=null;
+ function forgetLift(){
+  lift=null;prompt?.panel.remove();prompt=null;search.removeAttribute('aria-description');
+ }
+ function setLift(n){
+  lift=n;prompt.picker.value=String(n);
+  search.setAttribute('aria-description','Маршрут от лифта на '+n+'-м этаже.');
+ }
+ if(suggested){
+  const panel=make('div',null,'way-lift'),label=make('span','Вы у лифта?'),picker=make('select');
+  floor=suggested;
+  panel.setAttribute('role','group');panel.setAttribute('aria-label','Точка отправления');
+  picker.setAttribute('aria-label','Этаж лифта');
+  for(const f of lifts)picker.add(new Option(f.floor+' этаж',f.floor));
+  picker.value=String(suggested.floor);
+  function updateStart(){
+   if(selected&&routing){
+    startFloor=lift;origin=null;floor=selected.f;scale=1;center=null;render(true);
+   }else if(!selected&&!limit&&!search.value){
+    floor=prompt?lifts.find(f=>String(f.floor)===picker.value):floors[0];
+    scale=1;center=null;render();
+   }
+  }
+  const accept=button('Да, к поиску',()=>{
+   panel.classList.add('is-set');label.textContent='От лифта';accept.remove();cancel.textContent='Сбросить';
+   setLift(Number(picker.value));updateStart();search.focus();
+  });
+  const cancel=button('Пропустить',()=>{
+   forgetLift();updateStart();search.focus();
+  });
+  function describe(){accept.setAttribute('aria-label','Да, к поиску от лифта на '+picker.value+'-м этаже')}
+  picker.onchange=()=>{
+   if(lift)setLift(Number(picker.value));
+   else describe();
+   updateStart();
+  };
+  describe();
+  panel.append(label,picker,accept,cancel);field.before(panel);
+  prompt={panel,picker,accept,cancel};
+ }
  function focusCard(){
   info.scrollTop=0;info.tabIndex=-1;info.focus({preventScroll:true});
   // A QR link or pin can select a result far below the first visible row.
@@ -127,7 +170,9 @@ export function showDirectory(root,input,stamp,options={}){
  sidebar.addEventListener('focusout',transferFocus);map.addEventListener('focusout',transferFocus);
  function select(p,focus=false){
   if(selected!==p)feedback=null;
-  selected=p;floor=p.f;scale=focus?3:1;center=focus?p.point:null;origin=null;startFloor=null;routing=!focus;
+  if(prompt&&!lift)forgetLift();
+  if(lift)focus=false;
+  selected=p;floor=p.f;scale=focus?3:1;center=focus?p.point:null;origin=null;startFloor=lift;routing=!focus;
   root.classList.add('has-place');render(!focus);
   root.scrollTop=0;focusCard();
  }
@@ -168,6 +213,9 @@ export function showDirectory(root,input,stamp,options={}){
  }
  root.onkeydown=e=>{
   if(e.isComposing)return;
+  if(e.key==='Escape'&&prompt&&(prompt.panel.contains(e.target)||!lift&&e.target===search&&!search.value)){
+   e.preventDefault();prompt.cancel.click();return;
+  }
   if(e.key==='Escape'&&search.value&&(e.target===search||list.contains(e.target))){
    e.preventDefault();search.value='';search.oninput();search.focus();return;
   }
@@ -364,7 +412,7 @@ export function showDirectory(root,input,stamp,options={}){
    more.append(summary);top.append(actions);actions.append(more);
    if(!routing){
     const go=button('Маршрут · Бета',()=>{
-     routing=true;scale=1;center=null;render(true);info.querySelector('select').focus();
+     routing=true;startFloor=lift;scale=1;center=null;render(true);info.querySelector('select').focus();
     });
     go.className='way-go';info.append(go);
    }
@@ -382,7 +430,12 @@ export function showDirectory(root,input,stamp,options={}){
     from.value=origin?.roomId||String(startFloor||dest);
     from.onchange=()=>{
      origin=all.find(p=>p.kind==='room'&&p.roomId===from.value)||null;
-     startFloor=origin?.f.floor||Number(from.value);floor=origin?.f||selected.f;scale=1;center=null;render(true);
+     startFloor=origin?.f.floor||Number(from.value);
+     if(lift){
+      if(origin||!lifts.some(f=>f.floor===startFloor))forgetLift();
+      else setLift(startFloor);
+     }
+     floor=origin?.f||selected.f;scale=1;center=null;render(true);
      info.querySelector('select')?.focus({preventScroll:true});
     };
     const n=startFloor||dest,cross=origin&&n!==dest;
@@ -556,6 +609,7 @@ export function showDirectory(root,input,stamp,options={}){
   const focused=document.activeElement;
   if(!root.isConnected||(focused!==document.body&&!focused?.closest('[hidden]')))return;
   if(target)focusCard();
+  else if(prompt)prompt.accept.focus({preventScroll:true});
   else if(innerWidth>760&&!showMap.offsetWidth)search.focus({preventScroll:true});
  });
  if(target)select(target);
