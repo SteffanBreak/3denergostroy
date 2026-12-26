@@ -675,12 +675,38 @@ function joinWallEnds({lines,doors}){
     return [...end(line,x,y,u,v),...end(line,u,v,x,y),...rest];
   });
 }
-// The three sides of the column enclosure between 311 and 312 are thin
-// outlines on sheet 3, pixels (1440,1673) to (1508,1738). Retain the
-// original sheet and line indices. No opening connects these two offices.
-floors.get(3).arch.lines.push(
-  [21.98,22.78,21.98,23.88,.055,'wall'],[21.98,23.88,23.07,23.88,.055,'wall'],[23.07,23.88,23.07,22.78,.055,'wall']
-);
+// Thin returns and hatched enclosures traced on the embedded sheets. Keep
+// the original line indices intact. Dimensions are drawing estimates in metres.
+function tracePartition(n,w,...points){
+  const {lines}=floors.get(n).arch;
+  for(let i=1;i<points.length;i++)lines.push([...points[i-1],...points[i],w,'wall']);
+}
+// Sheet 3. Separate 311 and 312 at both ends. The enclosure at the
+// entrance runs from pixel (1440,1673) to (1508,1738).
+tracePartition(3,.055,[21.98,22.78],[21.98,23.88],[23.07,23.88],[23.07,22.78]);
+tracePartition(3,.05,[21.97,28.52],[21.97,28.27],[22.75,28.27],[22.75,28.79]);
+tracePartition(3,.05,[28.18,28.52],[28.18,28.27],[28.79,28.27],[28.79,28.79]);
+tracePartition(3,.05,[10.095,10.85],[10.095,11.427],[10.716,11.427],[10.716,10.85]);
+tracePartition(3,.065,[5.68,13.58],[5.68,13.25],[6.17,13.25],[6.17,13.96]);
+tracePartition(3,.08,[25.16,14.24],[26.04,14.24],[26.04,14.82],[25.16,14.82],[25.16,14.24]);
+// Shared shaft location by the south windows of 309, 412 and 507.
+// Other enclosures differ even where the structural axes coincide.
+for(const n of [3,4,5])tracePartition(n,.065,[9.87,24.07],[10.24,24.07],[10.24,24.435],[9.87,24.435],[9.87,24.07]);
+// Sheet 4. Returns around the stair, lift and the entrances to 414/415.
+tracePartition(4,.07,[5.62,13.58],[5.62,13.21],[5.94,13.21],[5.94,14]);
+tracePartition(4,.07,[25.98,14.18],[25.64,14.18],[25.64,14.70],[25.98,14.70]);
+tracePartition(4,.07,[21.91,23.1],[21.91,22.62],[22.68,22.62],[22.68,23.1]);
+tracePartition(4,.075,[22.525,23.89],[22.98,23.89],[22.98,23.1]);
+tracePartition(4,.07,[24.51,23.1],[24.51,23.9],[25.25,23.9],[25.25,23.1]);
+tracePartition(4,.055,[10.23,.17],[10.23,.88],[10.565,.88],[10.565,.17]);
+tracePartition(4,.055,[10.23,4.93],[10.23,4.25],[10.565,4.25],[10.565,4.93]);
+tracePartition(4,.055,[10.565,4.55],[11.42,4.55]);
+// Sheet 5. Around the stair, lift and between 509 and 510.
+tracePartition(5,.08,[5.57,13.62],[5.57,13.22],[6,13.22],[6,14.04]);
+tracePartition(5,.08,[25.965,14.2],[25.62,14.2],[25.62,14.71],[25.965,14.71]);
+tracePartition(5,.08,[21.9,23.06],[21.9,22.615],[22.67,22.615],[22.67,23.06]);
+tracePartition(5,.08,[22.54,23.65],[22.89,23.65],[22.89,23.06]);
+tracePartition(5,.07,[24.49,23.06],[24.49,23.90],[25.24,23.90],[25.24,23.06]);
 for(const f of plans)f.arch.lines=joinWallEnds(f.arch);
 // Plan coordinates measured from the labelled structural axes.
 const wetRooms=new Map();
@@ -749,7 +775,7 @@ for(const [key,i,type,x,y,angle] of fixtureAdjustments){
 const photoZones=new Map(surveyedZones.map(zone=>[zone.key,zone]));
 const roomZones=new Map(surveyedZones.flatMap(zone=>zone.roomIds.map(id=>[id,zone])));
 const photoSeats=new Map(surveyedZones.flatMap(zone=>zone.seats.map(seat=>[seat.id,seat])));
-for(const [id,position] of [['301-Ф91',{x:32.08}],['312-Ф02',{x:24.35}],['509-Ф91',{y:28.48}]]){
+for(const [id,position] of [['301-Ф91',{x:32.08}],['311-Ф91',{x:21.51}],['312-Ф02',{x:24.35}],['509-Ф91',{y:28.48}]]){
   const item=photoSeats.get(id);
   if(item)Object.assign(item,position);
 }
@@ -911,8 +937,8 @@ function extensionOutline(x,y,angle,desk){
   const e=deskExtension(desk);
   return e?corners(x,y,angle,e.u-e.w/2,e.v-e.d/2,e.u+e.w/2,e.v+e.d/2):null;
 }
-// Only the three original stations need an off-centre or tucked-in chair.
-const chairOffsets=new Map([['302-Ф05',[.38,-.10]],['500-Ф12',[-.27,0]],['513-02',[0,-.04]]]);
+// Keep these chairs clear of surrounds and nearby desks at their original positions.
+const chairOffsets=new Map([['302-Ф05',[.38,-.10]],['311-Ф02',[-.15,0]],['500-Ф12',[-.27,0]],['513-02',[0,-.04]]]);
 function chairShift(x,y,angle,desk,stationId){
   for(const [id,shift] of chairOffsets){
     const base=originalSeats.get(id);

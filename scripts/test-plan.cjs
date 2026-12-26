@@ -73,6 +73,22 @@ function checks(){
  check(containsRoomPoint(r312,[23.75,23.30])&&!containsRoomPoint(r311,[23.75,23.30]),'312 entry mislabeled 311');
  const grid=routeGrid(floors.get(3));
  check(!grid.free[grid.index(21.98,23.60)]&&!grid.free[grid.index(23.07,23.60)],'Walkable enclosure between 311 and 312');
+ // Samples from the other shaft returns and pillar surrounds on the three
+ // sheets. Check the geometry itself, so a desk can't mask a missing wall.
+ for(const [n,points] of [
+  [3,[[22.03,28.27],[28.79,28.54],[10.07,24.08],[6.16,13.48],[25.16,14.63],[10.70,11.28]]],
+  [4,[[21.91,22.89],[22.98,23.65],[24.51,23.48],[10.06,24.07],[5.94,13.56],[10.57,.69],[11,4.55],[25.64,14.43]]],
+  [5,[[21.90,22.84],[22.89,23.45],[25.24,23.54],[10.06,24.07],[6,13.54],[25.62,14.43]]]
+ ]){
+  const f=floors.get(n),grid=routeGrid(f);
+  for(const [x,y] of points){
+   check(f.arch.lines.some(([a,b,c,d])=>distanceToSegment(x,y,a,b,c,d)<.055),'Missing shaft edge '+[n,x,y]);
+   check(!grid.free[grid.index(x,y)],'Walkable shaft edge '+[n,x,y]);
+  }
+ }
+ for(const s of seats().filter(s=>s.room===r311.id||s.room===r312.id)){
+  check(containsRoomPoint(siteById.get(s.room),[s.x,s.y]),'Seat outside room '+s.id);
+ }
  const old=siteById.get('509-Ф91'),explicit=[old.room,old.id,18.6,28.4,90];
  applyLayout({rows:[explicit]});
  check(JSON.stringify(snapshotRows().find(row=>row[1]===old.id))===JSON.stringify(explicit),'Manual location overwritten by defaults');
