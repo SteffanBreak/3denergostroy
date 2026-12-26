@@ -1297,6 +1297,7 @@ function printerRoom(panel,o){
  pick.value=room?.id||'';pick.oninput=()=>{o.publicRoom=pick.value};
  field(panel,'Кабинет принтера',pick);
 }
+function standFull(o){return o.profile.devices.filter(d=>d.type==='printer').length>=Math.floor(o.profile.width/.42)}
 function standCard(panel,o){
   printerRoom(panel,o);
   const form=dom('div',null,'seat-form');
@@ -1327,7 +1328,7 @@ function standCard(panel,o){
   if(!printers.length)form.append(dom('p','Тумба пуста.','panelnote'));
   if(editing){
     for(const type of ['Принтер','МФУ'])form.append(action('+ '+type,()=>{
-      if(printers.length>=Math.floor(o.profile.width/.42)){
+      if(standFull(o)){
         status('На тумбе больше нет места.');return;
       }
       const count=o.profile.devices.length;
@@ -2110,7 +2111,7 @@ function connectionForm(parent,{seat,unit,outlet,port}){
       if(error){err.textContent=error;return}
     }else if(!o.ports.includes(p)||p.to){err.textContent='Порт уже занят. Выберите другой порт.';return}
     const label=jack.value.trim()||(kind==='Сеть'?'LAN':'');
-    if(label&&linksTo(s,unitKey).some(({p})=>portKey(p.to.jack)===portKey(label))){
+    if(label&&linksTo(s,unitKey).some(({p})=>sameUnit(s,p.to.unit,unitKey)&&portKey(p.to.jack)===portKey(label))){
       err.textContent='Этот разъём устройства уже привязан. Уточните разъём или отключите прежнюю связь.';return;
     }
     if(newFields)p=createPort(o,newFields.name.value,newFields.kind.value);
@@ -6046,11 +6047,17 @@ function stockCard(d){
  }
  inventoryFields(dlg,d,d.type);
  if(!editing)return;
- const dest=dom('select');dest.add(new Option('Выберите рабочее место',''));
- for(const s of seats().filter(s=>!isStand(s)))dest.add(new Option(s.floor+' этаж · '+objectTitle(s)+' '+(s.profile.employee||''),s.id));
+ const dest=dom('select'),printer=d.type==='printer';
+ dest.add(new Option(printer?'Выберите рабочее место или тумбу':'Выберите рабочее место',''));
+ const targets=printer?[...seats(),...floorPrinters().filter(isStand)]:seats().filter(s=>!isStand(s));
+ for(const s of targets){
+  const full=isStand(s)&&standFull(s);
+  const opt=new Option(s.floor+' этаж · '+objectTitle(s)+' '+(s.profile.employee||'')+(full?' · нет места':''),s.id);
+  opt.disabled=full;dest.add(opt);
+ }
  field(dlg,'Выдать со склада',dest);
  dlg.append(action('Выдать на место',()=>{
-  const s=siteById.get(dest.value);if(!s){dest.focus();return}
+  const s=siteById.get(dest.value);if(!s||isStand(s)&&(!printer||standFull(s))){dest.focus();return}
   if(['Списано','В ремонте'].includes(d.life)){dlg.append(dom('p','Выдача недоступна. После ремонта или исправления записи измените состояние устройства.'));return}
   askAtlas('Выдать «'+(d.name||catalog[d.type].name)+'» на «'+objectTitle(s)+'» и отметить «В эксплуатации»?',()=>{
    if(!editing||!stock.includes(d))return;
@@ -6318,7 +6325,9 @@ function reconcilePC(s){
   if(number&&inventoryList().some(r=>!r.legacy&&r.d!==existing&&isComputer(r.d)&&portKey(r.d.number||'')===portKey(number))){note.textContent='Это имя уже есть у другого устройства. Найдите его в реестре и проверьте место.';return}
   const cables=linksTo(s).filter(({p})=>p.to.unit==='seat:pc'||number&&p.to.unit===adUnit(number));
   const occupied=existing?linksTo(s,diskUnit(existing)).filter(x=>!cables.some(c=>c.p===x.p)):[];
-  const jacks=[...cables,...occupied].map(x=>portKey(x.p.to.jack||'')).filter(Boolean);
+  const paths=[...cables,...occupied];
+  if(paths.filter(x=>x.p.kind==='Сеть').length>1){note.textContent='У ПК окажется две сетевые линии. Проверьте прямое подключение и выход PC телефона.';return}
+  const jacks=paths.filter(x=>!x.p.to.pc).map(x=>portKey(x.p.to.jack||'')).filter(Boolean);
   if(new Set(jacks).size!==jacks.length){note.textContent='Два подключения используют один разъём. Сначала сверьте кабели.';return}
   askAtlas('Перенести запись в «'+pick.selectedOptions[0].text+'»? Привязок к переносу: '+cables.length+'. Исходные поля места будут очищены в черновике.',()=>{
    let d=existing;
@@ -7088,19 +7097,52 @@ function missingLayoutObjects(data){
  }
  return [...lost].slice(0,6).join(', ');
 }
+// Check the fully restored model too. Implicit factory devices are absent from layout.profiles.
+function inventoryConflict(){
+ const owners=new Map(),network=new Set(),jacks=new Set();
+ for(const place of [...seats(),...floorPrinters(),{id:'Склад',profile:{devices:stock}}]){
+  const devices=place.profile?.devices||[];
+  for(const d of place.kind==='printer'?[place,...devices]:devices){
+   const uid=d.uid||legacyId(place,d);
+   if(owners.has(uid))return 'Один ID устройства указан дважды — '+owners.get(uid)+' и '+place.id+'.';
+   owners.set(uid,place.id);
+  }
+ }
+ for(const id of outletOrigins.keys()){
+  for(const p of siteById.get(id).ports){
+   if(!p.to)continue;
+   const {seat,unit,pc,jack}=p.to,place=siteById.get(seat);
+   for(const key of [unit,pc].filter(Boolean)){
+    const d=unitDevice(place,key);
+    const endpoint=JSON.stringify([seat,d?diskUnit(d):key]);
+    if(p.kind==='Сеть'){
+     if(network.has(endpoint))return 'У одного устройства две сетевые линии. Проверьте '+seat+' и '+id+'.';
+     network.add(endpoint);
+    }
+    if(key===unit&&jack?.trim()){
+     const plug=JSON.stringify([endpoint,portKey(jack)]);
+     if(jacks.has(plug))return 'Повтор разъёма «'+jack+'». Проверьте '+seat+' и '+id+'.';
+     jacks.add(plug);
+    }
+   }
+  }
+ }
+ return '';
+}
 function loadDraft(data,base){
  if(!validLayout(data)||!validLayout(base))throw Error('Неверный формат копии.');
  if(!editing)startEditing();
  const previous=captureEditState();
- let lost='';
+ let problem='';
  try{
   beginEditAction();applyLayout(data);
-  lost=missingLayoutObjects(data);
-  if(lost)throw Error();
+  const lost=missingLayoutObjects(data);
+  problem=lost?'Проверьте объекты '+lost+'.':inventoryConflict();
+  if(problem)throw Error();
   originalDraft=base;refreshTerms();update();finishEditAction();trackDraft();
  }catch{
   editActionBefore=null;restoreEditState(previous);
-  throw Error('Копия несовместима с картой. Черновик не изменён.'+(lost?' Проверьте объекты '+lost+'.':''));
+  throw Error('Копия несовместима с картой. Черновик не изменён.'+(problem?' '+problem:''));
  }
  status('Открыт черновик. Проверьте карту и нажмите «Сохранить».');
 }
