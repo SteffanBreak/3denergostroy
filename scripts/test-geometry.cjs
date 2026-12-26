@@ -60,13 +60,26 @@ async function checks(){
    5:[[[2,4,5,6,35,37,38],'#bc8044'],[[39],'#464f54'],[[10],'#c2c8c0']]
   };
   const inserts={'3-d3':'#acb8ae','5-d39':'#627987','5-d10':'#e3e7df'};
-  N.finishes=0;
+  const metal=scene.groups.flatMap(g=>g.parts.filter(p=>p.material===7).map(p=>p.panels[0].points));
+  N.finishes=0;N.handles=0;
   for(const d of f.visibleDoors){
    const i=f.arch.doors.indexOf(d),id=n+'-d'+i,a=d[0],tip=openDoorTip(d),mid=at(a,tip,.5);
    const color=finishes[n]?.find(([ids])=>ids.includes(i))?.[1];
    const leaf=doors.find(s=>inside(mid,s.corners));
    check(leaf?.mat[2]===(color||palette.door[2]),'Model door finish '+id);
    check(tops.some(face=>face.color===(color||'#b38963')&&inside(mid,face.points)),'Walk door finish '+id);
+   // Metallic levers sit near the free tip, one on each face. Project
+   // along the actual open leaf, so a reversed hinge moves both handles.
+   const len=distance(a,tip),u=(a[0]-tip[0])/len,v=(a[1]-tip[1])/len;
+   const levers=metal.filter(r=>r.every(([x,y,z])=>z>.95&&z<1.12&&distance([x,y],tip)<.23)&&distance(r[1],r[2])>.12);
+   for(const sign of [-1,1]){
+    const side=levers.filter(r=>r.every(([x,y])=>{
+     const dx=x-tip[0],dy=y-tip[1],along=u*dx+v*dy,across=sign*(u*dy-v*dx);
+     return along>.01&&along<.21&&across>.0225&&across<.085;
+    }));
+    check(side.length===Number(!!color),'Lever side '+id+'/'+sign);
+   }
+   N.handles+=levers.length;
    if(!color||!leaf)continue;
    N.finishes++;
    const draw=polygon,paint=[];

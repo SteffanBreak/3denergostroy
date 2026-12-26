@@ -128,7 +128,7 @@ function run(mode){
    requestAnimationFrame(()=>{document.title=view.querySelector('polyline')&&document.documentElement.scrollWidth<=innerWidth?'DIRECTORY_OK':'FAIL route or width'});
   });return;
  }
- const sceneRoom=({'walk-304':'304','walk-401':'401','walk-513':'513'})[mode];
+ const sceneRoom=/^walk-(\d{3})$/.exec(mode)?.[1];
  if(sceneRoom){const r=roomSites.find(o=>o.label===sceneRoom);check(r,'walk room '+sceneRoom);changeFloor(r.floor);choose(r,true,null,true)}
  preferences.simple=mode!=='gpu'&&!sceneRoom;
  explore.click();

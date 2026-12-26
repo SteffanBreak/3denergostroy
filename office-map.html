@@ -4057,7 +4057,18 @@ function walkScene(f){
         m.mat===palette.display513?5:m.mat===palette.mesh513?6:m.mat===palette.steel513?7:0;
       return {panels,material,size:Math.max(m.h,...[0,1].map(i=>Math.hypot(ring[i][0]-ring[i+1][0],ring[i][1]-ring[i+1][1])))};
     });
-    groups.push({x,y,parts});
+    const group={x,y,parts};groups.push(group);return group;
+  }
+  // Visual hardware only. Measure from the free end back towards the hinge.
+  for(const door of f.visibleDoors)if(doorFinishes.has(door)){
+    const [x,y]=openDoorTip(door),[a,b]=door[0],angle=Math.atan2(b-y,a-x);
+    const c=Math.cos(angle),s=Math.sin(angle),turn=angle*180/Math.PI;
+    for(const side of [-1,1]){
+      const mesh=[];
+      centredBox(mesh,x+.05*c-side*.04*s,y+.05*s+side*.04*c,.045,.036,1,.056,turn,'steel513');
+      centredBox(mesh,x+.112*c-side*.067*s,y+.112*s+side*.067*c,.154,.026,1.012,.032,turn,'steel513');
+      addGroup(x,y,mesh).handle={dx:(a-x)/2,dy:(b-y)/2,side};
+    }
   }
   if(f.n===5)for(const m of [...furniture513.filter(s=>!s.furnitureId),...blockMesh()])addGroup(m.x,m.y,[m]);
   for(const o of floorPrinters())if(o.floor===f.n)addGroup(o.x,o.y,printerMesh(o));
@@ -4159,7 +4170,7 @@ function renderWalk(leg,distance,scene,pose=guidedView(leg,distance)){
     for(let i=Math.max(0,Math.floor(mid-span));i<stop;i++)if(depths[i]>=depth-r)return false;
     return true;
   }
-  function projectFace(face,structure=false){
+  function projectFace(face,structure=false,bias=0){
     const [a,b]=face.points[0];
     if(!structure&&(!inView(a,b,1.6)||hidden(a,b,1.6)))return;
     const vertices=face.points.map(cameraPoint),clipped=[];
@@ -4175,18 +4186,26 @@ function renderWalk(leg,distance,scene,pose=guidedView(leg,distance)){
     if(clipped.length<3)return;
     const poly=clipped.map(project);
     if(poly.every(p=>p[0]<0)||poly.every(p=>p[0]>w)||poly.every(p=>p[1]<0)||poly.every(p=>p[1]>h))return;
-    visible.push({structure,poly,color:face.color,depth:clipped.reduce((sum,p)=>sum+p[1],0)/clipped.length});
+    visible.push({structure,poly,color:face.color,depth:clipped.reduce((sum,p)=>sum+p[1],0)/clipped.length-bias});
   }
   for(const face of faces)projectFace(face,true);
   for(const group of groups){
     if(!inView(group.x,group.y,2)||hidden(group.x,group.y,2))continue;
     const dist=Math.hypot(group.x-x,group.y-y);
+    // Canvas sorts by face centres. Hide the far lever and keep the near
+    // one in front of the centre of its leaf even from an oblique angle.
+    let bias=0;
+    if(group.handle){
+      const {dx,dy,side}=group.handle;
+      if(side*(dx*(y-group.y)-dy*(x-group.x))<0)continue;
+      bias=Math.max(0,-dx*c-dy*s);
+    }
     for(const {panels,size} of group.parts){
       if(size<dist*.014)continue;
       for(const face of panels){
         const [a,b]=face.points;
         if(face!==panels[0]&&(b[0]-a[0])*(y-a[1])>(b[1]-a[1])*(x-a[0]))continue;
-        projectFace(face);
+        projectFace(face,false,bias);
       }
     }
   }
