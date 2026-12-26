@@ -13,6 +13,7 @@ try {
   Run-Node --check firebase-host/public/directory.mjs
   Run-Node --check firebase-host/public/layout.mjs
   Run-Node --check private-host/server.mjs
+  & "$PSScriptRoot/test-template.ps1"
   Run-Node scripts/test-layout.mjs
   Run-Node scripts/test-plan.cjs
   Run-Node scripts/test-geometry.cjs
@@ -21,6 +22,7 @@ try {
   Run-Node scripts/test-routes.cjs
   Run-Node scripts/test-wayfinding.cjs
   Run-Node scripts/test-editor.cjs
+  Run-Node scripts/test-inventory.cjs
   Run-Node scripts/test-interface.cjs
   Run-Node scripts/test-survey.cjs
   Run-Node scripts/test-review.cjs

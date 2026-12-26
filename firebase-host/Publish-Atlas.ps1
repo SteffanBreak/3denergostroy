@@ -49,6 +49,7 @@ function Connect-AtlasAccount([string]$role, [string]$key) {
 }
 Push-Location $PSScriptRoot
 try {
+  $packed = & "$PSScriptRoot/Compress-AtlasTemplate.ps1" -Path (Join-Path $PSScriptRoot '../office-map.html')
   $env:NODE_USE_SYSTEM_CA = '1'
   $apps = @(Invoke-Firebase @('apps:list','WEB'))
   $app = $apps | Where-Object { $_.displayName -eq 'Office Atlas' } | Select-Object -First 1
@@ -86,12 +87,6 @@ try {
   if ($anon.StatusCode -notin 401,403) { throw 'Анонимное чтение не отклонено правилами. Публикация остановлена.' }
   $adminHeaders = @{Authorization="Bearer $($admin.idToken)"}
   $viewerHeaders = @{Authorization="Bearer $($viewer.idToken)"}
-  $raw = [IO.File]::ReadAllBytes((Join-Path $PSScriptRoot '../office-map.html'))
-  $stream = [IO.MemoryStream]::new()
-  $gzip = [IO.Compression.GZipStream]::new($stream,[IO.Compression.CompressionMode]::Compress,$true)
-  try { $gzip.Write($raw,0,$raw.Length) } finally { $gzip.Dispose() }
-  $packed = $stream.ToArray(); $stream.Dispose()
-  if ($packed.Length -ge 1000000) { throw 'Размер сжатой модели превышает лимит документа.' }
   $model = @{fields=@{gzip=@{bytesValue=[Convert]::ToBase64String($packed)}}} | ConvertTo-Json -Depth 5 -Compress
   $null = Invoke-RestMethod -Method Patch -Uri $modelUri -Headers $adminHeaders -ContentType 'application/json' -Body $model
   $check = Invoke-RestMethod -Uri "$endpoint/model" -Headers $viewerHeaders
