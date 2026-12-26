@@ -722,20 +722,41 @@ for(const [id,position] of [['301-Ф91',{x:32.08}],['500-Ф12',{y:3.88}],['509-�
   const item=photoSeats.get(id);
   if(item)Object.assign(item,position);
 }
-for(const [index,tag] of Object.entries({...photoSurvey.marks,
+// Additional red rectangles on the embedded 2437 × 2095 drawing. The six
+// radio symbols next to 11-16…21 are annotations, not another six ports.
+// Keep explicit IDs outside the original 0…127 array. Layouts refer to them.
+const third=floors.get(3),thirdTags={};
+for(const [index,tag,u,v,wifi] of [
+  [128,'1-09,10',675,1580.5],[129,'11-16',722.5,1396.5,true],[130,'11-17',1449,1592.5,true],
+  [131,'11-18',1894,1868.5,true],[132,'11-19',1932.5,667.5,true],[133,'11-20',1220.5,832,true],
+  [134,'11-21',479,596,true],[135,'11-22',1371.5,1378.5],[136,'11-23',1294,1059.5],[137,'11-24',1007,1081.5]
+]){
+  const [l,t,r,b]=third.bounds,x=l+(r-l)*u/2437,y=t+(b-t)*v/2095;
+  third.targets.push(addSite({floor:3,id:'3-m'+index,kind:'t',symbol:wifi?'wifi':'box',label:tag,x,y,number:index+1}));
+  thirdTags[index]=tag;
+}
+// The adjacent text has no separate symbol. Do not manufacture a port or a position.
+siteById.get('3-m122').nearbyTag='8-07,08';
+function drawingPorts(o,tag,labels){
+  o.planTag=tag;
+  o.planPorts=labels.map((label,i)=>({id:i+1,label,kind:'Сеть',to:null}));
+}
+for(const [index,tag] of Object.entries({...photoSurvey.marks,...thirdTags,
   0:'10-03,04',1:'10-01,02',2:'9-21,22',3:'10-07,08',4:'10-05,06',
   6:'1-05,06',7:'1-07,08',37:'5-05,06',38:'5-03,04',39:'4-23,24',40:'4-21,22',
   41:'5-01,02',42:'4-19,20',43:'4-17,18',44:'3-01,02',45:'4-15,16',46:'2-23,24',
   84:'9-23,24',97:'1-03,04',111:'1-01,02',112:'11-13',113:'11-14',114:'11-15'
 })){
-  const o=siteById.get('3-m'+index);o.planTag=tag;
   const [group,pair]=tag.split('-');
-  o.planPorts=pair.split(',').map((n,i)=>({id:i+1,label:group+'-'+n,kind:'Сеть',to:null}));
+  drawingPorts(siteById.get('3-m'+index),tag,pair.split(',').map(n=>group+'-'+n));
+}
+for(const id of ['4-m0','4-m1']){
+  const o=siteById.get(id);
+  drawingPorts(o,o.label,[o.label]);
 }
 for(const f of plans)for(const [index,block] of Object.entries(f.photoSurvey?.outlets||{})){
   const outlet=siteById.get(f.n+'-m'+index);
-  outlet.planTag=block+'.1,2';
-  outlet.planPorts=[1,2].map(id=>({id,label:block+'.'+id,kind:'Сеть',to:null}));
+  drawingPorts(outlet,block+'.1,2',[block+'.1',block+'.2']);
 }
 // Printed labels on floor 5 are local to the room. Keep qualified inventory codes separately.
 const fifthFloorLabels=[
@@ -748,14 +769,47 @@ const fifthFloorLabels=[
   '13.1.1,2','14.4.1,2','PP.11.1,2','13.3.1,2','4.1,2','1.1,2','2.1,2',
   '3.1,2','5.1,2','6.1,2'
 ];
+// Room numbers come from the drawing, not the centre of a nearby polygon.
+// In particular, the two 313s and the two 323s have different destinations.
+// X marks and the unnumbered area below 513 have no confirmed room number.
+for(const [room,indices] of Object.entries({
+  '3-r0':[75,76,98,99,100,101,102,103,104,109,116,117],
+  '3-r1':[19,23,24,30,93,94,95],'3-r2':[8,9,10,11,12,13,14,15,107,108,118,119],
+  '3-r3':[16,17,18,20,21,22,82,83,96,105,106,120,121,122],'3-r4':[0,1,2,3,4,84,134],
+  '3-r5':[25,26,27,28,29,31,32,33,34,35,36,77,78,79,80,81,91,92,123,124,125,132],
+  '3-r6':[5,85,110,112,113,133],'3-r9':[37,38,137],'3-r10':[39,40,41,136],
+  '3-r11':[45],'3-r13':[42,43,135],'3-r15':[44,46],'3-r16':[6,7,97,111,129],
+  '3-r17':[47,48,52,53,60,61,89,90,126,127],'3-r21':[114,130],'3-r22':[128],
+  '3-r24':[49,50,54,62,63,68,69,74,131],'3-r25':[51,58,59,66,67,73,86,115],
+  '3-r26':[55,56,57,64,65,70,71,72,87,88],
+  '4-r22':[0,1],
+  '5-r0':[59,60,61,62,63,64,65,66,67,68,69,70],
+  '5-r2':[11,12,13,14,15],'5-r3':[7,8,9,10],'5-r4':[0,1,2,3,4,5,6],
+  '5-r5':[43,44,45,46,47,48],'5-r23':[16,17,18,19,20,21,22,23,24,25],
+  '5-r25':[26,27,28,29,30,31,32,33,34,35,36,37,38],'5-r26':[51,52,53,54,55,56,57,58]
+}))for(const i of indices)siteById.get(room[0]+'-m'+i).planRoom=room;
 fifthFloorLabels.forEach((text,index)=>{
   const o=siteById.get('5-m'+index);
   o.drawingLabel=text;
   if(!o.planTag&&!o.label)o.label=text;
+  if(o.planTag)return;
+  // Only explicit pairs. Preserve XXX, blanks, the cap and the ambiguous
+  // PP11.3.4 / PP11.5.6 as marks without guessed connectors.
+  const pair=text.match(/^((?:PP\.?\d+|\d+\.\d+|\d+А?))\.(\d+),(\d+)$/);
+  if(!pair)return;
+  const [,prefix,a,b]=pair;
+  const block=/^\d+А?$/.test(prefix)?siteById.get(o.planRoom).label+'.'+prefix:prefix;
+  drawingPorts(o,block+'.'+a+','+b,[block+'.'+a,block+'.'+b]);
 });
+function drawingRoom(o){
+  const origin=o.planRoom&&outletOrigins.get(o.id);
+  return origin&&o.x===origin[0]&&o.y===origin[1]?siteById.get(o.planRoom):null;
+}
 function zoneFor(o){
   if(!o)return null;
   if(o.kind==='room'||o.kind==='seat')return roomZones.get(o.room||o.id)||null;
+  const room=drawingRoom(o);
+  if(room)return roomZones.get(room.id)||null;
   return surveyedZones.find(z=>z.floor===o.floor&&inside([o.x,o.y],z.boundary))||null;
 }
 function visitZone(zone,selection){
@@ -787,7 +841,7 @@ const originalSeats=new Map([...survey.seats.map(s=>[s.id,s]),...photoSeats]);
 const windowDesk=originalSeats.get('513-02');
 if(windowDesk)windowDesk.y=6.39;
 const belongsToSurvey=o=>o===fieldRoom||(o?.kind==='printer'&&o.floor===5&&inside([o.x,o.y],survey.boundary))||o?.kind==='block'||(o?.floor===5&&o.kind==='t'&&inside([o.x,o.y],survey.boundary))||(o?.kind==='seat'&&o.room===fieldRoom.id);
-for(const b of survey.blocks)addSite({...b,kind:'block',floor:5,label:b.id});
+for(const b of survey.blocks)addSite({...b,kind:'block',floor:5,label:b.id,planRoom:fieldRoom.id});
 const catalog={
   monitor:{name:'Монитор',w:.54,h:.18,u:.03,v:-.14},
   keyboard:{name:'Клавиатура',w:.43,h:.15,u:.02,v:.13},
@@ -936,6 +990,7 @@ function loadPorts(o,rows){
 function linksTo(s,unit){
   const links=[];
   for(const id of outletOrigins.keys()){
+    if(removedOutlets.has(id))continue;
     const o=siteById.get(id);
     for(const p of o.ports)if(p.to?.seat===s.id&&(!unit||sameUnit(s,p.to.unit,unit)||p.to.pc&&sameUnit(s,p.to.pc,unit)))links.push({o,p});
   }
@@ -995,7 +1050,7 @@ function mountFields(panel,o){
   };
   sync();
 }
-function paintOutlet(cam,o,active,portLabel=''){
+function paintOutlet(cam,o,active,labels,portLabel=''){
   const plan=state.mode==='plan',kind=mountKind(o);
   const [x,y]=cam.p(o.x,o.y,plan?0:mountHeight(o)),base=cam.p(o.x,o.y,0);
   if(!active&&(x<-10||y<-10||x>canvas.clientWidth+10||y>canvas.clientHeight+10))return;
@@ -1012,28 +1067,55 @@ function paintOutlet(cam,o,active,portLabel=''){
   else{ctx.moveTo(x,y-size);ctx.lineTo(x+size,y);ctx.lineTo(x,y+size);ctx.lineTo(x-size,y);ctx.closePath()}
   ctx.fillStyle=color;ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='#fff';ctx.stroke();
   ctx.fillStyle='#fff';
-  for(const dx of [-.32,.32]){
-    ctx.beginPath();ctx.arc(x+dx*size,y,Math.max(1,size*.16),0,Math.PI*2);ctx.fill();
+  // An X on the drawing and an unassigned mark are not two network jacks.
+  if(o.kind==='x'||o.label==='Заглушка'){
+    const a=size*.4;
+    stroke([x-a,y-a],[x+a,y+a],'#fff',1.3);
+    if(o.kind==='x')stroke([x+a,y-a],[x-a,y+a],'#fff',1.3);
+  }else if(o.symbol==='wifi'){
+    ctx.beginPath();ctx.arc(x,y+size*.23,size*.48,-2.42,-.72);
+    ctx.lineWidth=1.2;ctx.strokeStyle='#fff';ctx.stroke();
+    ctx.beginPath();ctx.arc(x,y+size*.23,1,0,Math.PI*2);ctx.fill();
+  }else if(o.ports.length){
+    for(const dx of o.ports.length===1?[0]:[-.32,.32]){
+      ctx.beginPath();ctx.arc(x+dx*size,y,Math.max(1,size*.16),0,Math.PI*2);ctx.fill();
+    }
   }
   if(active){
     ctx.beginPath();ctx.arc(x,y,size+3,0,Math.PI*2);
     ctx.strokeStyle='#12253a';ctx.lineWidth=4;ctx.stroke();
     ctx.strokeStyle=glowInput.value;ctx.lineWidth=2;ctx.stroke();
   }
-  hits.push({o,x,y,w:size*2+2,h:size*2+2});
-  const name=customName(o)||o.drawingLabel||o.planTag||o.label||(o.kind==='block'?o.id:'');
-  if(active||name&&!state.quietPorts&&(state.zoom>=1.8||state.mode==='survey'||state.mode==='room')){
+  hits.push({o,x,y,w:size*2+2,h:size*2+2,marker:size});
+  const name=customName(o)||o.drawingLabel||(o.symbol==='wifi'?'Wi-Fi '+o.planTag:o.planTag)||o.label||(o.kind==='block'?o.id:'');
+  if(active||name&&x>=0&&x<canvas.clientWidth&&y>=0&&y<canvas.clientHeight&&
+     !state.quietPorts&&(state.zoom>=1.8||state.mode==='survey'||state.mode==='room')){
     ctx.font='600 12px "Segoe UI",Arial';
     const text=mapName([portLabel,name||objectCode(o),active&&mountDescription(o)].filter(Boolean).join(' · '),Math.max(80,Math.min(310,canvas.clientWidth-24)));
-    const pos=placeNameBadge(x,y-size-15,ctx.measureText(text).width+12,hits.filter(h=>h.w>18));
-
-    hits.push({...badge(pos.x,pos.y,text,active),o});
+    labels.push({o,x,y,size,text,active,w:ctx.measureText(text).width+12});
+  }
+  ctx.restore();
+}
+// Reserve all of the dots before positioning any labels. Otherwise the next
+// label can cover an earlier dot or be drawn underneath the next one.
+function outletLabels(labels){
+  if(!labels.length)return;
+  const boxes=hits.filter(h=>h.marker||h.w>18);
+  ctx.save();
+  // Labels near an edge have fewer available positions than central ones.
+  const right=canvas.clientWidth,bottom=canvas.clientHeight;
+  const clearance=({x,y})=>Math.min(x,right-x,y,bottom-y);
+  labels.sort((a,b)=>Number(b.active)-Number(a.active)||clearance(a)-clearance(b));
+  for(const {x,y,w,size,text,o,active} of labels){
+    const pos=placeNameBadge(x,y-size-15,w,boxes,size+15);
+    const label={...badge(pos.x,pos.y,text,active),o,outletLabel:true};
+    boxes.push(label);hits.push(label);
   }
   ctx.restore();
 }
 function paintOutlets(cam){
-  const selected=selectedObject(),connected=new Map();
-  if(state.connections&&selected?.kind==='seat'&&selected.floor===state.floor){
+  const selected=selectedObject(),connected=new Map(),labels=[];
+  if(state.connections&&(selected?.kind==='seat'||selected?.kind==='printer')&&selected.floor===state.floor){
     for(const {o,p} of linksTo(selected)){
       if(o.floor!==state.floor||removedOutlets.has(o.id))continue;
       if(!connected.has(o))connected.set(o,[]);
@@ -1046,13 +1128,13 @@ function paintOutlets(cam){
       if(removedOutlets.has(id)||o.floor!==state.floor||connected.has(o)||selected===o)continue;
       if(state.mode==='survey'&&zoneFor(o)?.key!==state.zone)continue;
       if(state.mode==='room'&&!belongsToSurvey(o))continue;
-      paintOutlet(cam,o,false);
+      paintOutlet(cam,o,false,labels);
     }
-    if(movableOutlet(selected)&&selected.floor===state.floor)paintOutlet(cam,selected,true);
+    if(movableOutlet(selected)&&selected.floor===state.floor)paintOutlet(cam,selected,true,labels);
   }
-  if(!connected.size)return;
+  if(!connected.size)return outletLabels(labels);
   const plan=state.mode==='plan';
-  const start=cam.p(selected.x,selected.y,plan?0:selected.profile.height+.03);
+  const start=cam.p(selected.x,selected.y,plan?0:(selected.profile?.height??.9)+.03);
   ctx.save();ctx.lineCap='round';
   for(const o of connected.keys()){
     const end=cam.p(o.x,o.y,plan?0:mountHeight(o));
@@ -1060,7 +1142,8 @@ function paintOutlets(cam){
   }
   ctx.beginPath();ctx.arc(...start,5,0,Math.PI*2);ctx.fillStyle=glowInput.value;ctx.fill();
   ctx.lineWidth=2;ctx.strokeStyle='#102438';ctx.stroke();ctx.restore();
-  for(const [o,ports] of connected)if(!removedOutlets.has(o.id))paintOutlet(cam,o,true,ports.join(', '));
+  for(const [o,ports] of connected)if(!removedOutlets.has(o.id))paintOutlet(cam,o,true,labels,ports.join(', '));
+  outletLabels(labels);
 }
 let removedOutlets=new Set();
 function snapshotLayout(rev){
@@ -1108,6 +1191,7 @@ function dragOutlet(o,x,y){
 function blockMesh(){
   const mesh=[];
   for(const {id} of survey.blocks){
+    if(removedOutlets.has(id))continue;
     const b=siteById.get(id);centredBox(mesh,b.x,b.y,.31,.043,Math.max(0,mountHeight(b)-.045),.091,b.angle,'socket513');
   }
   return mesh;
@@ -1530,6 +1614,7 @@ function choose(o,focus=false,pc=null,onFloor=false){
   leaveDesk(false);
   foundPC=pc;
   if(!o)return;
+  if(cleanView&&movableOutlet(o))cleanButton.click();
   const zone=zoneFor(o);
   if(state.mode==='survey'&&zone?.key!==state.zone){state.mode='model';state.zone=null;recenter()}
   if(state.floor!==o.floor){state.floor=o.floor;recenter()}
@@ -1599,6 +1684,7 @@ for(const c of root.querySelectorAll('.bottom input,.layers input'))c.onchange=(
   const key=c.value==='desks'&&['survey','room'].includes(state.mode)?'rooms':c.value;
   state[key]=key==='quietPorts'?!c.checked:c.checked;
   if(key==='quietPorts'&&c.checked)state.marks=true;
+  if(cleanView&&c.checked&&['marks','quietPorts','connections'].includes(key))cleanButton.click();
   const o=siteById.get(state.selection);
   if(o&&((key==='rooms'&&o.kind==='room'&&!state.rooms)||(key==='marks'&&movableOutlet(o)&&!state.marks)))state.selection=state.mode==='room'?fieldRoom.id:null;
   update();save();
@@ -1637,9 +1723,32 @@ function objectCode(o){
   if(o.kind==='printer')return 'Принтер '+o.floor+'-'+o.id.split('-').at(-1);
   if(o.kind==='seat')return 'Рабочее место '+o.id;
   if(o.kind==='block')return 'Блок розеток '+o.id;
+  if(o.symbol==='wifi')return 'Отметка у значка Wi-Fi '+o.planTag;
+  if(o.kind==='t'&&!o.planTag)return (o.label||'Без номера')+' · '+o.id;
   return o.planTag?'Розетка СКС '+o.planTag:o.label||kindName(o)+' №'+o.number;
 }
 function objectTitle(o){return [customName(o),objectCode(o)].filter(Boolean).join(' · ')}
+function outletTitle(o){
+  const room=drawingRoom(o);
+  return [objectTitle(o),room&&roomTitle(room),o.tag].filter(Boolean).join(' · ');
+}
+function byDrawing(o,p){return o.planPorts?.some(v=>v.id===p.id&&v.label===p.label&&v.kind===p.kind)}
+// Printed labels use Cyrillic А. Accept a Latin A in the same position
+// without changing the stored number or normalising other inventory fields.
+function drawingKey(v){return portKey(v||'').replace(/(\d)а(?=\.)/g,'$1a').replace(/\s*,\s*/g,',')}
+function exactOutletPort(o,p,q){
+  const key=drawingKey(q);
+  if(!key)return false;
+  if(drawingKey(p.label)===key)return true;
+  if(!o.drawingLabel||o.drawingLabel===o.planTag||!byDrawing(o,p))return false;
+  const prefix=siteById.get(o.planRoom)?.label+'.';
+  return p.label.startsWith(prefix)&&drawingKey(p.label.slice(prefix.length))===key;
+}
+function nearbyLabel(o,q){
+  if(!o.nearbyTag)return false;
+  const [first,last]=o.nearbyTag.split(',');
+  return [o.nearbyTag,first,first.split('-')[0]+'-'+last].includes(drawingKey(q));
+}
 function objectNameField(panel,o,heading,code){
   const seat=o.kind==='seat',input=dom('input'),key=seat?'name':'customName',entry=seat?o.profile:o;
   input.dataset.objectName='';if(seat&&panelTab==='record')input.dataset.record='name';
@@ -1650,7 +1759,7 @@ function objectNameField(panel,o,heading,code){
     if(!editing)return;
     entry[key]=input.value;
     const name=customName(o);heading.textContent=name||objectCode(o);code.hidden=!name;
-    const option=el('[aria-label="Выбрать объект"]')?.selectedOptions[0];if(option)option.textContent=objectTitle(o);
+    const option=el('[aria-label="Выбрать объект"]')?.selectedOptions[0];if(option)option.textContent=movableOutlet(o)?outletTitle(o):objectTitle(o);
     caption();draw();
   };
   input.onchange=()=>{if(editing){entry[key]=input.value.trim();input.value=entry[key];refreshTerms()}};
@@ -1669,6 +1778,8 @@ function refreshTerms(){
     for(const value of searchValues(record))terms.add(value);
   }
   for(const o of sites.filter(movableOutlet)){
+    if(removedOutlets.has(o.id))continue;
+    if(o.nearbyTag)terms.add(o.nearbyTag);
     if(o.drawingLabel)terms.add(o.drawingLabel);if(o.planTag)terms.add(o.planTag);if(customName(o))terms.add(customName(o));if(o.tag?.trim())terms.add(o.tag.trim());
     for(const p of o.ports)terms.add(p.label);
   }
@@ -1685,7 +1796,12 @@ function suggestObjects(value){
   for(const o of sites){
     if(removedOutlets.has(o.id))continue;
     const seat=o.kind==='seat',outlet=movableOutlet(o);
-    if((o.kind==='printer'&&[o.customName,o.ip,o.model,objectCode(o)].some(eq))||eq(o.label)||eq(o.id)||(outlet&&(eq(o.tag)||eq(o.drawingLabel)||eq(o.planTag)||o.ports.some(p=>eq(p.label))))||((seat||outlet)&&eq(customName(o)))||o===lift
+    if(outlet){
+      const ports=o.ports.filter(p=>exactOutletPort(o,p,q));
+      if(ports.length){for(const port of ports)results.push({o,port});continue}
+      if(nearbyLabel(o,q)){results.push({o,nearby:true});continue}
+    }
+    if((o.kind==='printer'&&[o.customName,o.ip,o.model,objectCode(o)].some(eq))||eq(o.label)||eq(o.id)||(outlet&&(eq(o.tag)||[o.drawingLabel,o.planTag].some(s=>s&&drawingKey(s)===drawingKey(q))))||((seat||outlet)&&eq(customName(o)))||o===lift
       ||(o.kind==='room'&&(o.label===roomQuery||o.sign&&(eq(o.sign)||o.sign===roomQuery)||(q==='отдел кадров'&&o.label==='500')))
       ||(seat&&(eq(o.profile.employee)||searchValues(o.profile).some(eq)||eq(o.profile.notes))))results.push({o});
     if(seat)for(const d of o.profile.devices){if(searchValues(d).some(eq)||eq(d.notes))results.push({o,d})}
@@ -1695,6 +1811,9 @@ function suggestObjects(value){
       const existing=results.find(r=>r.o===o);if(existing)existing.pc=pc;else results.push({o,pc});
     }
   }
+  // A complete number such as 3-01 should not also find desk 513-01.
+  // Keep exact names too, since a custom port can have the same name as a PC.
+  const numbered=results.some(r=>r.port||r.nearby)?results.slice():null;
   if(!results.length){
     const words=q.split(' ');
     const matches=value=>value&&words.every(word=>normalize(value).includes(word));
@@ -1721,10 +1840,14 @@ function suggestObjects(value){
   for(const id of outletOrigins.keys()){
     if(removedOutlets.has(id))continue;
     const o=siteById.get(id);
-    for(const p of o.ports)if(exactSwitchPort(p,q)||(p.switchName||p.switchPort||p.panel||p.patch||p.vlan)&&contains([objectTitle(o),p.label,p.switchName,p.switchPort,p.panel,p.patch,p.vlan&&'VLAN '+p.vlan]))results.push({o,port:p});
+    for(const p of o.ports){
+      if(results.some(r=>r.o===o&&(r.port===p||!r.port&&!exactSwitchPort(p,q))))continue;
+      if(exactSwitchPort(p,q)||(p.switchName||p.switchPort||p.panel||p.patch||p.vlan)&&contains([objectTitle(o),p.label,p.switchName,p.switchPort,p.panel,p.patch,p.vlan&&'VLAN '+p.vlan]))results.push({o,port:p});
+    }
   }
   const ports=results.filter(r=>r.port&&exactSwitchPort(r.port,q));
   if(ports.length)results.splice(0,results.length,...ports);
+  else if(numbered)results.splice(0,results.length,...numbered);
   function openResult({o,d,pc,port}){
     suggestions.hidden=true;
     if(o.kind==='stock'){stockCard(d);return}
@@ -1743,7 +1866,7 @@ function suggestObjects(value){
   showResults(results,openResult,q);
 }
 let panelTab='equipment',lastObject='',selectedUnit=0;
-const selectedObject=()=>siteById.get(state.selection);
+const selectedObject=()=>removedOutlets.has(state.selection)?undefined:siteById.get(state.selection);
 function action(label,run,cls){
   const b=dom('button',label,cls);b.type='button';b.onclick=run;return b;
 }
@@ -1874,7 +1997,7 @@ function listObjects(select,objects,near,placeholder){
   const groups=new Map();
   for(const o of rankedObjects(objects,near)){
     if(!groups.has(o.floor)){const g=dom('optgroup');g.label=o.floor+' этаж';groups.set(o.floor,g);select.append(g)}
-    const label=objectTitle(o)+(movableOutlet(o)&&o.tag?' · '+o.tag:'');
+    const label=movableOutlet(o)?outletTitle(o):objectTitle(o);
     groups.get(o.floor).append(new Option(label,o.id));
   }
 }
@@ -1988,7 +2111,7 @@ function outletPanel(body,o){
   if(!o.ports.length)section.append(dom('p','Порты пока не внесены.','panelnote'));
   for(const p of o.ports){
     const row=dom('div',null,'wire-row');row.dataset.portId=p.id;section.append(row);
-    row.append(dom('strong',portText(p)));
+    row.append(dom('strong',portText(p)+(byDrawing(o,p)?' · по чертежу':'')));
     networkFields(row,p);
     if(p.to){
       const s=siteById.get(p.to.seat);
@@ -2283,14 +2406,20 @@ function renderInspector(){
   if(editing){
     const objects=sites.filter(s=>s.floor===state.floor&&(state.mode!=='survey'||zoneFor(s)?.key===state.zone)&&(state.mode!=='room'||belongsToSurvey(s))&&(s.kind==='seat'||s.kind==='printer'||movableOutlet(s))&&!removedOutlets.has(s.id));
     const picker=dom('select');picker.setAttribute('aria-label','Выбрать объект');picker.add(new Option('Выберите место или розетку',''));
-    for(const s of objects)picker.add(new Option(objectTitle(s),s.id));
+    for(const s of objects)picker.add(new Option(movableOutlet(s)?outletTitle(s):objectTitle(s),s.id));
     picker.value=seat||outlet?o.id:'';picker.onchange=()=>{if(picker.value)choose(siteById.get(picker.value),true)};panel.append(picker);
   }
   if(!seat&&!outlet){panel.append(dom('p','Выберите место, принтер или розетку на карте или в списке.','panelnote'));return}
   if(editing)objectNameField(panel,o,heading,code);
   if(outlet){
     mountFields(panel,o);
-    if(o.planTag)panel.append(dom('p','Маркировка на чертеже СКС: '+o.planTag+'. Физическое подключение проверяется на месте.','panelnote'));
+    const room=drawingRoom(o);
+    if(room)panel.append(action(roomTitle(room),()=>choose(room,true,null,true)));
+    else if(o.planRoom)panel.append(dom('p','Отметка перемещена. Проверьте кабинет на карте.','panelnote'));
+    if(o.kind==='block')panel.append(dom('p','Блок по обследованию. Соответствие метке чертежа требует проверки.','panelnote'));
+    else if(o.planTag)panel.append(dom('p','По чертежу · '+(o.drawingLabel||o.planTag)+'. Фактическое подключение нужно проверить.','panelnote'));
+    else panel.append(dom('p',o.kind==='x'?'Крест на чертеже. Назначение не указано.':'Номера разъёмов по чертежу не подтверждены.','panelnote'));
+    if(o.nearbyTag)panel.append(dom('p','Рядом подпись '+o.nearbyTag+' без отдельного значка. Положение и подключение не подтверждены.','panelnote'));
     if(editing||o.use){
       const use=dom('select');use.dataset.outletUse='';use.add(new Option('Не указано',''));
       for(const value of outletUses)use.add(new Option(value,value));
@@ -3184,15 +3313,25 @@ function mapName(name,maxWidth){
   for(const c of chars){if(ctx.measureText(text+c+'…').width>maxWidth)break;text+=c}
   return text+'…';
 }
-function placeNameBadge(x,y,w,boxes){
+function placeNameBadge(x,y,w,boxes,markerOffset=0){
   const left=w/2+2,right=canvas.clientWidth-left;
   let best=null,least=Infinity;
-  for(const [dx,dy] of [[0,0],[0,-21],[0,21],[-w/2-9,0],[w/2+9,0],[0,-42],[0,42],[-w/2,-22],[w/2,22]]){
+  const offsets=[[0,0],[0,-21],[0,21],[-w/2-9,0],[w/2+9,0],[0,-42],[0,42],[-w/2,-22],[w/2,22]];
+  if(markerOffset){
+    const side=w/2+15;
+    offsets.splice(1,0,[0,markerOffset*2],[-side,markerOffset],[side,markerOffset]);
+    for(const dy of [-42,-21,0,42,64])offsets.push([-side,dy],[side,dy]);
+    offsets.push([0,64],[0,-63]);
+  }
+  for(const [dx,dy] of offsets){
     const cx=clamp(x+dx,left,right),cy=clamp(y+dy,11,canvas.clientHeight-11);
     let overlap=0;
     for(const b of boxes){
       const dw=(b.w+w)/2+3-Math.abs(b.x-cx),dh=(b.h+18)/2+2-Math.abs(b.y-cy);
-      if(dw>0&&dh>0)overlap+=dw*dh;
+      if(dw>0&&dh>0){
+        overlap+=dw*dh;
+        if(markerOffset&&(b.marker||b.outletLabel))overlap+=10000;
+      }
     }
     if(overlap<least){best={x:cx,y:cy,w,h:18};least=overlap}
     if(overlap===0)break;
@@ -4836,16 +4975,23 @@ function paint(){
   }
 }
 function nearest(x,y){
-  const badgeHit=h=>h.o?.kind==='room'&&Math.abs(x-h.x)<=h.w/2&&Math.abs(y-h.y)<=h.h/2;
+  // A visible outlet can lie on the edge of a room badge (e.g. 313).
+  // Prefer the actual dot there, but keep room selection in route mode.
+  const badgeHit=h=>{
+    if(!routing&&h.marker&&Math.hypot(x-h.x,y-h.y)<=h.marker)return 3;
+    if(Math.abs(x-h.x)>h.w/2||Math.abs(y-h.y)>h.h/2)return 0;
+    return !routing&&h.outletLabel?2:h.o?.kind==='room'?1:0;
+  };
   return hits.filter(a=>Math.abs(x-a.x)<=a.w/2+3&&Math.abs(y-a.y)<=a.h/2+3)
-    .sort((a,b)=>Number(badgeHit(b))-Number(badgeHit(a))||Math.hypot(x-a.x,y-a.y)-Math.hypot(x-b.x,y-b.y))[0];
+    .sort((a,b)=>badgeHit(b)-badgeHit(a)||Math.hypot(x-a.x,y-a.y)-Math.hypot(x-b.x,y-b.y))[0];
 }
 function canEditDesk(o){
   return true;
 }
 function dragTarget(x,y){
-  if(!editing||editLevel!=='full'||chairUnder(x,y))return null;
+  if(!editing||editLevel!=='full')return null;
   const hit=nearest(x,y)?.o;
+  if(!movableOutlet(hit)&&chairUnder(x,y))return null;
   const o=hit?.kind==='printer'||movableOutlet(hit)?hit:deskUnder(x,y);
   return o&&o.id===state.selection?o:null;
 }
@@ -4969,6 +5115,10 @@ canvas.onpointerup=e=>{
   }
   if(!previous.moved&&!previous.orbit&&placingPrinter&&editing){
     placePrinter(...local(e));return;
+  }
+  if(!previous.moved&&!previous.orbit&&!routing){
+    const hit=nearest(...local(e));
+    if(movableOutlet(hit?.o)){choose(hit.o);return}
   }
   if(editing&&!previous.moved&&!previous.orbit){
     const chair=chairUnder(...local(e));
@@ -5338,9 +5488,9 @@ function showResults(items,open,q){
    const {o,d,pc,port}=row,b=action('',()=>{suggestions.hidden=true;open(row);query.blur()});
    const room=o.kind==='room'?o:locationRoom(o),p=o.profile;
    const title=port?[port.switchName,port.switchPort,port.label].filter(Boolean).join(' · '):
-    d?deviceTitle(o,d):pc?.name||(o.kind==='room'?roomTitle(o):p?.employee||objectTitle(o)||o.label);
+    d?deviceTitle(o,d):pc?.name||(o.kind==='room'?roomTitle(o):movableOutlet(o)?outletTitle(o):p?.employee||objectTitle(o)||o.label);
    const details=[o.floor&&o.floor+' этаж',o!==room&&roomLabel(room),checks[room?.id]?.department,
-    o.kind==='stock'?'Склад':o.kind!=='room'&&objectTitle(o),p?.employee,d?.number,d?.asset,d?.ip];
+    o.kind==='stock'?'Склад':o.kind!=='room'&&(movableOutlet(o)?outletTitle(o):objectTitle(o)),row.nearby&&('рядом '+o.nearbyTag+' без значка'),p?.employee,d?.number,d?.asset,d?.ip];
    // Show why a device or port matched, even when its name doesn't contain the query.
    const fields=port?[port.panel,port.patch,port.vlan&&'VLAN '+port.vlan]:d?searchValues(d):
     p?searchValues(p):[o.asset,o.serial,o.model,o.ip,o.mac];
@@ -6756,24 +6906,35 @@ function networkList(saved=lastLists.network){
   const o=siteById.get(id);
   for(const p of o.ports){
    const target=p.to&&siteById.get(p.to.seat);
-   const name=[o.floor+' этаж',objectTitle(o),p.label,target?objectTitle(target)+' · '+connectionPath(target,p.to):p.availability||'Занятость неизвестна'].join(' · ');
+   const name=[o.floor+' этаж',outletTitle(o),p.label,target?objectTitle(target)+' · '+connectionPath(target,p.to):p.availability||'Занятость неизвестна'].join(' · ');
    const path=[p.switchName,p.switchPort&&'порт '+p.switchPort,p.panel,p.patch&&'порт панели '+p.patch].filter(Boolean).join(' → ');
-   const line=[path,p.vlan&&'VLAN '+p.vlan,p.condition||'Не проверен',p.verified].filter(Boolean).join(' · ');
+   const line=[byDrawing(o,p)&&'Маркировка по чертежу',o.drawingLabel!==o.planTag&&o.drawingLabel,path,p.vlan&&'VLAN '+p.vlan,p.condition||'Не проверен',p.verified].filter(Boolean).join(' · ');
    rows.push({o,p,name,line,conflict:switchConflict(p)});
   }
  }
  q.oninput=()=>{
    lastLists.network={values:controls.map(c=>c.value)};
    const words=q.value.trim().toLowerCase().split(/\s+/);
-   const exact=rows.filter(r=>exactSwitchPort(r.p,q.value));
-   const matches=exact.length?exact:rows.filter(r=>words.every(w=>(r.name+' '+r.line).toLowerCase().includes(w)));
+   const switched=rows.filter(r=>exactSwitchPort(r.p,q.value));
+   const exact=switched.length?switched:rows.filter(r=>exactOutletPort(r.o,r.p,q.value));
+   // A removed connector must not turn up as its sibling just because the
+   // paired drawing label still contains the requested number.
+   const known=exact.length||sites.some(o=>o.planPorts?.some(p=>exactOutletPort(o,p,q.value)));
+   const matches=known?exact:rows.filter(r=>words.every(w=>(r.name+' '+r.line).toLowerCase().includes(w)));
    const shown=matches.filter(r=>(!quality.value||(quality.value==='conflict'?r.conflict:quality.value==='unlinked'?!r.p.to:quality.value==='free'?!r.p.to&&r.p.availability==='Свободен':quality.value==='occupied'?!r.p.to&&r.p.availability==='Занят, устройство неизвестно':!r.p.verified)));
   count.textContent='Портов: '+shown.length+' · с привязкой: '+shown.filter(r=>r.p.to).length;
   list.replaceChildren(...shown.map(r=>{
    const b=action('',()=>listJump(dlg,'network',controls,list,b,()=>goToPort(r.o,r.p.id)));
    b.append(dom('b',r.name),dom('small',(r.conflict?'Повтор порта · ':'')+r.line));return b;
   }));
-  if(!shown.length)list.append(action('Совпадений нет · Сбросить фильтры',()=>{q.value='';quality.value='';q.oninput();q.focus()}));
+  if(!shown.length){
+    const nearby=!quality.value&&sites.find(o=>nearbyLabel(o,q.value)&&!removedOutlets.has(o.id));
+    if(nearby){
+      const b=action('Подпись '+nearby.nearbyTag+' без отдельной метки · показать рядом с '+nearby.planTag,
+        ()=>listJump(dlg,'network',controls,list,b,()=>choose(nearby,true)));
+      list.append(b);
+    }else list.append(action('Совпадений нет · Сбросить фильтры',()=>{q.value='';quality.value='';q.oninput();q.focus()}));
+  }
  };quality.oninput=q.oninput;restoreList(saved,controls,list,q.oninput);
 }
 function trackDraft(){
