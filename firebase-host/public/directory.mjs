@@ -13,6 +13,7 @@ export function directoryData(input){
    roomId:typeof p.roomId==='string'&&new RegExp('^'+f.floor+'-r[0-9]+$').test(p.roomId)?p.roomId:
     p.kind==='room'?f.floor+'-r'+f.places.slice(0,index).filter(x=>x.kind==='room').length:'',
    hint:label(p.hint),
+   ...(typeof p.sign==='string'&&/^\d{3}$/.test(p.sign)&&p.sign!==p.room?{sign:p.sign}:{}),
    kind:['person','printer','room'].includes(p.kind)?p.kind:'room',
    title:label(p.title),room:label(p.room),department:label(p.department),
    phone:p.kind==='person'&&/^\d{2,8}$/.test(p.phone)?String(p.phone):'',
@@ -105,7 +106,8 @@ export function showDirectory(root,input,stamp,options={}){
   root.classList.remove('has-place');search.focus({preventScroll:true});root.scrollTop=0;
   list.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
  }
- const subtitle=p=>[p.f.floor+' этаж',p.kind!=='room'&&p.room&&'каб. '+p.room,p.hint,p.department,p.phone&&'доб. '+p.phone].filter(Boolean).join(' · ');
+ const roomNumber=p=>p.sign?p.room+' / '+p.sign:p.room;
+ const subtitle=p=>[p.f.floor+' этаж',p.kind!=='room'&&p.room&&'каб. '+p.room,p.sign&&'На двери '+p.sign,p.hint,p.department,p.phone&&'доб. '+p.phone].filter(Boolean).join(' · ');
  const collator=new Intl.Collator('ru',{numeric:true});
  const entries=all.map(p=>({p,text:norm([p.title,p.room,subtitle(p)].join(' '))}));
  function copy(label,value){
@@ -128,7 +130,7 @@ export function showDirectory(root,input,stamp,options={}){
  function results(){
   const query=norm(search.value),words=query.split(' ');
   const number=query.match(/^(?:кабинет )?(\d+[а-яa-z]?)(?: |$)/)?.[1];
-  const rank=p=>number&&norm(p.room)===number?(p.kind==='room'?3:1):p.phone&&p.phone===query?2:0;
+  const rank=p=>number&&(norm(p.room)===number||p.sign===number)?(p.kind==='room'?3:1):p.phone&&p.phone===query?2:0;
   const rows=entries.filter(({p,text})=>(!limit||p.f===floor)&&(!category||category===p.kind)&&words.every(w=>text.includes(w)))
    .map(entry=>entry.p).sort((a,b)=>rank(b)-rank(a)||collator.compare(a.title,b.title));
   count.textContent=rows.length?'Найдено · '+rows.length:'Ничего не найдено. Проверьте этаж или измените поиск.';
@@ -265,7 +267,7 @@ export function showDirectory(root,input,stamp,options={}){
   for(const p of all)if(p.f===floor&&p!==selected&&(p.kind==='room'||p.kind==='printer'&&category==='printer')){
    const [x,y]=p.point,[lx,ly]=floor.lift;
    const pt=Math.abs(x-lx)<1.6&&Math.abs(y-ly)<1?[x+2.1,y]:p.point;
-   const name=p.kind==='room'?p.room:'П';
+   const name=p.kind==='room'?roomNumber(p):'П';
    if(p!==origin&&coversRoute(pt,name))continue;
    if(pt!==p.point)drawing.append(svg('line',{x1:x,y1:y,x2:pt[0],y2:pt[1],stroke:'#61788a','stroke-width':.08}));
    pin(pt,name,routing&&p===origin?'#00755f':'#39516b',()=>select(p,true));
@@ -273,7 +275,7 @@ export function showDirectory(root,input,stamp,options={}){
   const [lx,ly]=floor.lift;
   drawing.append(svg('line',{x1:lx,y1:ly,x2:lx,y2:ly+1.9,stroke:'#00755f','stroke-width':.12}),svg('circle',{cx:lx,cy:ly,r:.25,fill:'#00755f'}));
   pin([lx,ly+1.9],'Лифт','#00755f');
-  if(selected?.f===floor)pin(selected.point,selected.room||'Здесь','#1058c8',()=>select(selected,true));
+  if(selected?.f===floor)pin(selected.point,roomNumber(selected)||'Здесь','#1058c8',()=>select(selected,true));
   frame();
  }
  const target=all.find(p=>p.kind==='room'&&p.roomId===options.room);
