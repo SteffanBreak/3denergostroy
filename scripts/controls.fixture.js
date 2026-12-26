@@ -313,3 +313,52 @@ function exerciseCards(){
  if(count<252)throw Error('Incomplete card sweep');
  document.body.dataset.testedCards=String(count);
 }
+function exerciseDrawing(mode){
+ const check=(ok,label)=>{if(!ok)throw Error(label)};
+ const change=(input,value)=>{input.value=value;input.dispatchEvent(new Event('change',{bubbles:true}))};
+ const active=()=>root.querySelector('.drawing-check[open]');
+ const current=()=>active().querySelector('[data-check=object]');
+ const swap=()=>active().querySelector('[data-check=overlay]');
+ const pick=value=>{change(current(),value);check(current().value===value,'cannot select '+value)};
+ const fit=()=>{
+  const d=active();
+  check(d.scrollWidth<=d.clientWidth+1&&d.getBoundingClientRect().right<=innerWidth+1,'drawing dialog overflows');
+  const preview=d.querySelector('canvas');
+  check(preview.clientWidth>=200&&preview.clientHeight>=130,'missing preview');
+ };
+ reviewQueue();
+ const start=el('.review-dialog .drawing-start');
+ check(start,'drawing check in review');start.click();
+ check(active()&&current(),'drawing comparison missing');
+ const chooseFloor=n=>change(active().querySelector('[data-check=floor]'),String(n));
+ const kind=active().querySelector('[data-check=kind]');
+ let rooms=0,doors=0;
+ for(const f of plans){
+  chooseFloor(f.n);change(kind,'room');
+  rooms+=current().options.length;
+  for(const option of current().options)check(siteById.get(option.value)?.floor===f.n,'foreign floor in list');
+  change(kind,'door');doors+=current().options.length;
+ }
+ check(rooms===84&&doors===137,'coverage of all rooms and drawing leaves '+rooms+' / '+doors);
+ chooseFloor(3);pick('3-d17');
+ check(active().textContent.includes('кабинк')&&!active().querySelector('[data-check=model]')?.getClientRects().length,'hidden stall displayed as ordinary entrance');
+ change(kind,'room');pick('3-r24');fit();
+ check(active().textContent.includes('6310')&&active().textContent.includes('проход'),'uncertainty in 313');
+ check(swap().checked,'overlay is initially enabled');swap().click();check(!swap().checked,'hide contours');swap().click();
+ chooseFloor(4);pick('4-r0');check(active().textContent.includes('снимков нет'),'floor with no photographic coverage');
+ chooseFloor(5);pick('5-r23');check(active().textContent.includes('6365')&&active().textContent.includes('511'),'door and floor plan sign');
+ const local=active().querySelector('input[type=file]');
+ check(local&&!JSON.stringify(snapshotLayout(0)).includes('6365'),'local photo must not be stored in layout');
+ const fake=new DataTransfer();fake.items.add(new File(['ignored'],'test.txt',{type:'text/plain'}));local.files=fake.files;
+ local.dispatchEvent(new Event('change'));check(active().querySelector('[role=status]').textContent.includes('JPEG'),'reject non-image');
+ change(kind,'door');pick('5-d35');fit();
+ active().querySelector('[data-check=plan]').click();
+ check(state.floor===5&&state.selection==='5-d35'&&state.mode==='plan'&&state.compare,'open selected door on drawing');
+ check(!el('.inspector').hidden&&el('.inspector').textContent.includes('см'),'door inspector with estimated size');
+ el('.inspector .drawing-start').click();check(current().value==='5-d35','return to door on drawing');
+ if(mode!=='drawing-door'){
+  change(active().querySelector('[data-check=kind]'),'room');
+  if(mode.endsWith('-mobile')){chooseFloor(3);pick('3-r24')}else pick('5-r23');
+ }
+ fit();
+}

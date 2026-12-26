@@ -2231,7 +2231,7 @@ function renderInspector(){
   draw();
   returnButton.hidden=!visitIndex;
   const o=selectedObject(),seat=o?.kind==='seat',outlet=movableOutlet(o);
-  const panel=el('.inspector'),visible=editing||seat||outlet||o?.kind==='printer'||o?.kind==='room';
+  const panel=el('.inspector'),visible=editing||seat||outlet||o?.kind==='printer'||o?.kind==='room'||o?.kind==='door';
   if(!visible){root.classList.remove('folded');reopen.hidden=true}
   el('.workarea').classList.toggle('with-panel',!!visible);panel.hidden=!visible;
   if(!visible)return;
@@ -2256,6 +2256,7 @@ function renderInspector(){
   }
   if(visitIndex)panel.prepend(action('← '+(visits[visitIndex-1]?.list?'К результатам':'Назад'),goBack));
   if(o?.room&&siteById.has(o.room))panel.append(action('Этаж '+o.floor+'  /  Кабинет '+roomLabel(siteById.get(o.room)),()=>choose(siteById.get(o.room),true)));
+  if(o?.kind==='door'){doorCard(panel,heading,o);return}
   if(o?.kind==='room')roomCheck(panel,o);
   if(seat&&!isStand(o)){
     const overview=dom('div'),equipment=dom('div'),network=dom('div');
@@ -5628,6 +5629,7 @@ function networkFields(parent,p){
 function roomCheck(panel,o){
  panel.append(action('Обход кабинета',()=>openRoomSurvey(o),'survey-start'));
  const box=detailsBox(panel,'Обследование · '+(checks[o.id]?.stage||'Не обследован'));
+ box.append(action('Сверить с чертежом',()=>openDrawingCheck(o),'drawing-start'));
  const entry=checks[o.id]||{};
  dataField(box,entry,'department','Отдел для справочника сотрудников');
  dataField(box,entry,'hint','Ориентир в справочнике (до 90 знаков)');
@@ -7209,9 +7211,210 @@ function openRoomSurvey(room,chosenId='',reviewer='',initialScope=''){
  filter.onchange=()=>view(entries.find(o=>!filter.value||surveyStatus(o)===filter.value));
  reload(chosenId,!!chosenId,initialScope);
 }
+// Reference frame numbers only. Images are never stored in the template or in a layout.
+const photoReferences={
+ '301':['6260, 6262, 6266, 6270–6271','На двери 301. У полукруглого остекления стоит тёмный стол с приставкой.','Граница между 301 и 302 на снимках не видна целиком.'],
+ '302':['6263–6265, 6268–6269, 6272–6275','В общей зоне видны парные светлые столы и стеллажи вдоль окон.','Сверьте границу с 301 и распределение мест по кабинетам.'],
+ '303':['6276–6283','Вход в остеклённой перегородке. Два МФУ стоят рядом в торце группы столов.'],
+ '304':['6291–6296','Между рядами столов проходит центральный проход. Внутренняя дверь ведёт к архивным стеллажам.'],
+ '306':['6284–6289','Видны столы с перегородками, отдельные места у стены и стулья для посетителей.'],
+ '311':['6297–6300','В центре стоят встречные столы, у бокового окна — деревянный стол. У входа видна перегородка с жалюзи.'],
+ '312':['6301–6306','Шкаф и открытый стеллаж стоят по сторонам входа. Видны угловой стол и гостевой стул.'],
+ '3-r17':['6307–6309, 6312','На двери 313. У входа видны стеклянная перегородка и низкий стеллаж.','На чертеже две метки 313. Привязку рабочих мест к зонам нужно уточнить.'],
+ '3-r24':['6310–6311','В угловой зоне видны окна на двух стенах. На плане в разделяющей стене прерывается штриховка.','Сквозной проход не подтверждён. Маршрут сюда не строится. Нужен снимок перехода между зонами.'],
+ '500':['6352–6364','У входа рядом с 513 видна табличка 500. Стеллажи отделяют боковую группу столов от основного зала.'],
+ '502':['6334','На двери 503 есть указатель 502 и 504. На плане в 502 проходят через 503.','На фото только общий вход.'],
+ '503':['6334','На двери 503 есть указатель 502 и 504. Рядом вход в 505.','На фото только вход.'],
+ '504':['6334','На двери 503 есть указатель 502 и 504. На плане в 504 проходят через 503.','На фото только общий вход.'],
+ '505':['6334–6351','Видны встречные ряды столов, общие перегородки, за стеклом — два места и стеллажи.','Положение внутренней перегородки и границы отдельной зоны оценены по кадрам.'],
+ '509':['6378–6381','Два оборудованных стола с приставками и стульями, свободный боковой стол и принтер у окна.'],
+ '510':['6365–6377','Дверь 510 рядом с 511. Два высоких стеллажа разделяют рабочие зоны. Между столами видна кабельная стойка.'],
+ '512':['6365','На чертеже 512. На двери рядом с кабинетом 510 написано 511. Поиск работает по обоим номерам.','На фото только вход. Перед сменой номера в учёте уточните границы помещения.'],
+ '513':['6363–6364','Вход расположен под прямым углом к двери 500.','В этой подборке видна дверь. Внутреннюю расстановку по этим кадрам проверить нельзя.']
+};
+const doorReferences={
+ '3-d3':['6293–6294','Дверь архива в кабинете 304.'],
+ '3-d4':['6284–6286','Вход в 306.'],
+ '3-d7':['6276','Вход в 303.'],
+ '3-d8':['6291–6292','Вход в 304.'],
+ '3-d38':['6297, 6300','Вход в 311.'],
+ '3-d39':['6301, 6306','Вход в 312 между шкафом и стеллажом.'],
+ '5-d2':['6334','Вход в 503 с указателем 502 и 504.'],
+ '5-d4':['6361–6364','Вход в 500 рядом с 513.'],
+ '5-d5':['6363–6364','Вход в 513 рядом с 500.'],
+ '5-d6':['6334–6335','Вход в 505 рядом с 503.'],
+ '5-d35':['6365','На двери 511. На чертеже за ней помещение 512.'],
+ '5-d37':['6379, 6381','Вход в 509.'],
+ '5-d38':['6365–6366','Вход в 510. Слева от него дверь с номером 511.']
+};
+function doorSpan([p,,q]){return Math.round(100*Math.hypot(p[0]-q[0],p[1]-q[1]))+' см'}
+function doorState(f,door){
+ if(!f.visibleDoors.includes(door))return 'Внутри кабинки. В 3D скрыта.';
+ return openDoorTip(door)===door[2]?'Внешняя дверь. В модели закрыта.':'Внутренняя дверь. В модели открыта.';
+}
+function doorCard(panel,heading,o){
+ const floor=floors.get(o.floor),door=floor.arch.doors[o.number-1];
+ heading.textContent='Дверь №'+o.number+' · '+o.floor+' этаж';
+ panel.append(dom('p',doorState(floor,door)),dom('p','Ширина на схеме около '+doorSpan(door)+'. Уточните размер на месте.','panelnote'));
+ const note=doorReferences[o.id];if(note)panel.append(dom('p',note[1]));
+ panel.append(action('Сверить с чертежом',()=>openDrawingCheck(o),'drawing-start'));
+}
+function drawComparison(canvas,f,room,door,overlay){
+ // Use exactly the bounds used by paintPlan, including areas beyond the structural axes.
+ const [x0,y0,x1,y1]=f.bounds;
+ const points=door?[door[0],door[2]]:roomRings(room).flat();
+ if(!points.length)points.push([room.x,room.y]);
+ const pad=door?1.7:1.15;
+ const range=i=>[Math.min(...points.map(p=>p[i]))-pad,Math.max(...points.map(p=>p[i]))+pad];
+ const [l,r]=range(0),[t,b]=range(1);
+ const w=canvas.width,h=canvas.height,k=Math.min(w/(r-l),h/(b-t));
+ const p=([x,y])=>[w/2+(x-(l+r)/2)*k,h/2+(y-(t+b)/2)*k];
+ const ctx=canvas.getContext('2d'),im=pictures.get(f.n);
+ ctx.fillStyle='white';ctx.fillRect(0,0,w,h);
+ if(im?.naturalWidth)ctx.drawImage(im,...p([x0,y0]),(x1-x0)*k,(y1-y0)*k);
+ if(!overlay)return;
+ function line(a,b,color,width){
+  ctx.beginPath();ctx.moveTo(...p(a));ctx.lineTo(...p(b));ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+ }
+ for(const [x,y,u,v,d,kind] of f.arch.lines)line([x,y],[u,v],kind==='window'?'#0960b578':'#00837187',Math.max(3,d*k));
+ ctx.fillStyle='#00837187';
+ for(const [x,y,w,h] of f.arch.columns)ctx.fillRect(...p([x-w/2,y-h/2]),w*k,h*k);
+ if(room){
+  for(const desk of seats())if(desk.room===room.id){
+   for(const ring of deskFootprint(desk)){
+    ctx.beginPath();ring.forEach((pt,i)=>i?ctx.lineTo(...p(pt)):ctx.moveTo(...p(pt)));ctx.closePath();
+    ctx.fillStyle='#214eaa21';ctx.fill();ctx.strokeStyle='#1e50adbb';ctx.lineWidth=2.4;ctx.stroke();
+   }
+  }
+ }
+ for(const leaf of f.visibleDoors){
+  const a=leaf[0],c=openDoorTip(leaf);
+  line(a,c,leaf===door?'#ad3400':'#cc5004e6',Math.max(5,k*.055));
+ }
+ if(door){
+  const [a,,b]=door;
+  ctx.setLineDash([12,8]);line(a,b,'#892d94',5);ctx.setLineDash([]);
+  ctx.beginPath();ctx.arc(...p(a),10,0,Math.PI*2);ctx.fillStyle='#892d94';ctx.fill();
+ }
+}
+function openDrawingCheck(initial=selectedObject()){
+ const origin=initial?.kind==='room'||initial?.kind==='door'?initial:initial&&locationRoom(initial);
+ const dialog=toolDialog('Сверка с чертежом');dialog.classList.add('drawing-check');
+ const controls=dom('div',null,'drawing-controls');
+ function pick(key,label,options){
+  const box=dom('label',label),select=dom('select');
+  select.dataset.check=key;select.setAttribute('aria-label',label);
+  for(const [title,value] of options)select.add(new Option(title,value));
+  box.append(select);controls.append(box);return select;
+ }
+ const floor=pick('floor','Этаж',plans.map(f=>[f.n+' этаж',f.n]));
+ const kind=pick('kind','Тип',[['Помещения','room'],['Двери','door']]);
+ const object=pick('object','Объект',[]);
+ floor.value=String(origin?.floor||state.floor||3);
+ kind.value=origin?.kind||'room';
+ const body=dom('div',null,'drawing-body'),left=dom('div',null,'drawing-left'),info=dom('div',null,'drawing-info');
+ const preview=dom('canvas'),layer=dom('label',null,'drawing-overlay'),overlay=dom('input');
+ preview.width=1200;preview.height=870;preview.setAttribute('role','img');
+ overlay.dataset.check='overlay';overlay.type='checkbox';overlay.checked=true;
+ layer.append(overlay,'Наложить модель');
+ const legend=dom('div',null,'drawing-legend');
+ for(const [name,color] of [['Стены и колонны','#008371'],['Окна','#0960b5'],['Двери','#bc4400'],['Столы и тумбы','#214eaa'],['Проём и петля','#892d94']]){
+  const chip=dom('span',name);chip.style.setProperty('--chip',color);legend.append(chip);
+ }
+ left.append(layer,preview,legend);
+ const title=dom('h4'),reference=dom('span',null,'drawing-ref'),facts=dom('p'),warning=dom('p',null,'drawing-alert');
+ const actions=dom('div',null,'drawing-actions'),comparison=dom('div',null,'drawing-photo');
+ const input=dom('input'),photo=dom('img'),status=dom('small');status.setAttribute('role','status');
+ const photoButton=action('Сравнить с фото',()=>input.click());
+ const clear=action('Убрать фото',clearPhoto);
+ const disclosure=dom('small','Снимок откроется только на этом устройстве и не сохранится в атласе.');
+ input.hidden=true;input.type='file';input.accept='image/jpeg,image/png,image/webp';
+ photo.alt='Выбранный снимок для сравнения';clear.hidden=photo.hidden=true;
+ comparison.append(input,photo,photoButton,clear,status,disclosure);
+ info.append(title,reference,facts,warning,actions,comparison);
+ body.append(left,info);dialog.append(controls,body);
+ let url='',generation=0;
+ function clearPhoto(){
+  if(url)URL.revokeObjectURL(url);
+  url='';photo.onerror=null;photo.removeAttribute('src');photo.hidden=clear.hidden=true;
+  photoButton.hidden=false;input.value='';status.textContent='';
+ }
+ input.onchange=()=>{
+  const file=input.files[0];if(!file)return;
+  clearPhoto();
+  if(!['image/jpeg','image/webp','image/png'].includes(file.type)){
+   status.textContent='Выберите снимок JPEG, PNG или WebP.';return;
+  }
+  url=URL.createObjectURL(file);
+  photo.onerror=()=>{clearPhoto();status.textContent='Не удалось открыть снимок.'};
+  photo.src=url;photo.hidden=clear.hidden=false;photoButton.hidden=true;
+ };
+ dialog.addEventListener('close',()=>{generation++;clearPhoto()});
+ function render(){
+  clearPhoto();
+  const f=floors.get(Number(floor.value)),id=object.value;
+  const room=kind.value==='room'?siteById.get(id):null;
+  const index=room?-1:Number(id.split('-d')[1]),door=f.arch.doors[index];
+  const note=room?photoReferences[room.id]||photoReferences[room.label]:doorReferences[id];
+  const heading=room?roomTitle(room):'Дверь №'+(index+1)+' · около '+doorSpan(door);
+  title.textContent=heading;
+  preview.setAttribute('aria-label','Чертёж · '+heading+' · этаж '+f.n);
+  reference.textContent=note?'Фото '+note[0]:'Только чертёж';
+  facts.textContent=[door&&doorState(f,door),note?.[1]||'В этой подборке снимков нет. Положение можно проверить на месте.'].filter(Boolean).join(' ');
+  warning.textContent=note?.[2]||'';warning.hidden=!warning.textContent;
+  actions.replaceChildren();
+  function jump(key,name){
+   const target=siteById.get(id);
+   const button=action(name,()=>{
+    dialog.close();compact();if(routing)routeMode(false);
+    changeFloor(f.n);setMode(key);
+    if(key==='plan')state.compare=true;
+    if(target)choose(target,true,null,!!room);
+    else{
+     // Internal stall leaves have no public object. Focus the printed symbol only.
+     state.zoom=7;centerOn({x:(door[0][0]+door[2][0])/2,y:(door[0][1]+door[2][1])/2});
+     update();save();
+    }
+   },key==='plan'?'primary-action':'');
+   button.dataset.check=key;actions.append(button);
+  }
+  jump('plan','На чертеже');
+  if(room||f.visibleDoors.includes(door))jump('model','В 3D');
+  if(room&&surveyObjects(room).length)actions.append(action('Обход',()=>{dialog.close();openRoomSurvey(room)}));
+  loadPlan(f);
+  const image=pictures.get(f.n),stamp=++generation;
+  const paint=()=>{
+   if(stamp!==generation||!dialog.open)return;
+   legend.hidden=!overlay.checked;
+   legend.children[3].hidden=!room||!seats().some(s=>s.room===room.id);
+   legend.lastChild.hidden=!door;
+   drawComparison(preview,f,room,door,overlay.checked);
+  };
+  overlay.onchange=paint;paint();
+  if(!image.complete)image.addEventListener('load',paint,{once:true});
+ }
+ function fill(target){
+  const f=floors.get(Number(floor.value));
+  object.replaceChildren();
+  if(kind.value==='door'){
+   f.arch.doors.forEach((door,i)=>{
+    const id=f.n+'-d'+i;
+    object.add(new Option('№'+(i+1)+(doorReferences[id]?' · '+doorReferences[id][1]:f.visibleDoors.includes(door)?'':' · внутри кабинки'),id));
+   });
+  }else{
+   const rooms=roomSites.filter(r=>r.floor===f.n).sort((a,b)=>a.label.localeCompare(b.label,'ru',{numeric:true}));
+   for(const room of rooms)object.add(new Option(roomTitle(room),room.id));
+  }
+  if(target&&[...object.options].some(o=>o.value===target))object.value=target;
+  render();
+ }
+ object.onchange=render;kind.onchange=floor.onchange=()=>fill();
+ fill(origin?.id);
+}
 function reviewQueue(){
  const dlg=toolDialog('Проверка данных'),rows=inventoryList();dlg.classList.add('review-dialog');
- dlg.append(action('Обход кабинета',()=>{dlg.close();compact();openRoomSurvey()},'primary-action survey-start'));
+ const compare=action('Сверка с чертежом',()=>{dlg.close();openDrawingCheck()},'drawing-start');
+ dlg.append(action('Обход кабинета',()=>{dlg.close();compact();openRoomSurvey()},'primary-action survey-start'),compare);
  dlg.append(dom('p','Выберите строку, чтобы открыть соответствующий список. Одно устройство может попасть в несколько списков.'));
  const group=title=>{dlg.append(dom('h4',title));const box=dom('div',null,'audit-rows');dlg.append(box);return box};
  function item(box,title,n,open){
@@ -7523,6 +7726,37 @@ toolsStyle.textContent+=`
 #office-atlas .panel-feedback{display:none}
 #office-atlas .inspector label:has(>input[type=checkbox]){display:flex;align-items:center;gap:8px;cursor:pointer}
 #office-atlas .inspector label>input[type=checkbox]{width:19px;height:19px;flex:none;margin:0}
+#office-atlas dialog.atlas-tools.drawing-check{width:min(1060px,96vw);max-width:96vw;max-height:92dvh}
+#office-atlas .drawing-check{
+ & .drawing-controls{display:grid;grid-template-columns:106px 166px minmax(0,1fr);gap:10px;margin:12px 0 16px}
+ & .drawing-controls label{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:4px;font-size:.88em;color:var(--soft)}
+ & .drawing-controls select{font-size:1.04em;text-overflow:ellipsis;min-height:40px;color:var(--ink)}
+ & .drawing-body{display:grid;grid-template-columns:minmax(0,1.58fr) minmax(265px,1fr);align-items:start;gap:20px}
+ & .drawing-left,& .drawing-info,& .drawing-photo{display:grid;min-width:0;gap:12px;line-height:1.4;overflow-wrap:anywhere}
+ & .drawing-info{padding-top:4px}
+ & .drawing-info h4{font-size:1.21em;line-height:1.24;margin:0}
+ & .drawing-info p{margin:0}
+ & .drawing-left canvas{display:block;width:100%;height:auto;border-radius:12px;border:1px solid var(--line);background:#fff;box-sizing:border-box}
+ & .drawing-overlay{justify-content:flex-start;font-weight:600;min-height:32px;gap:8px;cursor:pointer}
+ & .drawing-overlay input{width:18px;height:18px}
+ & .drawing-legend,& .drawing-actions{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+ & .drawing-legend span{font-size:.84em;display:inline-flex;align-items:center;gap:6px}
+ & .drawing-legend span::before{content:'';background:var(--chip);width:15px;height:7px;border-radius:2px;box-shadow:0 0 0 1px #ffffff90}
+ & .drawing-ref{justify-self:start;color:var(--ink);font-weight:600;font-size:.88em;border-radius:8px;padding:4px 9px;background:color-mix(in srgb,var(--accent) 12%,transparent)}
+ & .drawing-alert{border-left:3px solid #df9228;background:#d1841317;padding:10px 12px;border-radius:3px 8px 8px 3px}
+ & .drawing-actions{gap:7px}
+ & .drawing-photo{border-top:1px solid var(--line);padding-top:14px;gap:8px}
+ & .drawing-photo img{width:100%;border-radius:8px;max-height:50dvh;object-fit:contain}
+ & .drawing-photo button{justify-self:start}
+ & .drawing-photo small{color:var(--soft)}
+ & .drawing-photo small:empty{display:none}
+ @media(max-width:720px){
+  & .drawing-body{grid-template-columns:minmax(0,1fr);gap:12px}
+  & .drawing-controls{grid-template-columns:2fr 3fr;gap:6px;margin:8px 0}
+  & .drawing-controls label:last-child{grid-column:1/-1}
+  & .drawing-actions button,& .drawing-photo button{min-height:44px}
+ }
+}
 #office-atlas[data-theme] .review-dialog h4{margin:18px 0 6px}
 #office-atlas[data-theme] .nav-title:first-child button:after{content:none}
 #office-atlas[data-theme].compact .nav-title:first-child button:after{content:'Меню';display:block;font:600 11px/1.1 "Segoe UI",sans-serif}

@@ -12,6 +12,7 @@ function run(mode){
  if(mode==='workplace'||mode==='layers'){exerciseWorkplace(mode);return}
  if(mode==='buttons'){exerciseControls();return}
  if(mode==='network'||mode==='network-mobile'){exerciseNetwork();return}
+ if(mode.startsWith('drawing')){exerciseDrawing(mode);return}
  if(mode.startsWith('survey-')){exerciseSurveyLayer(mode);return}
  if(mode==='cards'){exerciseCards();return}
  if(mode.startsWith('route')||mode.startsWith('focus')||mode==='ports'||mode==='rooms'){
@@ -171,7 +172,7 @@ function run(mode){
  }
 }
 const probe='try{('+run.toString()+')('+JSON.stringify(mode)+');document.title="PASS"}catch(e){document.title="FAIL "+e.message+" "+e.stack}';
-const tests=mode.startsWith('survey-')||['buttons','cards','workplace','layers','network','network-mobile'].includes(mode)?fs.readFileSync('scripts/controls.fixture.js','utf8'):'';
+const tests=mode.startsWith('drawing')||mode.startsWith('survey-')||['buttons','cards','workplace','layers','network','network-mobile'].includes(mode)?fs.readFileSync('scripts/controls.fixture.js','utf8'):'';
 const page=source.replace(anchor,()=>anchor+tests+'\n'+probe);
 const narrow='<!doctype html><style>*{margin:0;border:0}</style><iframe src="/phone" width="390" height="780" onload="document.title=this.contentDocument.title"></iframe>';
 const server=http.createServer((req,res)=>{
@@ -186,7 +187,7 @@ server.listen(0,'127.0.0.1',()=>{
  const args=['--headless=new','--disable-background-networking','--no-first-run','--no-default-browser-check','--user-data-dir='+dir,'--window-size='+(mode==='mobile'?'420,820':'1000,720'),'--virtual-time-budget=1500','--dump-dom'];
  if(mode!=='test')args.push('--screenshot='+png);
  if(mode.endsWith('-mobile'))args.push('--window-size=390,844');
- if(['admin','admin-tools','staff','buttons','map-wide','survey-layer','survey-room'].includes(mode))args.push('--window-size=1440,900');
+ if(['admin','admin-tools','staff','buttons','map-wide','drawing','drawing-door','survey-layer','survey-room'].includes(mode))args.push('--window-size=1440,900');
  if(mode==='gpu'||mode.startsWith('walk-'))args.push('--enable-unsafe-swiftshader','--use-angle=swiftshader');
  else args.push('--disable-gpu');
  const proc=spawn(exe,[...args,'http://127.0.0.1:'+server.address().port+'/'],{windowsHide:true,stdio:['ignore','pipe','ignore']});
