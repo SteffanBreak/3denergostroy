@@ -339,13 +339,22 @@ function exerciseDrawing(mode){
    chooseFloor(f.n);
    for(const item of [...current().options]){
     pick(item.value);fit();
+    const context=active().querySelector('[data-check=context]');
+    check(context&&context.getAttribute('aria-pressed')==='false','missing local drawing context');
+    if(['5-d39','5-r5','3-m122','4-green-412'].includes(item.value)){
+     const view=active().querySelector('canvas'),before=view.toDataURL();
+     context.click();
+     check(context.getAttribute('aria-pressed')==='true'&&view.toDataURL()!==before,'no context around '+item.value);
+     context.click();
+     check(view.toDataURL()===before&&current().value===item.value,'could not return to detail '+item.value);
+    }
     check(active().querySelector('[data-check=next]')&&active().querySelector('[data-check=finding]'),'field controls missing');
     if(mode.endsWith('mobile'))for(const name of ['finding','reviewer','outcome'])
       check(parseFloat(getComputedStyle(active().querySelector('[data-check="'+name+'"]')).fontSize)>=16,'Small mobile field: '+name);
    }
   }
   if(mode.endsWith('-mobile')){chooseFloor(4);pick('4-green-405')}
-  else if(mode.endsWith('hinge'))pick('5-d39');
+  else if(mode.endsWith('hinge')){pick('5-d39');active().querySelector('[data-check=context]').click()}
   else if(mode.endsWith('label')){chooseFloor(3);pick('3-m122')}
   else pick('5-r5');
   return;

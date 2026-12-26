@@ -7556,17 +7556,24 @@ const layerBox=dom('details',null,'atlas-card');layerBox.append(dom('summary','�
 function guide(){
  const dlg=toolDialog('Как пользоваться картой');
  const steps=dom('ol',null,'help-steps');
- for(const t of ['Нажмите Ctrl+K и введите кабинет, фамилию, имя ПК или номер порта. Стрелками выберите результат и нажмите Enter.',
- 'Щелчок по кабинету приближает его. Пустое место снимает выделение. Для кабинета с двумя зонами раскройте номер и выберите нужную зону.',
- 'На вкладке «Техника» выберите готовый комплект или дополните пустой стол. На схеме столешницы можно перетащить устройство или расставить комплект автоматически.',
- 'На вкладке «Сеть» выберите ПК при прямом подключении или телефон с выходом PC. Если путь кабеля неизвестен, оставьте связь пустой.',
- 'В карточке места откройте «Техника» или «Сеть». Кнопка «Назад» возвращает к предыдущей выборке.',
- 'В меню слева находятся этажи, реестр, сотрудники и проверка данных. В «Слоях карты» можно включить розетки.',
- 'Для вида сверху нажмите «Сверху». В меню «Вид» можно скрыть надписи, повернуть или сбросить камеру, найти лифт и включить полный экран.',
- 'Прогулка по офису, история версий и справка находятся в меню «Ещё».',
- ...(!hosted||hosted.role==='admin'?['В режиме «Данные» можно исправлять карточки. Для перемещения мебели выберите «Данные и расстановку». Ctrl+Z отменяет последнее изменение на карте.',
- 'Сначала примените изменения в открытом окне. Затем сохраните карту кнопкой «Сохранить» или Ctrl+S. Справочник для сотрудников публикуется отдельно.']:['Вам доступен просмотр. Для исправления данных обратитесь к администратору.'])])steps.append(dom('li',t));
- dlg.append(steps,action('Найти на карте',()=>{dlg.close();compact();query.focus();query.select()},'primary-action'));
+ const admin=!hosted||hosted.role==='admin';
+ const links=dom('div',null,'review-actions');
+ links.append(action('Найти на карте',()=>{dlg.close();compact();query.focus();query.select()},'primary-action'),
+  action('Сверка с чертежом',()=>{dlg.close();openDrawingCheck()},'quick-compare'));
+ for(const [name,text] of [
+  ['Поиск','Нажмите Ctrl+K или ⌘K. Введите кабинет, фамилию, имя ПК или порт. Выберите результат стрелками и нажмите Enter. Если у кабинета две зоны, проверьте ориентир.'],
+  ['Маршрут','В карточке кабинета выберите путь от лифта. Для другого старта откройте «Маршрут». В меню «Ещё» есть «Прогулка». Оба режима в бета-тестировании.'],
+  ['Сверка с чертежом','В «Проверке данных» выберите помещение, дверь или розетку. Снять наложение можно галочкой, рассмотреть соседние комнаты — кнопкой «Показать вокруг». Снимок остаётся на устройстве.'],
+  ['Обход кабинета','В «Проверке данных» откройте рабочие места и принтеры. Результаты видны в слое «Обход кабинетов». Для спорных мест на плане выберите «Проверить на месте по чертежам».'],
+  ['Техника и сеть','Откройте карточку места. На вкладке «Сеть» проверьте, куда идёт кабель от розетки — прямо к ПК или через телефон. «Назад» вернёт к выборке.'],
+  ...(admin?[
+   ['Редактирование','Режим «Данные» закрепляет мебель. Для перемещения выберите «Данные и расстановку». Ctrl+Z отменяет последнее изменение.'],
+   ['Сохранение','Примените изменения в открытом окне и сохраните карту кнопкой «Сохранить» или Ctrl+S. Справочник сотрудников публикуется отдельно.']
+  ]:[['Просмотр','Передайте исправления администратору карты.']])
+ ]){
+  const line=dom('li');line.append(dom('b',name+'. '),text);steps.append(line);
+ }
+ dlg.append(links,steps);
 }
 // The result belongs to the visited place, independently of device and port checks.
 function surveyToday(){
@@ -7965,7 +7972,7 @@ function drawingOption(q){
  const status=drawingFinding(q.id).status;
  return (status==='checked'?'Проверено · ':status==='issue'?'Расхождение · ':'')+q.title;
 }
-function drawComparison(canvas,f,room,door,overlay,mark,moved,question){
+function drawComparison(canvas,f,room,door,overlay,mark,moved,question,wide=false){
  const [x0,y0,x1,y1]=f.bounds;
  const source=mark&&outletOrigins.get(mark.id);
  const rooms=room?[room]:[],leaves=door?[door]:[],markers=mark?[source]:[];
@@ -7980,11 +7987,14 @@ function drawComparison(canvas,f,room,door,overlay,mark,moved,question){
  if(pin)points.push(pin);
  if(moved)points.push([mark.x,mark.y]);
  if(!points.length)points.push([room.x,room.y]);
- const pad=mark||pin?2.45:door?1.7:1.15;
+ const pad=wide?6.4:mark||pin?2.45:door?1.7:1.15;
  const range=i=>[Math.min(...points.map(p=>p[i]))-pad,Math.max(...points.map(p=>p[i]))+pad];
  const [l,r]=range(0),[t,b]=range(1);
  const w=canvas.width,h=canvas.height,k=Math.min(w/(r-l),h/(b-t));
- const p=([x,y])=>[w/2+(x-(l+r)/2)*k,h/2+(y-(t+b)/2)*k];
+ // At the edge of a floor, use the extra space for nearby landmarks.
+ const center=(x,a,b,span)=>!wide?x:span>=b-a?(a+b)/2:clamp(x,a+span/2,b-span/2);
+ const cx=center((l+r)/2,x0,x1,w/k),cy=center((t+b)/2,y0,y1,h/k);
+ const p=([x,y])=>[w/2+(x-cx)*k,h/2+(y-cy)*k];
  const ctx=canvas.getContext('2d'),im=pictures.get(f.n);
  ctx.fillStyle='white';ctx.fillRect(0,0,w,h);
  if(im?.naturalWidth)ctx.drawImage(im,...p([x0,y0]),(x1-x0)*k,(y1-y0)*k);
@@ -8060,7 +8070,9 @@ function openDrawingCheck(initial=selectedObject(),questionId=''){
  for(const [name,color] of [['Стены и колонны','#008371'],['Окна','#0960b5'],['Двери','#bc4400'],['Столы и тумбы','#214eaa'],['Проём и петля','#892d94'],['Отметка на плане','#b41563'],['Точка в модели','#0b579e']]){
   const chip=dom('span',name);chip.style.setProperty('--chip',color);legend.append(chip);
  }
- left.append(layer,preview,legend);
+ const tools=dom('div',null,'drawing-scale'),context=dom('button','Показать вокруг');
+ context.type='button';context.dataset.check='context';
+ tools.append(layer,context);left.append(tools,preview,legend);
  const title=dom('h4'),reference=dom('span',null,'drawing-ref'),facts=dom('p'),warning=dom('p',null,'drawing-alert');
  const actions=dom('div',null,'drawing-actions'),comparison=dom('div',null,'drawing-photo');
  const input=dom('input'),photo=dom('img'),status=dom('small');status.setAttribute('role','status');
@@ -8191,6 +8203,7 @@ function openDrawingCheck(initial=selectedObject(),questionId=''){
   if(room&&surveyObjects(room).length)actions.append(action('Обход',()=>{dialog.close();openRoomSurvey(room)}));
   loadPlan(f);
   const image=pictures.get(f.n),stamp=++generation;
+  let wide=preservePhoto&&context.getAttribute('aria-pressed')==='true';
   const paint=()=>{
    if(stamp!==generation||!dialog.open)return;
    legend.hidden=!overlay.checked;
@@ -8199,9 +8212,11 @@ function openDrawingCheck(initial=selectedObject(),questionId=''){
    legend.children[5].hidden=!mark&&!question?.pixel&&question?.id!=='5-r5';
    legend.children[5].textContent=question?.id==='5-r5'?'Блоки обследования':mark?.kind==='block'?'Блок обследования':'Отметка на плане';
    legend.children[6].hidden=!infoMark?.shifted;
-   drawComparison(preview,f,room,door,overlay.checked,mark,infoMark?.shifted,question);
+   context.setAttribute('aria-pressed',String(wide));
+   context.textContent=wide?'Крупный план':'Показать вокруг';
+   drawComparison(preview,f,room,door,overlay.checked,mark,infoMark?.shifted,question,wide);
   };
-  overlay.onchange=paint;paint();
+  context.onclick=()=>{wide=!wide;paint()};overlay.onchange=paint;paint();
   if(!image.complete)image.addEventListener('load',paint,{once:true});
  }
  function fill(target,preservePhoto=false){
@@ -8611,6 +8626,8 @@ toolsStyle.textContent+=`
  & .drawing-info h4{font-size:1.21em;line-height:1.24;margin:0}
  & .drawing-info p{margin:0}
  & .drawing-left canvas{display:block;width:100%;height:auto;border-radius:12px;border:1px solid var(--line);background:#fff;box-sizing:border-box}
+ & .drawing-scale{display:flex;align-items:center;justify-content:space-between;gap:4px 8px;flex-wrap:wrap}
+ & .drawing-scale button{font-size:.93em;min-height:38px}
  & .drawing-overlay{justify-content:flex-start;font-weight:600;min-height:32px;gap:8px;cursor:pointer}
  & .drawing-overlay input{width:18px;height:18px}
  & .drawing-legend,& .drawing-actions{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
@@ -8640,7 +8657,7 @@ toolsStyle.textContent+=`
   &.on-site .drawing-legend{gap:5px 10px}
   & .drawing-controls{grid-template-columns:2fr 3fr;gap:6px;margin:8px 0}
   & .drawing-controls label:last-child{grid-column:1/-1}
-  & .drawing-actions button,& .drawing-photo button{min-height:44px}
+  & .drawing-actions button,& .drawing-photo button,& .drawing-scale button{min-height:44px}
   & .drawing-finding :is(input,textarea,select),& .drawing-controls select{font-size:max(16px,1em);min-height:44px}
  }
 }

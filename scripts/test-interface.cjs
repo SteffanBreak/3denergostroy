@@ -113,6 +113,12 @@ async function runInterface(role,shot){
  clearSearch.click();check(!query.value&&suggestions.hidden,'clear search');
  search('513');key(query,'Enter');check(state.floor===5,'keyboard navigation');
  if(innerWidth>1000)check(visible(el('[data-command=inventory]')),'inspector hides first command');
+ guide();await tick();
+ const help=root.querySelector('dialog[open] .help-steps');
+ check(help&&help.textContent.includes('Обход кабинета')&&help.textContent.includes('Сверка с чертежом'),'survey and drawing missing from help');
+ check(help.closest('dialog').scrollWidth<=help.closest('dialog').clientWidth+1,'help too wide');
+ help.closest('dialog').querySelector('.quick-compare').click();
+ check(!root.querySelector('dialog[open] .help-steps')&&root.querySelector('.drawing-check[open] [data-check=object]').value===selectedObject().id,'lost selection from help');
 }
 function trial(cases){
  const frame=document.querySelector('iframe');
