@@ -55,5 +55,66 @@ require('./browser-probe.cjs')(function discovery(){
  check(search('принтеры').length===printers,'Empty stand listed as a printer');
  stand.profile.devices.push(device('printer',1),device('printer',2));
  check(search('принтеры').length===printers+2,'Each device on a stand needs a destination');
+ // Focus the physical object, even when the same detailed scene is already
+ // panned away or greatly magnified. Search must not undo a manual orbit.
+ const at=id=>siteById.get(id),desk=at('513-03'),jack=at('513-Б1');
+ const near=addSite({kind:'printer',id:'printer-5-1',floor:5,x:fieldRoom.x,y:fieldRoom.y,customName:'QA-PRINT-513'});
+ const visible=o=>{
+  paint();const z=state.mode==='plan'?0:o.kind==='seat'?o.profile.height:o.kind==='printer'?.46:movableOutlet(o)?mountHeight(o):.04;
+  const [x,y]=camera().p(o.x,o.y,z),label=hits.find(h=>h.o===o&&h.sceneLabel);
+  check(Math.min(x,y,canvas.clientWidth-x,canvas.clientHeight-y)>3,'Offscreen '+o.id);
+  check(label&&nearest(label.x,label.y)?.o===o,'No selectable label '+o.id);
+ };
+ const frames=()=>JSON.stringify([state.floor,state.mode,state.zone,state.selection,state.zoom,state.angle,state.elevation,state.panX,state.panY,state.overhead,cleanView,root.classList.contains('folded')]);
+ for(const [w,h] of [[366,284],[650,642]]){
+  for(const item of [stage,canvas]){
+   item.style.setProperty('width',w+'px','important');item.style.setProperty('height',h+'px','important');
+   item.style.setProperty('flex','none','important');
+  }
+  for(const id of ['3-r17','3-r24','3-r6','3-r21']){
+   const o=at(id);changeFloor(5);setMode('room');
+   search(o.label).find(b=>b.textContent.includes(roomHint(o)))?.click();
+   check(state.mode==='model'&&selectedObject()===o,'Wrong section '+id);visible(o);
+  }
+  changeFloor(5);setMode('room');
+  for(const o of [desk,jack,near]){
+   if(!cleanView)cleanButton.click();
+   Object.assign(state,{zoom:8,panX:900,panY:-800,angle:1.27,elevation:.41,overhead:false});
+   const prev=frames(),index=visitIndex;
+   search(o.id)[0]?.click();
+   check(selectedObject()===o&&!cleanView&&state.mode==='room'&&state.angle===1.27&&state.elevation===.41,'Detail search '+o.id);
+   visible(o);
+   restoreVisit(index);check(frames()===prev,'Previous camera '+o.id);
+  }
+  if(cleanView)cleanButton.click();
+  const outlet=at('3-m115');visitZone(zoneFor(outlet));
+  Object.assign(state,{zoom:8,panX:-800,panY:900,angle:-2.41,elevation:.54});
+  goToPort(outlet,outlet.ports[0].id);
+  check(state.mode==='survey'&&state.angle===-2.41&&el('.port-focus'),'Port focus in detailed zone');visible(outlet);
+  for(const fromMenu of [true,false]){
+   changeFloor(5);setMode('plan');showRoomOnMap(fieldRoom);foldPanel();
+   Object.assign(state,{panX:12,panY:-7,angle:.91,elevation:.56,zoom:2.4});
+   const prev=frames(),index=visitIndex;
+   if(fromMenu){roomTour.value='model-513';roomTour.onchange()}
+   else [...root.querySelectorAll('.inspector .room-actions button')].find(b=>b.textContent.includes('модель')).click();
+   check(state.mode==='room'&&visitIndex===index+1,'Missing detail visit '+fromMenu);
+   restoreVisit(index);
+   check(frames()===prev&&!reopen.hidden&&!cameraTween,'Restore drawing and folded card '+fromMenu);
+  }
+ }
+ // Simulate the phone inspector and its taller folded canvas. The on-screen
+ // anchor must not drift on either transition, even after a manual rotation.
+ const css=dom('style','#office-atlas.folded canvas.map{height:333px!important}#office-atlas:not(.folded) canvas.map{height:240px!important}');
+ root.append(css);canvas.style.removeProperty('height');canvas.style.setProperty('width','296px','important');
+ setMode('room');Object.assign(state,{zoom:8,angle:2.29,elevation:.38});
+ search(jack.id)[0]?.click();
+ for(let trial=0;trial<2;trial++){
+  el('.panelhead .jump').click();
+  const [x,y]=camera().p(jack.x,jack.y,mountHeight(jack));
+  check(canvas.clientHeight===333&&Math.hypot(x-148,y-166.5)<1,'Anchor moved when folding the phone card');
+  reopen.click();const [u,v]=camera().p(jack.x,jack.y,mountHeight(jack));
+  check(canvas.clientHeight===240&&Math.hypot(u-148,v-120)<1,'Anchor moved when opening the phone card');
+ }
+ css.remove();
  return {errors,rooms:roomSites.length,wc,printers};
 });

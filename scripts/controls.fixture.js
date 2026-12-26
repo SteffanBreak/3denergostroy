@@ -33,7 +33,9 @@ function exerciseControls(){
  for(const k of Object.keys(designs)){hit(designPicker.querySelector('[data-style='+k+']'),k);check(preferences.design===k,'style')}
  by(appearancePanel,'Вернуть стандартные').click();check(preferences.design==='office','restore appearance');
  if(!appearancePanel.hidden)appearanceToggle.click();
- const theme=themeChoice.value;el('[title="Сменить тему"]').click();check(themeChoice.value!==theme,'theme');el('[title="Сменить тему"]').click();
+ const theme=themeChoice.value,toggle=el('[aria-label="Сменить тему"]'),title=toggle.title;
+ toggle.click();check(themeChoice.value!==theme&&toggle.title!==title,'theme and next action');
+ toggle.click();check(themeChoice.value===theme&&toggle.title===title,'restore theme');
  for(const k of ['inventory','people','network','stock','review','publish','help']){
   cmd(k);check(dialog(),'open '+k);names();close();check(!dialog(),'close '+k);
  }
