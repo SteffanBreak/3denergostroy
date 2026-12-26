@@ -25,9 +25,9 @@ const probe=`
   const old=await hostRequest('atlas-history',{rev:1});
   window.setTimeout=schedule;
   if(old.layout.rev!==1)throw Error('history');
-  const draft=snapshotLayout(committed.rev),checkedRoom=fieldRoom.id;
-  draft.checks[checkedRoom]={notes:'DRAFT'};
-  const preview=await hostRequest('atlas-history',{rev:1,current:draft});
+  const layoutDraft=snapshotLayout(committed.rev),checkedRoom=fieldRoom.id;
+  layoutDraft.checks[checkedRoom]={notes:'DRAFT'};
+  const preview=await hostRequest('atlas-history',{rev:1,current:layoutDraft});
   if(!preview.changed.includes(checkedRoom)||!preview.changed.includes(s.id))throw Error('restore must compare with draft');
   registry();const list=root.querySelector('dialog[open]'),q=list.querySelector('input');
   q.value='TEST';q.dispatchEvent(new Event('input',{bubbles:true}));list.querySelector('.atlas-list button').click();
