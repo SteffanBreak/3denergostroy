@@ -202,10 +202,24 @@ function staff(css){
   check(expand&&!list.children.length,'other floor suggestion');
   if(expand)click(expand);
   check(q.value==='513'&&list.textContent.includes('513')&&doc.activeElement===q,'recover search without losing query');
+  for(const query of ['5 этаж кабинет 503','этаж 5, 503','503 на 5 этаже','на 5-м этаже 503']){
+   q.focus();search(query);key('Enter');
+   check(info.querySelector('strong').textContent==='Кабинет 503','floor outranked exact room '+query);
+   if(view.classList.contains('has-place'))click(by(info,'← К поиску'));
+  }
+  search('3 этаж');
+  check(list.children.length&&[...list.children].every(b=>b.querySelector('small').textContent.startsWith('3 этаж'))&&
+   info.querySelector('strong').textContent==='3 этаж','floor-only query leaks other floors');
+  search('3 этаж 513');q.focus();key('Enter');
+  const elsewhere=by(view,'Показать все совпадения');
+  check(!list.children.length&&!view.classList.contains('has-place')&&elsewhere&&view.textContent.includes('3-м этаже'),'room digits mistaken for floor');
+  if(elsewhere)click(elsewhere);
+  check(q.value==='513'&&list.firstElementChild?.textContent.includes('513')&&doc.activeElement===q,'repeat without typed floor');
   check(search('319')?.textContent.includes('Туалет'),'exact facilities search');
   q.focus();key('Escape');
   check(!q.value&&doc.activeElement===q&&titles()[0]==='Кабинет 301','Escape clears search '+w);
-  for(const [query,hint] of [['313','Угловая часть'],['каб. 313','Угловая часть'],['323','310'],['коридор 323','310']]){
+  for(const [query,hint] of [['313','Угловая часть'],['каб. 313','Угловая часть'],['323','310'],['коридор 323','310'],
+   ['3 этаж 313','Угловая часть'],['3 этаж 323','310'],['3 этаж коридор 323','310']]){
    search(query);q.focus();key('Enter');
    check(!view.classList.contains('has-place')&&doc.activeElement===list.firstElementChild&&view.textContent.includes('Выберите зону'),'ambiguous Enter '+query);
    if(view.classList.contains('has-place')){click(by(info,'← К поиску'));continue}
@@ -215,7 +229,7 @@ function staff(css){
   }
   search('313');q.focus();key('ArrowDown');doc.activeElement.click();
   check(info.textContent.includes('стеклянной'),'explicit first zone');click(by(info,'← К поиску'));
-  for(const [query,label] of [['513','513'],['313 угловая','Угловая часть'],['511','512'],['1234','Набрать 1234'],['доб. 313','Набрать 313']]){
+  for(const [query,label] of [['513','513'],['313 угловая','Угловая часть'],['511','512'],['1234','Набрать 1234'],['доб. 313','Набрать 313'],['доб. 313 на 5-м этаже','Набрать 313']]){
    q.focus();search(query);key('Enter');check(info.textContent.includes(label),'direct Enter '+query);
    if(view.classList.contains('has-place'))click(by(info,'← К поиску'));
   }

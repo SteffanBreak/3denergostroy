@@ -238,20 +238,28 @@ export function showDirectory(root,input,stamp,options={}){
  });
  let arrangePins=()=>{},matches=new Set(),printers=new Set();
  function results(){
-  const query=norm(search.value),words=query.split(' ');
+  // Keep the floor out of the room number, door sign and extension ranking.
+  const phrase=norm(search.value);
+  const level=phrase.match(/(?:^|[ ,]+)(?:(?:на )?(\d{1,2})(?:[-‑][йм])? этаже?|этаж (\d{1,2}))(?:$|[ ,]+)/);
+  const requested=level?Number(level[1]||level[2]):null;
+  const query=level?phrase.replace(level[0],' ').trim():phrase,words=query.split(' ');
   const number=query.match(/^(?:(?:кабинет|коридор) )?(\d+[а-яa-z]?)(?: |$)/)?.[1];
   const exact=p=>number&&(norm(p.room)===number||p.sign===number);
   const rank=p=>exact(p)?(p.kind==='room'?3:1):p.phone&&p.phone===query?2:0;
   const found=entries.filter(({text})=>words.every(w=>text.includes(w))).map(entry=>entry.p);
-  const rows=found.filter(p=>(!limit||p.f===limit)&&(!category||category===p.kind));
+  const onFloor=level?found.filter(p=>p.f.floor===requested):found;
+  const rows=onFloor.filter(p=>(!limit||p.f===limit)&&(!category||category===p.kind));
   if(query)rows.sort((a,b)=>rank(b)-rank(a)||collator.compare(a.title,b.title));
   matches=new Set(query?rows.map(p=>p.roomId).filter(Boolean):[]);
   printers=new Set(category==='printer'||query&&rows.every(p=>p.kind==='printer')?rows:[]);
   chooseZone=!!number&&rows.filter(p=>p.kind==='room'&&exact(p)).length>1;
-  count.textContent=rows.length?'Найдено · '+rows.length:found.length?'Есть совпадения за пределами фильтров.':'Ничего не найдено. Измените запрос.';
+  count.textContent=rows.length?'Найдено · '+rows.length:
+   !found.length?'Ничего не найдено. Измените запрос.':
+   !onFloor.length?'На '+requested+'-м этаже совпадений нет.':'Есть совпадения за пределами фильтров.';
   if(chooseZone)count.textContent+=' · Выберите зону по ориентиру';
   if(!rows.length)count.append(button(found.length?'Показать все совпадения':'Сбросить поиск и фильтры',()=>{
    if(!found.length)search.value='';
+   else if(!onFloor.length)search.value=query;
    category='';limit=null;clear();search.focus();
   }));
   const active=rows.includes(selected)?selected:rows[0];
@@ -260,7 +268,7 @@ export function showDirectory(root,input,stamp,options={}){
    b.append(make('small',subtitle(p)+(p.path.length?'':' · Проход не подтверждён')));
    b.setAttribute('aria-pressed',p===selected);return b;
   }));
-  if(!selected&&query&&rows.length&&!root.classList.contains('has-place'))floor=rows[0].f;
+  if(!selected&&phrase&&rows.length&&!root.classList.contains('has-place'))floor=rows[0].f;
  }
  search.oninput=()=>{
   list.scrollTop=0;
