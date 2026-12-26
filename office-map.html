@@ -6328,11 +6328,52 @@ for(const b of nav.querySelectorAll('[data-floor]')){
  if(n){const t=document.createElementNS('http://www.w3.org/2000/svg','text');t.textContent=n;t.setAttribute('x','12');t.setAttribute('y','17');t.setAttribute('text-anchor','middle');t.setAttribute('fill','currentColor');t.setAttribute('font-size','15');b.firstChild.replaceChildren(t)}
  b.addEventListener('click',()=>{filter.value='';listRooms();if(smallScreen.matches)compact()});
 }
-let roomListKey;
+// The room list has one Tab stop. Keep native summary buttons for rooms with two zones.
+filter.setAttribute('aria-keyshortcuts','ArrowDown ArrowUp');
+rooms.setAttribute('aria-description','Стрелки вверх и вниз перемещают по списку, вправо и влево открывают и закрывают группы.');
+const expandedRooms=new Set();
+let roomListKey,roomFilterActive=false;
+function roomChoices(){
+ return [...rooms.querySelectorAll('summary,button')].filter(b=>b.tagName==='SUMMARY'||!b.closest('details:not([open])'));
+}
+function roomTabStop(item){
+ const old=rooms.querySelector('[tabindex="0"]');
+ if(old)old.tabIndex=-1;
+ if(item)item.tabIndex=0;
+}
+rooms.addEventListener('focusin',e=>{if(e.target.matches('button,summary'))roomTabStop(e.target)});
+filter.onkeydown=e=>{
+ if(e.isComposing||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||!['ArrowDown','ArrowUp'].includes(e.key))return;
+ const row=roomChoices().at(e.key==='ArrowDown'?0:-1);
+ if(row){e.preventDefault();row.focus()}
+};
+rooms.onkeydown=e=>{
+ if(e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;
+ const row=e.target.closest('button,summary');
+ if(!row)return;
+ const group=row.closest('details');
+ if(group&&(e.key==='ArrowRight'||e.key==='ArrowLeft')){
+  e.preventDefault();
+  if(e.key==='ArrowLeft'){group.open=false;group.querySelector('summary').focus()}
+  else if(!group.open)group.open=true;
+  else if(row.tagName==='SUMMARY')group.querySelector('button').focus();
+  return;
+ }
+ const items=roomChoices(),i=items.indexOf(row);
+ const next={Home:0,End:items.length-1,ArrowDown:i+1,ArrowUp:i-1}[e.key];
+ if(Number.isInteger(next)){e.preventDefault();(next<0?filter:items[next])?.focus()}
+};
 function listRooms(){
  const key=JSON.stringify(roomSites.map(r=>[checks[r.id]?.hint,checks[r.id]?.department]))+'|'+JSON.stringify([state.floor,state.selection,filter.value]);
  if(key===roomListKey)return;
  roomListKey=key;
+ const focused=rooms.contains(document.activeElement)?document.activeElement:null;
+ const previous=focused?.dataset.roomKey;
+ // Searching expands matching groups temporarily, independently of the browsing state.
+ if(!roomFilterActive)for(const group of rooms.querySelectorAll('details')){
+  if(group.open)expandedRooms.add(group.dataset.pair);else expandedRooms.delete(group.dataset.pair);
+ }
+ roomFilterActive=!!filter.value.trim();
  rooms.replaceChildren();
  const across=!!filter.value.trim()||!state.floor;
  const items=roomSites.filter(o=>(across||o.floor===state.floor)&&matchesRoom(o,filter.value))
@@ -6347,9 +6388,11 @@ function listRooms(){
     parent=rooms.querySelector('[data-pair="'+key+'"]');
     if(!parent){parent=dom('details',null,'room-pair');parent.dataset.pair=key;
       parent.append(dom('summary',(o.label==='323'?'Коридор ':'Кабинет ')+o.label+' · '+peers.length+' зоны'));rooms.append(parent)}
-    parent.open=!!filter.value||peers.includes(here);
+    parent.querySelector('summary').dataset.roomKey='pair-'+key;
+    parent.open=roomFilterActive||expandedRooms.has(key)||peers.includes(here);
   }
-  const b=icon(action('',()=>{if(smallScreen.matches)compact();showRoomOnMap(o)}),'room',peers.length>1?roomHint(o):roomTitle(o),true);
+  const b=icon(action('',()=>{if(smallScreen.matches)compact();showRoomOnMap(o);focusMapResult()}),'room',peers.length>1?roomHint(o):roomTitle(o),true);
+  b.dataset.roomKey=o.id;
   const detail=roomDepartment(o);
   if(detail){
     b.lastChild.append(dom('small',detail.replace(/^Отдел кадров, /,'Кадры · ')));b.title+=' · '+detail;b.setAttribute('aria-label',b.title);
@@ -6359,7 +6402,11 @@ function listRooms(){
  }
  if(!items.length)rooms.append(dom('span','Помещений не найдено'),action('Сбросить поиск',()=>{filter.value='';filter.oninput();filter.focus()}));
  const active=rooms.querySelector('[aria-current]');
- if(active&&!filter.value&&rooms.scrollHeight>rooms.clientHeight){
+ for(const row of rooms.querySelectorAll('summary,button'))row.tabIndex=-1;
+ const choices=roomChoices(),stop=choices.find(r=>r.dataset.roomKey===previous)||active||choices[0];
+ roomTabStop(stop);
+ if(focused)stop?.focus();
+ if(!focused&&active&&!filter.value&&rooms.scrollHeight>rooms.clientHeight){
   const outer=rooms.getBoundingClientRect(),row=active.getBoundingClientRect();
   if(row.top<outer.top||row.bottom>outer.bottom)rooms.scrollTop+=row.top-outer.top-(outer.height-row.height)/2;
  }
@@ -6406,14 +6453,21 @@ function showCamera(open){
 }
 document.addEventListener('pointerdown',e=>{if(!cameraList.hidden&&!dock.contains(e.target))showCamera(false)});
 dock.addEventListener('focusout',e=>{if(e.relatedTarget&&!dock.contains(e.relatedTarget))showCamera(false)});
-const reopen=icon(action('',()=>{root.classList.remove('folded');reopen.hidden=true;syncPanelFocus();el('.panelhead button')?.focus({preventScroll:true})}),'menu','Карточка',true);
+const reopen=icon(action('',()=>{root.classList.remove('folded');reopen.hidden=true;syncPanelFocus();focusMapResult()}),'menu','Карточка',true);
 reopen.classList.add('details-toggle');reopen.hidden=true;stage.append(reopen);
 for(const panel of root.querySelectorAll('.head,.nav,.inspector,.modes,.tools,.quick,.caption,.hint,.route-bar,.edit-actions,.survey-note,.status,.details-toggle,.desk-return'))panel.classList.add('macos-glass');
 function syncPanelFocus(){
- // Only the phone inspector covers the entire work area. Keep the separate
- // search and save controls above it available to keyboard users.
+ // The header and save controls stay available above either overlay.
  const covered=phoneScreen.matches&&!el('.inspector').hidden&&!root.classList.contains('folded');
- nav.inert=covered;el('.scene-column').inert=covered;
+ const drawer=smallScreen.matches&&!root.classList.contains('compact');
+ nav.inert=covered;el('.scene-column').inert=covered||drawer;
+}
+function focusMapResult(){
+ // A search or explicit selection can open a modal, a folded card, or a visible inspector.
+ if(routing||deskVisit||root.querySelector('dialog[open]'))return;
+ if(!reopen.hidden){reopen.focus({preventScroll:true});return}
+ const target=el('.inspector:not([hidden]) .port-focus')||el('.inspector:not([hidden]) .panelhead h3');
+ if(target){target.tabIndex=-1;target.focus({preventScroll:true})}
 }
 function foldPanel(){root.classList.add('folded');reopen.hidden=false;syncPanelFocus()}
 function roomInfo(panel,o){
@@ -6530,7 +6584,7 @@ function showResults(items,open,q){
   group.setAttribute('role','group');group.setAttribute('aria-label',name);group.append(heading);
   suggestions.append(group);
   for(const row of rows){
-   const {o,d,pc,port}=row,b=action('',()=>{suggestions.hidden=true;open(row);query.blur()});
+   const {o,d,pc,port}=row,b=action('',()=>{suggestions.hidden=true;open(row);query.blur();focusMapResult()});
    const room=o.kind==='room'?o:locationRoom(o),p=o.profile;
    const title=port?[port.switchName,port.switchPort,port.label].filter(Boolean).join(' · '):
     d?deviceTitle(o,d):pc?.name||(o.kind==='lift'?'Лифт':o.kind==='room'?roomTitle(o):movableOutlet(o)?outletTitle(o):p?.employee||objectTitle(o)||o.label);
@@ -9639,6 +9693,11 @@ el('.edit-level').setAttribute('aria-label','Что можно редактир�
 roomTour.setAttribute('aria-label','Выбрать кабинет или подробную модель');
 nav.setAttribute('aria-label','Этажи и инструменты');
 const navToggle=navHead.querySelector('button');
+// The browser restores dialog focus to the opener. In the drawer that command
+// is hidden before showModal(), so anchor the return to the persistent Menu button.
+nav.addEventListener('click',e=>{
+ if(smallScreen.matches&&e.target.closest('.nav-command'))navToggle.focus({preventScroll:true});
+},true);
 const phoneScreen=matchMedia('(max-width:700px)');
 phoneScreen.addEventListener('change',syncPanelFocus);
 const editingBar=el('.edit-actions');
@@ -9671,12 +9730,16 @@ function adaptSearch(){
 adaptSearch();phoneScreen.addEventListener('change',adaptSearch);
 function syncMenu(){
  const expanded=!root.classList.contains('compact');
+ const floorFocus=floorButtons.contains(document.activeElement)?document.activeElement:null;
+ syncPanelFocus();
  const onMap=phoneScreen.matches&&!expanded;
  if(!expanded){moreTools.open=false;layerBox.open=false;nav.scrollTop=0}
  if(onMap&&floorButtons.parentElement!==quick)quick.append(floorButtons);
  if(!onMap&&floorButtons.previousElementSibling!==navHead)navHead.after(floorButtons);
  if(onMap&&routing&&quick.parentElement!==stage)stage.append(quick);
  if(!routing&&quick.parentElement!==footer)el('.route-bar').before(quick);
+ // Moving the real floor selector between parents drops focus in Chrome.
+ if(floorFocus&&document.activeElement===document.body)floorFocus.focus({preventScroll:true});
  navToggle.setAttribute('aria-expanded',String(expanded));
  navToggle.title=expanded?'Свернуть меню':'Этажи и инструменты';
  navToggle.setAttribute('aria-label',navToggle.title);

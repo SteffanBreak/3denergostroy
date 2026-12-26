@@ -30,6 +30,7 @@ try {
   Run-Node scripts/test-inventory.cjs
   Run-Node scripts/test-interface.cjs
   Run-Node scripts/test-discovery.cjs
+  Run-Node scripts/test-keyboard.cjs
   Run-Node scripts/test-admin.cjs
   Run-Node scripts/test-scene.cjs
   Run-Node scripts/test-tasks.cjs
