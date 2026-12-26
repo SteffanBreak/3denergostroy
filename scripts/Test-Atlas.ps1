@@ -28,6 +28,7 @@ try {
   Run-Node scripts/test-staff.cjs
   Run-Node scripts/test-editor.cjs
   Run-Node scripts/test-inventory.cjs
+  Run-Node scripts/test-records.cjs
   Run-Node scripts/test-interface.cjs
   Run-Node scripts/test-discovery.cjs
   Run-Node scripts/test-keyboard.cjs

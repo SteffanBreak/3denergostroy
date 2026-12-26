@@ -2253,7 +2253,8 @@ function connectionForm(parent,{seat,unit,outlet,port}){
       o=siteById.get(picker.value);ports.replaceChildren(new Option('Выберите порт',''));ports.disabled=!o;
       if(o){
         for(const row of o.ports){
-          const opt=new Option(portText(row)+(row.to?' · занят':''),String(row.id));
+          const state=row.to?'Занят':row.availability;
+          const opt=new Option([portText(row),state,row.condition==='Неисправен'&&row.condition].filter(Boolean).join(' · '),String(row.id));
           const endpoint=row.kind==='Сеть'&&unit?lanEndpoint(s,unit):null;
           if(!row.to&&endpoint==='direct')opt.text+=' · напрямую';
           if(endpoint==='')opt.text+=' · недоступно для этого устройства';
@@ -2267,8 +2268,9 @@ function connectionForm(parent,{seat,unit,outlet,port}){
   }
   const jack=linkInput(parent,'Разъём устройства (необязательно)','jack',80);jack.placeholder='Например, LAN или питание';
   const err=issueLine(parent);
-  const apply=action('Привязать',()=>{
+  function connect(approved=false){
     if(!editing)return;
+    err.textContent='';
     if(!s||!unitChoices(s).some(u=>u.key===unitKey)){err.textContent='Выберите рабочее место и устройство.';return}
     if(!o||(!newFields&&!p)){err.textContent='Выберите розетку и порт.';return}
     const kind=newFields?newFields.kind.value:p.kind;
@@ -2284,9 +2286,24 @@ function connectionForm(parent,{seat,unit,outlet,port}){
     if(label&&linksTo(s,unitKey).some(({p})=>sameUnit(s,p.to.unit,unitKey)&&portKey(p.to.jack)===portKey(label))){
       err.textContent='Этот разъём устройства уже привязан. Уточните разъём или отключите прежнюю связь.';return;
     }
+    if(!newFields&&!approved&&(p.availability==='Занят, устройство неизвестно'||p.condition==='Неисправен')){
+      const target=s,socket=o,line=p,key=unitKey,observed=JSON.stringify(p);
+      const message=[objectTitle(o)+' · '+p.label,objectTitle(s)+' · '+unitText(s,unitKey)];
+      if(p.availability==='Занят, устройство неизвестно')message.push('Отметка «'+p.availability+'» будет заменена привязкой. Проверьте, что кабель ведёт к этому устройству.');
+      if(p.condition==='Неисправен')message.push('Порт отмечен как «Неисправен». Отметка о неисправности сохранится.');
+      askAtlas(message.join('\n'),()=>{
+        if(target!==s||socket!==o||line!==p||key!==unitKey||newFields||JSON.stringify(p)!==observed||
+          siteById.get(o.id)!==o||siteById.get(s.id)!==s||removedOutlets.has(o.id)){
+          err.textContent='Подключение изменилось. Выберите порт заново.';return;
+        }
+        connect(true);
+      },{title:'Проверили подключение?',confirm:'Привязать'});
+      return;
+    }
     if(newFields)p=createPort(o,newFields.name.value,newFields.kind.value);
     delete p.availability;p.to={seat:s.id,unit:unitKey,jack:label};linkChanged('Подключение добавлено в расстановку.');
-  });
+  }
+  const apply=action('Привязать',()=>connect());
   apply.dataset.linkAction='connect';parent.append(apply);
 }
 function disconnectButton(p){
@@ -7149,8 +7166,9 @@ function storeDevice(s,d){
   if(!isStand(s))el('.seat-tabs')?.children[1].click();
  },{title:'Передать на склад?',confirm:'Передать'});
 }
-function stockCard(d){
- const dlg=toolDialog('Склад · '+catalog[d.type].name);dlg.addEventListener('close',()=>root.querySelector('[data-stock-search]')?.oninput());
+function stockCard(d,onReturn){
+ const dlg=toolDialog('Склад · '+catalog[d.type].name);
+ if(onReturn)dlg.addEventListener('close',()=>onReturn(d),{once:true});
  if(hosted)dlg.append(action('QR-код устройства',()=>showCode('device',d.uid)));
  dataField(dlg,d,'name','Название / модель');
  if(d.type==='printer')dataField(dlg,d,'model','Модель принтера');
@@ -7160,30 +7178,92 @@ function stockCard(d){
  }
  inventoryFields(dlg,d,d.type);
  if(!editing)return;
- const dest=dom('select'),printer=d.type==='printer';
- dest.add(new Option(printer?'Выберите рабочее место или тумбу':'Выберите рабочее место',''));
+ const dest=dom('select'),printer=d.type==='printer',query=dom('input'),hint=dom('p');
+ query.type='search';query.placeholder='Кабинет, место или сотрудник';
+ field(dlg,'Куда выдать',query);field(dlg,'Выдать со склада',dest);
+ hint.setAttribute('role','status');hint.dataset.issueFeedback='';dlg.append(hint);
  const targets=printer?[...seats(),...floorPrinters().filter(isStand)]:seats().filter(s=>!isStand(s));
- for(const s of targets){
-  const full=isStand(s)&&standFull(s);
-  const opt=new Option(s.floor+' этаж · '+objectTitle(s)+' '+(s.profile.employee||'')+(full?' · нет места':''),s.id);
-  opt.disabled=full;dest.add(opt);
- }
- field(dlg,'Выдать со склада',dest);
- dlg.append(action('Выдать на место',()=>{
-  const s=siteById.get(dest.value);if(!s||isStand(s)&&(!printer||standFull(s))){dest.focus();return}
-  if(['Списано','В ремонте'].includes(d.life)){dlg.append(dom('p','Выдача недоступна. После ремонта или исправления записи измените состояние устройства.'));return}
-  askAtlas('Выдать «'+(d.name||catalog[d.type].name)+'» на «'+objectTitle(s)+'» и отметить «В эксплуатации»?',()=>{
-   if(!editing||!stock.includes(d))return;
+ const choices=targets.map(s=>({s,title:[objectTitle(s),s.profile.employee,s.floor+' этаж',roomLabel(locationRoom(s))].filter(Boolean).join(' · ')}));
+ const blocked=s=>isStand(s)&&(!printer||standFull(s));
+ const submit=action('Выдать на место',()=>{
+  const s=siteById.get(dest.value);if(!sync())return;
+  const title=[d.name||catalog[d.type].name,d.asset,d.serial].filter(Boolean).join(' · ');
+  askAtlas('Выдать «'+title+'» на «'+objectTitle(s)+'» и отметить «В эксплуатации»?',()=>{
+   if(!editing||!stock.includes(d)||siteById.get(dest.value)!==s||!sync())return;
    const items=s.profile.devices,n=items.length;addDevice(s,d.type);
-   if(items.length===n){dlg.append(dom('p','Для устройства не хватает места.'));return}
+   if(items.length===n){hint.textContent=el('.status').textContent||'Для устройства не хватает места.';return}
    const spot=items.at(-1),{id,u,v,turn}=spot;
    Object.assign(spot,d,{id,u,v,turn,life:'В эксплуатации',publicTitle:''});
    recordMove(spot,'Склад',objectTitle(s));stock.splice(stock.indexOf(d),1);
    root.querySelectorAll('dialog.atlas-tools[open]').forEach(x=>x.close());
-   stationMeshes.delete(s);invalidateFloor();refreshTerms();choose(s,true);selectedUnit=id;renderInspector();
+   stationMeshes.delete(s);invalidateFloor();refreshTerms();showInventoryRecord(s,spot);
    status('Устройство выдано. Проверьте подключения и сохраните изменения.');
-  });
- }));
+  },{title:'Выдать устройство?',confirm:'Выдать'});
+ },'primary-action');
+ dlg.append(submit);
+ function sync(){
+  const target=siteById.get(dest.value);
+  const reason=d.life==='В ремонте'?'Устройство в ремонте. После ремонта измените состояние.':
+    d.life==='Списано'?'Устройство списано. Выдача недоступна.':
+    dest.length===1?'Места не найдены. Измените запрос.':
+    dest.disabled||blocked(target)?'На тумбе нет места. Выберите другую.':
+    !target?'Выберите место для выдачи.':'';
+  hint.textContent=reason||dest.selectedOptions[0].text;submit.disabled=!!reason;
+  submit.classList.toggle('primary-action',!reason);
+  return !reason;
+ }
+ query.oninput=()=>{
+  const words=normalizeSearch(query.value).split(' ').filter(Boolean);
+  dest.replaceChildren(new Option(printer?'Выберите место или тумбу':'Выберите место',''));
+  for(const {s,title} of choices){
+   if(!words.every(w=>normalizeSearch(title).includes(w)))continue;
+   const full=blocked(s),opt=new Option(title+(full?' · нет места':''),s.id);
+   opt.disabled=full;dest.add(opt);
+  }
+  dest.disabled=![...dest.options].some(opt=>opt.value&&!opt.disabled);
+  if(dest.length===2&&!dest.disabled)dest.selectedIndex=1;
+  sync();
+ };
+ dest.oninput=dest.onchange=sync;
+ dlg.querySelector('[data-record=life]').addEventListener('input',sync);
+ query.oninput();
+}
+function showInventoryRecord(o,d,legacy=false){
+ choose(o,true);selectedUnit=d.id||0;seatView={};renderInspector();
+ if(legacy){el('[data-reconcile]')?.focus();return}
+ if(o.kind==='seat'&&!isStand(o)){focusEquipment(d.id);return}
+ const target=el('.inspector .seat-printer[open] summary')||el('.inspector .object-heading h3');
+ if(target){
+  if(target.tagName==='H3')target.tabIndex=-1;
+  target.focus({preventScroll:true});target.scrollIntoView({block:'center'});
+ }
+}
+function receiveStock(type,refresh){
+ // Keep the form out of inventory, undo history and autosaved drafts until acceptance.
+ const d=device(type,1),dlg=toolDialog('Приём на склад · '+catalog[type].name);
+ dlg.querySelector('.atlas-top button').textContent='Отмена';
+ const name=dataField(dlg,d,'name','Название / модель');
+ dataField(dlg,d,'asset','Инвентарный №');dataField(dlg,d,'serial','Серийный №');
+ function receive(){
+  if(!editing||!dlg.open)return;
+  d.uid=newId();d.life='Резерв';recordMove(d,'Поступление','Склад');
+  stock.push(d);dlg.close();refresh();stockCard(d,refresh);
+ }
+ dlg.append(action('Подтвердить приём',()=>{
+  if(!editing||!dlg.open)return;
+  const fields=['asset','serial'];
+  for(const key of fields)d[key]=d[key].trim();
+  const existing=inventoryList().filter(row=>!row.legacy&&fields.some(key=>d[key]&&portKey(row.d[key]||'')===portKey(d[key])));
+  if(existing.length){
+   const lines=existing.map(r=>[r.values[2],r.values[4],r.d.asset,r.d.serial].filter(Boolean).join(' · '));
+   askAtlas('Такие номера уже есть в реестре. Если это та же техника, отмените приём и откройте существующую запись.\n'+lines.join('\n'),
+    receive,{title:'Создать отдельную запись?',confirm:'Создать отдельно',danger:true});
+  }else if(!d.asset&&!d.serial){
+   askAtlas('Инвентарный и серийный номера не указаны. Проверьте, что устройство ещё не принято на склад.',
+    receive,{title:'Принять без номеров?',confirm:'Принять'});
+  }else receive();
+ },'primary-action'));
+ name.focus();
 }
 function stockList(){
  const dlg=toolDialog('Склад'),q=dom('input'),list=dom('div',null,'atlas-list');
@@ -7191,20 +7271,19 @@ function stockList(){
  if(editing){
   const picker=dom('select');for(const [k,v] of Object.entries(catalog))picker.add(new Option(v.name,k));
   field(dlg,'Приём новой техники',picker);
-  dlg.append(action('+ Принять на склад',()=>{
-   const d={...device(picker.value,1),uid:newId(),life:'Резерв'};
-   recordMove(d,'Поступление','Склад');stock.push(d);refresh();stockCard(d);
-  }));
+  dlg.append(action('+ Принять на склад',()=>receiveStock(picker.value,refresh)));
  }else dlg.append(dom('p','Для приёма и выдачи включите редактирование.'));
  const filter=dom('select');for(const v of ['Все состояния','Резерв','В ремонте','Списано'])filter.add(new Option(v,v));
  field(dlg,'Состояние на складе',filter);filter.onchange=()=>refresh();dlg.append(list);
- function refresh(){
+ function refresh(selected){
+  if(!dlg.open)return;
   const rows=stock.filter(d=>filter.selectedIndex===0||d.life===filter.value).map(d=>({d,title:[catalog[d.type].name,d.name,d.model,d.asset,d.serial,d.number,d.life].filter(Boolean).join(' · ')}))
    .filter(r=>r.title.toLowerCase().includes(q.value.toLowerCase().trim()));
-  list.replaceChildren(...rows.map(r=>action(r.title,()=>stockCard(r.d))));
+  list.replaceChildren(...rows.map(r=>action(r.title,()=>stockCard(r.d,refresh))));
+  if(selected)(list.children[rows.findIndex(r=>r.d===selected)]||q).focus();
   if(!rows.length)list.append(dom('p',stock.length?'Совпадений нет. Проверьте поисковый запрос.':editing?'Склад пуст. Выберите тип и нажмите «Принять на склад».':'На складе пока нет техники.'));
  }
- q.dataset.stockSearch='';q.oninput=refresh;
+ q.dataset.stockSearch='';q.oninput=()=>refresh();
  refresh();q.focus();
 }
 function seatSections(panel,o,overview,equipment,network){
@@ -8317,12 +8396,13 @@ function inventoryList(){
   for(const d of devices){
    const type=d.type||'printer',links=o.kind==='stock'?[]:linksTo(o,o.kind==='printer'&&!o.stand?'printer':diskUnit(d));
    const network=links.map(({o:socket,p})=>[p.switchName,p.switchPort,p.panel,p.patch,objectTitle(socket),p.label,p.to.pc&&connectionPath(o,p.to)].filter(Boolean).join(' → ')+(p.vlan?' · VLAN '+p.vlan:'')).join(' / ');
-   rows.push({o,d,type,issues:[...(missing(d,type)?[[!d.asset?.trim()&&'Нет инв. №',!d.serial?.trim()&&'Нет серийного №'].filter(Boolean).join(', ')]:[]),...(o.kind!=='stock'&&d.life==='На складе'?['На месте со статусом склада']:[])],values:[o.floor,roomLabel(locationRoom(o)),o.kind==='stock'?'Склад':objectTitle(o),o.profile?.employee,catalog[type].name,d.number,d.customName||d.name,d.model,d.asset,d.serial,d.ip,d.mac,d.life,d.owner,d.cartridges,network,d.uid||legacyId(o,d),d.notes,d.ticket,d.battery,d.power,d.diagonal,d.service,d.checkedOn,d.checkedBy]});
+   rows.push({o,d,type,links,issues:[...(missing(d,type)?[[!d.asset?.trim()&&'Нет инв. №',!d.serial?.trim()&&'Нет серийного №'].filter(Boolean).join(', ')]:[]),...(o.kind!=='stock'&&d.life==='На складе'?['На месте со статусом склада']:[])],values:[o.floor,roomLabel(locationRoom(o)),o.kind==='stock'?'Склад':objectTitle(o),o.profile?.employee,catalog[type].name,d.number,d.customName||d.name,d.model,d.asset,d.serial,d.ip,d.mac,d.life,d.owner,d.cartridges,network,d.uid||legacyId(o,d),d.notes,d.ticket,d.battery,d.power,d.diagonal,d.service,d.checkedOn,d.checkedBy]});
   }
   if(o.kind==='seat'&&!isStand(o)&&legacyComputer(o)){
    const d={type:'legacyPC',number:o.profile.computerNumber||'',ip:o.profile.ip||'',id:0};
-   const network=linksTo(o,'seat:pc').map(({o,p})=>[objectTitle(o),p.label,p.switchName,p.switchPort].filter(Boolean).join(' → ')).join(' / ');
-   rows.push({o,d,type:d.type,legacy:true,issues:['Связать ПК с устройством'],values:[o.floor,roomLabel(locationRoom(o)),objectTitle(o),o.profile.employee,'ПК · сверить',d.number,'','','','',d.ip,'','','','',network,'pending/'+o.id,'','','','','','','','']});
+   const links=linksTo(o,'seat:pc');
+   const network=links.map(({o,p})=>[objectTitle(o),p.label,p.switchName,p.switchPort].filter(Boolean).join(' → ')).join(' / ');
+   rows.push({o,d,type:d.type,legacy:true,links,issues:['Связать ПК с устройством'],values:[o.floor,roomLabel(locationRoom(o)),objectTitle(o),o.profile.employee,'ПК · сверить',d.number,'','','','',d.ip,'','','','',network,'pending/'+o.id,'','','','','','','','']});
   }
  }
  for(const [k,name] of [['serial','серийный №'],['asset','инв. №'],['ip','IP'],['mac','MAC'],['number','имя ПК']]){
@@ -8388,6 +8468,19 @@ function registry(saved=lastLists.registry){
    askAtlas('Скачать '+columns.length+' столбцов по текущей выборке ('+shown.length+' строк)?'+warning,()=>download(columns.map((_,i)=>i)));
   }));
  }
+ let batchEdit=null;
+ const revert=action('Отменить назначение',()=>{
+  finishEditAction();
+  if(!batchEdit||editUndo.at(-1)!==batchEdit){refresh();return}
+  batchEdit=null;undoEdit();rows=inventoryList();refresh();
+  count.textContent+=' · Назначение отменено.';q.focus({preventScroll:true});
+ });
+ revert.hidden=true;
+ dlg.addEventListener('keydown',e=>{
+  if(!revert.hidden&&(e.ctrlKey||e.metaKey)&&!e.shiftKey&&e.code==='KeyZ'&&!e.target.closest('input,select,textarea')){
+   e.preventDefault();if(!e.repeat)revert.click();
+  }
+ });
  if(editing)actions.append(action('Назначить ответственного для выборки…',()=>{
   const targets=shown.filter(r=>!r.legacy);
   if(!targets.length){count.textContent='Нет устройств для изменения.';return}
@@ -8395,22 +8488,37 @@ function registry(saved=lastLists.registry){
   field(preview,'Новый ответственный',owner);
   const apply=action('Применить к выборке',()=>{
    if(!owner.value.trim()){owner.focus();return}
+   const before=editUndo.at(-1);
    for(const r of targets){r.d.owner=owner.value.trim();r.values[13]=r.d.owner}
-   preview.close();refreshTerms();renderInspector();refresh();count.textContent+=' · Ответственный изменён в черновике.';
+   finishEditAction();
+   batchEdit=editUndo.at(-1)!==before?editUndo.at(-1):null;
+   preview.close();refreshTerms();renderInspector();refresh();
+   count.textContent+=batchEdit?' · Ответственный изменён в черновике.':' · Этот ответственный уже назначен.';
+   if(batchEdit)revert.focus();
   });
-  preview.append(dom('p','Записи ПК без устройства пропущены. Проверьте все строки. Текущий ответственный будет заменён. До сохранения действие можно отменить через Ctrl+Z.'));
+  preview.append(dom('p','Записи ПК без устройства пропущены. Проверьте все строки. Текущий ответственный будет заменён. Сразу после применения в реестре появится кнопка «Отменить назначение».'));
   for(const r of targets)preview.append(dom('p',[r.values[2],r.values[4],r.d.asset,r.d.serial,r.d.owner||'Не назначен'].filter(Boolean).join(' · ')));
   preview.append(apply);
  }));
- dlg.append(count,wrap);
+ dlg.append(count,revert,wrap);
  function refresh(){
-  const words=q.value.trim().toLowerCase().split(/\s+/);
+   revert.hidden=!batchEdit||editUndo.at(-1)!==batchEdit;
+   const text=normalizeSearch(q.value),words=text.split(' '),exact=exactNetworkQuery(text);
+   function matches(row){
+    if(!exact){
+     const values=normalizeSearch(row.values.join(' '));
+     return words.every(w=>values.includes(w));
+    }
+    if(row.links.some(({o,p})=>exact.blocks?.has(o)||exact.ports?.has(p)))return true;
+    // A printed port number can also be an exact asset or serial number.
+    return !exact.line&&row.values.some((v,i)=>i!==15&&normalizeSearch(v)===text);
+   }
    const applied=[floor,type,quality,life].filter(c=>c.value).map(c=>c.selectedOptions[0].text);
    filtering.firstChild.textContent=['Фильтры, сортировка и столбцы',...applied].join(' · ');
    const stale=r=>r.o.kind!=='stock'&&!(Date.parse(checks[locationRoom(r.o)?.id]?.date)>=Date.now()-90*86400000);
    shown=rows.filter(r=>(!floor.value||(floor.value==='stock'?r.o.kind==='stock':floor.value==='map'?r.o.kind!=='stock':r.o.floor===+floor.value))&&(!type.value||r.type===type.value||type.value==='pc'&&(r.legacy||isComputer(r.d)))&&(!life.value||r.d.life===life.value)&&
     (!quality.value||(quality.value==='deviceStale'?!r.legacy&&deviceOverdue(r.d):quality.value==='stale'?stale(r):quality.value==='asset'?!r.d.asset?.trim():quality.value==='issues'?r.issues.length:quality.value==='dup'?r.issues.some(v=>v.startsWith('Повтор')):r.o.kind!=='stock'&&!r.values[15]&&['legacyPC','tower','laptop','phone','printer'].includes(r.type)))&&
-   words.every(w=>r.values.join(' ').toLowerCase().includes(w))).sort((a,b)=>(dir.value?-1:1)*value(a,order.value).localeCompare(value(b,order.value),'ru',{numeric:true}));
+    matches(r)).sort((a,b)=>(dir.value?-1:1)*value(a,order.value).localeCompare(value(b,order.value),'ru',{numeric:true}));
    lastLists.registry={values:controls.map(c=>c.value)};
    const pending=shown.filter(r=>r.legacy).length;
    count.textContent='Устройств в выборке · '+(shown.length-pending)+'   /   Записей ПК для сверки · '+pending+'   /   Строк с замечаниями · '+shown.filter(r=>r.issues.length).length;
@@ -8425,8 +8533,15 @@ function registry(saved=lastLists.registry){
    }
    for(const r of shown){
     const tr=dom('tr'),b=action(r.values[4],()=>{
-     if(r.o.kind==='stock'){const before=new Set(root.querySelectorAll('dialog'));stockCard(r.d);[...root.querySelectorAll('dialog')].find(x=>!before.has(x))?.addEventListener('close',()=>{rows=inventoryList();refresh()});return}
-     listJump(dlg,'registry',controls,list,b,()=>{choose(r.o,true);selectedUnit=r.d.id||0;seatView={};renderInspector();if(r.legacy)el('[data-reconcile]')?.scrollIntoView({block:'nearest'})});
+     if(r.o.kind==='stock'){
+      stockCard(r.d,item=>{
+       if(!dlg.open)return;
+       rows=inventoryList();refresh();
+       (list.children[shown.findIndex(row=>row.d===item)]?.querySelector('button')||q).focus();
+      });
+      return;
+     }
+     listJump(dlg,'registry',controls,list,b,()=>showInventoryRecord(r.o,r.d,r.legacy));
     });
     b.setAttribute('aria-label',[r.values[4],r.values[2],r.values[5],r.values[8]].filter(Boolean).join(' · '));
     tr.onclick=e=>{if(!b.contains(e.target)&&!window.getSelection()?.toString())b.click()};
@@ -8438,6 +8553,19 @@ function registry(saved=lastLists.registry){
     list.append(tr);
    }
  }
+ q.onkeydown=e=>{
+  if(e.key==='ArrowDown'&&shown.length){e.preventDefault();list.querySelector('button').focus()}
+  if(e.key==='Enter'&&shown.length===1&&!e.isComposing&&!e.repeat){e.preventDefault();list.querySelector('button').click()}
+ };
+ list.onkeydown=e=>{
+  const row=e.target.closest('tr');if(!row||e.isComposing)return;
+  if(e.key==='Enter'){e.preventDefault();if(!e.repeat)row.querySelector('button').click();return}
+  if(!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
+  e.preventDefault();
+  const next=e.key==='Home'?list.firstElementChild:e.key==='End'?list.lastElementChild:
+    e.key==='ArrowUp'?row.previousElementSibling:row.nextElementSibling;
+  if(next)next.querySelector('button').focus();else if(e.key==='ArrowUp')q.focus();
+ };
  if(!saved&&Array.isArray(preferences.inventory))saved={values:['',...preferences.inventory]};
  q.oninput=filters.oninput=refresh;restoreList(saved,controls,list,refresh);
 }

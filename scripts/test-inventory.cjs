@@ -110,11 +110,12 @@ require('./browser-probe.cjs')(function inventoryChecks(){
   port.to={seat:pid,unit:diskUnit(back),jack:'LAN'};
   stockList();const intake=el('dialog.atlas-tools[open]');
   set(intake.querySelector('select'),'printer');by(intake,'+ Принять на склад').click();
+  const receipt=[...root.querySelectorAll('dialog.atlas-tools[open]')].at(-1);
+  set(receipt.querySelector('[data-record=asset]'),'QA-RESERVE');by(receipt,'Подтвердить приём').click();
   const ticket=[...root.querySelectorAll('dialog.atlas-tools[open]')].at(-1);
   const spare=stock.at(-1),dest=[...ticket.querySelectorAll('select')].at(-1);
   const spareId=spare.uid;
   check(spare.life==='Резерв'&&spareId!==back.uid&&spare.moves.includes('Поступление'),'stock intake lost identity');
-  set(ticket.querySelector('[data-record=asset]'),'QA-RESERVE');
   check([...dest.options].find(o=>o.value===pid)?.disabled,'full stand selectable');
   set(dest,pid);by(ticket,'Выдать на место').click();
   check(!confirmBox.open&&stock.includes(spare)&&stand.profile.devices.length===1,'issued to full stand');
