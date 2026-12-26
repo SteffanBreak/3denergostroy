@@ -3065,14 +3065,24 @@ function newWorkplace(){
 const editLogin=dom('dialog'),editForm=dom('form'),editPassword=dom('input');
 const loginError=dom('p','','panelnote'),loginSubmit=dom('button','Войти');
 editLogin.className='edit-login';loginSubmit.className='login-submit';
-editLogin.setAttribute('aria-label','Вход в редактирование');
-editForm.append(dom('h3','Вход в редактирование'));
+const revealEdit=dom('input'),revealLabel=dom('label',null,'show-password'),capsEdit=dom('span','Включён Caps Lock','caps-note');
+revealEdit.type='checkbox';revealLabel.append(revealEdit,document.createTextNode('Показать пароль'));
+revealEdit.onchange=()=>{editPassword.type=revealEdit.checked?'text':'password'};
+capsEdit.hidden=true;capsEdit.setAttribute('role','status');
+editPassword.onkeydown=editPassword.onkeyup=e=>{capsEdit.hidden=!e.getModifierState?.('CapsLock')};
+editPassword.onblur=()=>{capsEdit.hidden=true};
+editPassword.oninput=()=>{loginError.textContent='';editPassword.removeAttribute('aria-invalid')};
+editLogin.setAttribute('aria-label','Вход в редактор');
+editForm.append(dom('h3','Вход в редактор'),dom('p','Вы открыли локальную копию. После сохранения скачайте карту, чтобы перенести правки на другой компьютер.','local-note'));
 editPassword.type='password';editPassword.required=true;editPassword.autocomplete='current-password';
 loginError.setAttribute('role','alert');
 field(editForm,'Пароль администратора',editPassword);
-editForm.append(loginError,loginSubmit,action('Отмена',()=>editLogin.close()));
+editForm.append(revealLabel,capsEdit,loginError,loginSubmit,action('Отмена',()=>editLogin.close()));
 editLogin.append(editForm);root.append(editLogin);
-editLogin.onclose=()=>{editForm.reset();loginError.textContent=''};
+editLogin.onclose=()=>{
+  editForm.reset();editPassword.value='';revealEdit.checked=false;revealEdit.onchange();
+  capsEdit.hidden=true;loginError.textContent='';editPassword.removeAttribute('aria-invalid');
+};
 editForm.onsubmit=async e=>{
   e.preventDefault();
   if(hosted||!editLogin.open||loginSubmit.disabled)return;
@@ -3090,7 +3100,7 @@ editForm.onsubmit=async e=>{
   if(!editLogin.open)return;
   const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
   if(hash!=='8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918'){
-    loginError.textContent='Неверный пароль';editPassword.select();return;
+    loginError.textContent='Неверный пароль. Проверьте раскладку клавиатуры.';editPassword.setAttribute('aria-invalid','true');editPassword.focus();editPassword.select();return;
   }
   editLogin.close();startEditing();
 };
@@ -11144,6 +11154,21 @@ toolsStyle.textContent+=`
   & .directory-stats div{display:flex;align-items:center;justify-content:space-between;padding:6px 12px}
   & .directory-stats dd{font-size:1.1em;margin:0}
  }
+}
+/* The downloaded map uses its own local editor. */
+#office-atlas[data-theme][data-design] dialog.edit-login{
+ width:min(414px,94vw);max-width:94vw;max-height:94dvh;overflow:auto;
+ padding:clamp(16px,4vw,24px);border-radius:16px;background:var(--paper);backdrop-filter:none;
+ & form{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px}
+ & h3{font-size:1.23em;line-height:1.3}
+ & .local-note{color:var(--soft);line-height:1.5;margin:-4px 0 4px}
+ & .stack input{background:var(--paper);font-size:16px;min-height:44px;border-radius:9px}
+ & .show-password{display:flex;align-items:center;min-height:38px;gap:9px;cursor:pointer;margin:-5px 0}
+ & .show-password input{width:19px;height:19px;min-height:0;appearance:auto;accent-color:var(--accent);padding:0;margin:0}
+ & .caps-note{grid-column:1/-1;font-size:.92em;color:var(--ink);font-weight:600}
+ & button{min-height:42px;border-radius:9px}
+ & .login-submit{background:#1758b6;color:white}
+ & [aria-invalid=true]{border-color:var(--error)}
 }
 /* A single floor selector, a short map toolbar and contextual search results. */
 #office-atlas[data-theme][data-design]{

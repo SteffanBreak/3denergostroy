@@ -245,6 +245,13 @@ async function runInterface(role,shot){
   el('dialog[open] .quick-add').click();await tick();
   if(role==='local'){
    check(editLogin.open&&!editing,'guide needs local password');
+   const reveal=editLogin.querySelector('input[type=checkbox]');
+   check(reveal&&editPassword.type==='password'&&!reveal.checked,'password initially concealed');
+   editPassword.value='EXAMPLE';reveal.click();
+   check(editPassword.type==='text'&&editPassword.value==='EXAMPLE','local password reveal');
+   editPassword.dispatchEvent(new KeyboardEvent('keydown',{key:'A',modifierCapsLock:true}));
+   check(visible(editLogin.querySelector('.caps-note')),'Caps Lock warning');
+   check(editLogin.scrollWidth<=editLogin.clientWidth+1,'login width');
    editLogin.close();await tick();
    check(el('dialog[open] .guide-actions')&&!editing,'cancel login should preserve guide');
   }else{
@@ -301,6 +308,7 @@ async function runInterface(role,shot){
  begin.click();
  if(role==='local'){
   check(editLogin.open&&!editing&&!input('finding'),'local login required');
+  check(editPassword.type==='password'&&!editPassword.value&&!editLogin.querySelector('input[type=checkbox]').checked&&editLogin.querySelector('.caps-note').hidden,'local login reset');
   editLogin.close();await tick();
   check(drawing.open&&!editing&&input('object').value==='4-green-405','cancel login preserves context');
  }else{
