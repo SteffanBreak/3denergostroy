@@ -9,6 +9,8 @@ function staff(css){
  const destination=floor(5).places.find(p=>p.room==='513'),departure=floor(3).places.find(p=>p.room==='301');
  floor(5).places.push({...room('5-r23'),kind:'person',title:'Тестовый сотрудник',department:'Административно-хозяйственный отдел',phone:'1234'});
  floor(3).places.push({...room('3-r17'),kind:'printer',title:'МФУ у стеклянной перегородки'});
+ // A contact can have a phone extension equal to a room number.
+ floor(5).places.push({...destination,kind:'person',title:'Тестовый контакт',phone:'313'});
  const original=JSON.stringify(plans);
  const by=(e,t)=>[...e.querySelectorAll('button')].find(b=>b.textContent===t);
  const box=e=>e.getBoundingClientRect();
@@ -59,6 +61,38 @@ function staff(css){
   check(doc.activeElement===legs().lastElementChild&&!steps().textContent.includes('Поднимитесь')&&get('polyline'),'arrival or lost focus '+w);
   key('k',{code:'KeyK',ctrlKey:true});check(doc.activeElement===q&&q.value==='513','keyboard return '+w);
   click(search('512'));check(!info.querySelector('textarea').value,'wrong contact feedback '+w);
+  app.close();
+ }
+ for(const [w,h] of [[320,568],[1280,800]]){
+  const app=open(w,h),{view,doc,q,list,info,search,key,click}=app;
+  const titles=()=>[...list.children].map(b=>b.firstChild.textContent);
+  for(const [scope,first] of [['Все этажи','301'],['3 этаж','301'],['4 этаж','400'],['5 этаж','500']]){
+   click(by(view,scope));
+   const names=titles(),offices=names.filter(s=>s.startsWith('Кабинет '));
+   check(names[0]==='Кабинет '+first&&names.slice(0,offices.length).every((s,i)=>s===offices[i]),'non-office first '+scope);
+   check(offices.every((s,i)=>!i||Number(s.split(' ')[1])>=Number(offices[i-1].split(' ')[1])),'room order '+scope);
+  }
+  click(by(view,'Все этажи'));search('WC');
+  check(list.textContent.includes('Туалет')&&list.textContent.includes('Санузел')&&!list.textContent.includes('Душевая'),'WC search');
+  check(search('319')?.textContent.includes('Туалет'),'exact facilities search');
+  q.focus();key('Escape');
+  check(!q.value&&doc.activeElement===q&&titles()[0]==='Кабинет 301','Escape clears search '+w);
+  for(const [query,hint] of [['313','Угловая часть'],['каб. 313','Угловая часть'],['323','310'],['коридор 323','310']]){
+   search(query);q.focus();key('Enter');
+   check(!view.classList.contains('has-place')&&doc.activeElement===list.firstElementChild&&view.textContent.includes('Выберите зону'),'ambiguous Enter '+query);
+   if(view.classList.contains('has-place')){click(by(info,'← К поиску'));continue}
+   key('ArrowDown');check(doc.activeElement===list.children[1],'zone navigation '+query);
+   doc.activeElement.click();
+   check(info.textContent.includes(hint),'zone choice '+query);click(by(info,'← К поиску'));
+  }
+  search('313');q.focus();key('ArrowDown');doc.activeElement.click();
+  check(info.textContent.includes('стеклянной'),'explicit first zone');click(by(info,'← К поиску'));
+  for(const [query,label] of [['513','513'],['313 угловая','Угловая часть'],['511','512'],['1234','Набрать 1234'],['доб. 313','Набрать 313']]){
+   q.focus();search(query);key('Enter');check(info.textContent.includes(label),'direct Enter '+query);
+   if(view.classList.contains('has-place'))click(by(info,'← К поиску'));
+  }
+  click(by(view,'Коллеги'));q.focus();search('313');key('Enter');
+  check(info.querySelector('a')?.getAttribute('href')==='tel:313','explicit contact category');
   app.close();
  }
  for(const [id,hint] of [['3-r17','стеклянной'],['3-r24','Угловая часть'],['3-r6','304'],['3-r21','310'],['5-r23','На двери 511']]){

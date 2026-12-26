@@ -6768,7 +6768,15 @@ function showDirectory(root,input,stamp,options={}){
  const roomNumber=p=>p.sign?p.room+' / '+p.sign:p.room;
  const subtitle=p=>[p.f.floor+' этаж',p.kind!=='room'&&p.room&&'каб. '+p.room,p.sign&&'На двери '+p.sign,p.hint,p.department,p.phone&&'доб. '+p.phone].filter(Boolean).join(' · ');
  const collator=new Intl.Collator('ru',{numeric:true});
- const entries=all.map(p=>({p,text:norm([p.title,p.room,subtitle(p)].join(' '))}));
+ // Browse by floor and number before shared facilities. Explicit searches use relevance.
+ const browseGroup=p=>p.kind!=='room'?2:/^кабинет\s/i.test(p.title)?0:1;
+ const entries=all.slice().sort((a,b)=>browseGroup(a)-browseGroup(b)||
+  (a.kind==='room'?a.f.floor-b.f.floor||collator.compare(a.room,b.room):collator.compare(a.title,b.title))
+ ).map(p=>{
+  const wc=p.kind==='room'&&/(?:туалет|санузел)/i.test(p.title);
+  return {p,text:norm([p.title,p.room,subtitle(p),wc?'WC туалет санузел':''].join(' '))};
+ });
+ let chooseZone=false;
  function copy(label,value){
   const b=button(label,async()=>{
    try{await navigator.clipboard.writeText(value);b.textContent='Скопировано';setTimeout(()=>b.textContent=label,1500)}
@@ -6776,6 +6784,10 @@ function showDirectory(root,input,stamp,options={}){
   });return b;
  }
  root.onkeydown=e=>{
+  if(e.isComposing)return;
+  if(e.key==='Escape'&&search.value&&(e.target===search||list.contains(e.target))){
+   e.preventDefault();search.value='';search.oninput();search.focus();return;
+  }
   if(e.key==='Escape'&&routing&&selected){e.preventDefault();closeRoute();return}
   if(e.key==='Escape'&&root.classList.contains('has-place')){e.preventDefault();back();return}
   if((e.ctrlKey||e.metaKey)&&e.code==='KeyK'){e.preventDefault();back();search.select()}
@@ -6788,16 +6800,25 @@ function showDirectory(root,input,stamp,options={}){
  };
  function results(){
   const query=norm(search.value),words=query.split(' ');
-  const number=query.match(/^(?:кабинет )?(\d+[а-яa-z]?)(?: |$)/)?.[1];
-  const rank=p=>number&&(norm(p.room)===number||p.sign===number)?(p.kind==='room'?3:1):p.phone&&p.phone===query?2:0;
+  const number=query.match(/^(?:(?:кабинет|коридор) )?(\d+[а-яa-z]?)(?: |$)/)?.[1];
+  const exact=p=>number&&(norm(p.room)===number||p.sign===number);
+  const rank=p=>exact(p)?(p.kind==='room'?3:1):p.phone&&p.phone===query?2:0;
   const rows=entries.filter(({p,text})=>(!limit||p.f===limit)&&(!category||category===p.kind)&&words.every(w=>text.includes(w)))
-   .map(entry=>entry.p).sort((a,b)=>rank(b)-rank(a)||collator.compare(a.title,b.title));
+   .map(entry=>entry.p);
+  if(query)rows.sort((a,b)=>rank(b)-rank(a)||collator.compare(a.title,b.title));
+  chooseZone=!!number&&rows.filter(p=>p.kind==='room'&&exact(p)).length>1;
   count.textContent=rows.length?'Найдено · '+rows.length:'Ничего не найдено. Проверьте этаж или измените поиск.';
+  if(chooseZone)count.textContent+=' · Выберите зону по ориентиру';
   if(!rows.length)count.append(button('Сбросить поиск и фильтры',()=>{search.value='';category='';limit=null;clear();search.focus()}));
   list.replaceChildren(...rows.map(p=>{const b=button(p.title,()=>select(p));b.append(make('small',subtitle(p)+(p.path.length?'':' · Проход не подтверждён')));b.setAttribute('aria-pressed',p===selected);return b}));
  }
- search.oninput=results;
- search.onkeydown=e=>{if(e.key==='Enter')list.firstElementChild?.click();if(e.key==='ArrowDown'){e.preventDefault();list.firstElementChild?.focus()}};
+ search.oninput=()=>{list.scrollTop=0;results()};
+ search.onkeydown=e=>{
+  if(e.isComposing||!['Enter','ArrowDown'].includes(e.key))return;
+  e.preventDefault();
+  if(e.key==='ArrowDown'||chooseZone)list.firstElementChild?.focus();
+  else list.firstElementChild?.click();
+ };
  function choices(parent,options,current,fn){
   parent.replaceChildren(...options.map(([value,text])=>{
    const b=button(text,()=>{
