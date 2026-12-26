@@ -20,7 +20,8 @@ function inspect(){
   set(get('floor'),f.n);
   const options=[...get('object').options];
   check(options.length&&options.every(o=>o.value.startsWith(f.n+'-')),'wrong floor');
-  for(const o of options){
+  for(const [i,o] of options.entries()){
+   check(o.textContent.startsWith('№'+(i+1)+' · '),'Paper reference '+o.value);
    count++;set(get('object'),o.value);
    check(!!dialog().querySelector('.drawing-alert').textContent,'no question '+o.value);
    if(o.value.startsWith('4-green-')){
@@ -99,6 +100,21 @@ function inspect(){
  check(JSON.stringify(saved.ports)===JSON.stringify(base.ports)&&JSON.stringify(saved.outlets)===JSON.stringify(base.outlets),'field notes changed outlets');
  endEdit();start();set(get('floor'),4);set(get('object'),id);
  check(!get('finding')&&dialog().textContent.includes('Внутреннее наблюдение'),'viewer must see but cannot edit result');
+ // The printable question number must not change when checked rows are omitted.
+ const initial=exportFile;
+ let file;
+ exportFile=p=>{file=p.csv};
+ const download=k=>{file='';get(k)?.click();return file};
+ const sheet=download('sheet-floor'),all=download('sheet-all'),todo=download('sheet-open');
+ check(sheet.startsWith('\ufeff')&&sheet.split('\r\n').length===10&&sheet.includes('"4";"3";"drawing:4-green-405"'),'Floor worksheet');
+ check(all.split('\r\n').length===24&&all.includes('Служебная отметка')&&all.includes(past)&&all.includes('Внутреннее наблюдение'),'Whole worksheet');
+ check(todo.split('\r\n').length===23&&!todo.includes('4-green-405')&&todo.includes('"4";"4";"drawing:4-green-400"'),'Incomplete worksheet');
+ check(!all.includes('data:image')&&!all.includes('profile')&&!all.includes('3-r5-Ф'),'No unrelated data');
+ const beforeCSV=checks['drawing:'+id];
+ checks['drawing:'+id]={...beforeCSV,status:'issue',note:'=1+2; "Вход"'};
+ const outstanding=download('sheet-open');
+ check(outstanding.includes('Есть расхождение')&&outstanding.includes('"\'=1+2; ""Вход"""'),'Exported issue and spreadsheet quoting');
+ checks['drawing:'+id]=beforeCSV;exportFile=initial;
  const updated=snapshotLayout(committed.rev+1);
  updated.checks['drawing:'+id]={by:'Второй оператор',status:'issue',note:'Проверить ещё раз',date:surveyToday()};
  adoptLayout(updated);
@@ -121,6 +137,7 @@ function inspect(){
  checks['drawing:4-green-412'].status='checked';
  set(get('floor'),5);
  check(get('next').disabled&&dialog().textContent.includes('0 из '+count),'all checked');
+ check(get('sheet-open')?.disabled,'No empty follow-up download');
  return {errors,count,green};
 }
 run(inspect);

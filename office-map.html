@@ -8354,9 +8354,22 @@ function drawingFinding(id){
  return result;
 }
 function drawingPending(){return drawingIssues.filter(q=>drawingFinding(q.id).status!=='checked')}
+const drawingStatuses={pending:'Не проверено',issue:'Есть расхождение',checked:'Проверено'};
+// Match the printed sheet. A filtered worksheet keeps the original numbers.
+function drawingNumber(q){
+ return drawingIssues.filter(item=>item.id[0]===q.id[0]).indexOf(q)+1;
+}
+function drawingWorksheet(items){
+ const rows=[['Этаж','Пункт','Ключ ИТ','Место','Что проверить','Кто проверил','Дата','Статус','Наблюдение']];
+ for(const q of items){
+  const result=drawingFinding(q.id);
+  rows.push([q.id[0],drawingNumber(q),'drawing:'+q.id,q.title,q.ask,result.by,result.date,drawingStatuses[result.status],result.note]);
+ }
+ return '\ufeff'+rows.map(row=>row.map(csvCell).join(';')).join('\r\n');
+}
 function drawingOption(q){
  const status=drawingFinding(q.id).status;
- return (status==='checked'?'Проверено · ':status==='issue'?'Расхождение · ':'')+q.title;
+ return '№'+drawingNumber(q)+' · '+(status==='checked'?'Проверено · ':status==='issue'?'Расхождение · ':'')+q.title;
 }
 function drawComparison(canvas,f,room,door,overlay,mark,moved,question,wide=false){
  const [x0,y0,x1,y1]=f.bounds;
@@ -8476,6 +8489,20 @@ function openDrawingCheck(initial=selectedObject(),questionId=''){
  comparison.append(input,photo,photoButton,clear,status,disclosure);
  const finding=dom('div',null,'drawing-finding');
  info.append(title,reference,facts,warning,finding,actions,comparison);
+ let sheets,downloadFloor,downloadOpen;
+ if(!hosted||hosted.role==='admin'){
+  sheets=detailsBox(info,'Лист обхода · CSV');
+  const buttons=dom('div',null,'drawing-actions');
+  const line=dom('small','В файл войдут вопросы, авторы, даты и заметки, включая несохранённые правки. Снимки останутся на устройстве.');
+  const download=(name,title,items)=>{
+   const b=action(title,()=>exportFile({csv:drawingWorksheet(items())}));
+   b.dataset.check='sheet-'+name;buttons.append(b);return b;
+  };
+  downloadFloor=download('floor','Этот этаж',()=>drawingIssues.filter(q=>q.id[0]===floor.value));
+  downloadOpen=download('open','Осталось проверить',drawingPending);
+  download('all','Все этажи · '+drawingIssues.length,()=>drawingIssues);
+  sheets.append(line,buttons);
+ }
  body.append(left,info);dialog.append(controls,body);
  let url='',generation=0;
  function clearPhoto(){
@@ -8497,6 +8524,7 @@ function openDrawingCheck(initial=selectedObject(),questionId=''){
  let reviewer='';
  function showFinding(q){
   dialog.applyDraft=null;finding.replaceChildren();finding.hidden=!q;
+  if(sheets)sheets.hidden=!q;
   if(!q){
    const related=relatedDrawingIssues(object.value);
    if(!related.length)return;
@@ -8511,7 +8539,7 @@ function openDrawingCheck(initial=selectedObject(),questionId=''){
    return;
   }
   const saved=drawingFinding(q.id),key='drawing:'+q.id;
-  const labels={pending:'Не проверено',issue:'Есть расхождение',checked:'Проверено'};
+  const labels=drawingStatuses;
   const count=dom('small'),message=dom('small');
   message.setAttribute('role','status');
   let incomplete=null;
@@ -8526,6 +8554,11 @@ function openDrawingCheck(initial=selectedObject(),questionId=''){
   function summary(){
    const pending=drawingPending();
    next.disabled=!pending.some(v=>v.id!==q.id);
+   if(sheets){
+    downloadFloor.textContent=floor.value+' этаж · '+object.options.length;
+    downloadOpen.textContent='Открытые на всех этажах · '+pending.length;
+    downloadOpen.disabled=!pending.length;
+   }
    count.textContent='Осталось проверить · '+pending.length+' из '+drawingIssues.length;
   }
   summary();

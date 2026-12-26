@@ -349,7 +349,7 @@ function exerciseDrawing(mode){
      check(view.toDataURL()===before&&current().value===item.value,'could not return to detail '+item.value);
     }
     check(active().querySelector('[data-check=next]')&&active().querySelector('[data-check=finding]'),'field controls missing');
-    if(mode.endsWith('mobile'))for(const name of ['finding','reviewer','outcome'])
+    if(mode.endsWith('mobile'))for(const name of ['finding','reviewer','date','outcome'])
       check(parseFloat(getComputedStyle(active().querySelector('[data-check="'+name+'"]')).fontSize)>=16,'Small mobile field: '+name);
    }
   }

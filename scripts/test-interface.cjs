@@ -212,6 +212,7 @@ async function runInterface(role,shot){
  openDrawingCheck(null,'4-green-405');
  const drawing=el('.drawing-check[open]'),input=k=>drawing.querySelector('[data-check="'+k+'"]');
  const begin=input('begin');
+ check(!!input('sheet-floor')===(role!=='viewer'),'worksheet permissions');
  check(!input('finding')&&!!begin===(role!=='viewer'),'start field review with correct permissions');
  if(!begin)return;
  begin.scrollIntoView({block:'center'});fits(begin,'enable finding');
@@ -223,6 +224,9 @@ async function runInterface(role,shot){
  }else{
   check(editing&&drawing.open&&input('object').value==='4-green-405'&&input('reviewer')===document.activeElement,'edit finding in context');
   check(!dirty&&!editUndo.length,'starting field review changed the draft');
+  const sheet=input('sheet-floor').closest('details');sheet.open=true;
+  check(drawing.scrollWidth<=drawing.clientWidth+1,'worksheet overflow');
+  sheet.open=false;
   const notes=input('finding');
   notes.focus();notes.scrollIntoView({block:'center'});
   key(notes,'s',{code:'KeyS',ctrlKey:true});await tick();
