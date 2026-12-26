@@ -82,6 +82,16 @@ async function testOffline(){
   check(await commitLayout()===true&&localStorage.getItem(key)===old,'legacy snapshot should remain available');
  }else if(stage==='migrated'){
   check(desk.profile.employee==='MIGRATED'&&committed.rev>123,'new storage not preferred after migration');
+ }else if(stage==='undo'){
+  startEditing();
+  const created=addDesk('empty',null,roomSites.find(r=>r.label==='400'));
+  check(created&&await commitLayout(),'save a new local desk');
+  startEditing();choose(at(created.id));
+  input(el('.inspector [data-record=employee]'),'QA');
+  finishEditAction();check(dirty&&editUndo.length===1,'local name change');
+  undoEdit();
+  check(!dirty&&!at(created.id).profile.employee,'undo should leave no unsaved changes after local save');
+  el('[data-edit=cancel]').click();check(!editing&&!confirmBox.open,'spurious discard prompt');
  }else if(stage==='full'){
   startEditing();desk.profile.employee='UNSAVED';trackDraft();
   Storage.prototype.setItem=()=>{throw new DOMException('Full','QuotaExceededError')};
@@ -126,5 +136,6 @@ try{
  run('index.html',origin,'legacy','legacy','localStorage.setItem("codex:visualization-widget-state-v2:"+JSON.stringify([location.pathname,location.search]),'+JSON.stringify(JSON.stringify(legacy))+');');
  run('index.html',origin,'migrated','legacy');
  run('full.html',origin,'full','full');
+ run('undo.html',origin,'undo','undo');
  console.log('PASS offline save, download, independent HTML copies, nested editor and legacy layout');
 }finally{fs.rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:150})}

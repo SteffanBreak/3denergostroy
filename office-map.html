@@ -3240,7 +3240,9 @@ async function commitLayout(){
       status('Хранилище недоступно. Нажмите «Скачать карту», чтобы сохранить файл с расстановкой.');return false;
     }finally{root.inert=false}
   }
-  committed=next;endEdit();save();status(durable?'Сохранено в этом браузере. Для переноса скачайте карту.':'Расстановка сохранена в виджете.');return true;
+  // Use the same normalized profiles for the next edit and for its first undo.
+  committed=next;applyLayout(committed);incompatibleLayout=missingLayoutObjects(committed);
+  endEdit();save();status(durable?'Сохранено в этом браузере. Для переноса скачайте карту.':'Расстановка сохранена в виджете.');return true;
 }
 el('[data-edit=commit]').onclick=commitLayout;
 window.addEventListener('storage',e=>{if(e.key===layoutKey&&!editing){adoptLayout(readLocal());update()}});
@@ -5743,11 +5745,11 @@ function closeJourney(){
   Object.assign(state,view.camera);
   if(state.selection&&!selectedObject())state.selection=null;
   query.value=view.query;clearSearch.hidden=!query.value;filter.value=view.filter;
-  activeRoom=view.room;foundPC=view.pc;seatView=view.tab;
+  activeRoom=view.room;foundPC=view.pc;
   if(cleanView!==view.cleanView)cleanButton.click();
   root.classList.remove('folded');reopen.hidden=true;
   update();
-  if(view.unit){selectedUnit=view.unit;renderInspector()}
+  if(selectedObject()?.kind==='seat'){selectedUnit=view.unit;seatView=view.tab;renderInspector()}
   el('.inspector').scrollTop=view.scroll;
   if(view.folded&&selectedObject())foldPanel();
   save();
@@ -6015,7 +6017,7 @@ function paint(){
     }
     if(sceneLabels)drawSceneLabels(cam);
   }else{
-    const f=floors.get(state.floor);if(state.mode==='plan')paintPlan(f,cam);else floorModel(f,cam,dpr);overlays(f,cam);if(state.mode==='model'||routing||editing||state.rooms||state.marks||state.desks||state.computers||state.equipment||state.surveyProgress)surveyMarks(cam,false);paintMapDetails(cam);
+    const f=floors.get(state.floor);if(state.mode==='plan')paintPlan(f,cam);else floorModel(f,cam,dpr);overlays(f,cam);if(state.mode==='model'||routing||editing||state.rooms||state.marks||state.desks||state.computers||state.equipment||state.surveyProgress||state.people||state.incomplete)surveyMarks(cam,false);paintMapDetails(cam);
   }
 }
 function deskPrinterHit(point){

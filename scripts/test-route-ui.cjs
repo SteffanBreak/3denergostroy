@@ -37,6 +37,13 @@ require('./browser-probe.cjs')(function routeUI(){
  check(!routeLegs.length&&walkButton.disabled&&routeMessage.textContent.includes('нет подтверждённого'),'Unverified path must not be announced as ready');
  routeToggle.click();
  check(JSON.stringify(snapshotLayout(1))===layout,'Route changed the layout');
+ // A route is a temporary detour from the exact equipment card.
+ const seat=seats().find(o=>!isStand(o)&&o.profile.devices.length),unit=seat.profile.devices[0];
+ unit.name='QA-DEVICE-ROUTE';search(unit.name);
+ check(selectedObject()===seat&&selectedUnit===unit.id,'open equipment from search');
+ el('.seat-tabs').children[2].click();
+ routeToggle.click();routeToggle.click();
+ check(selectedUnit===unit.id&&selectedObject()===seat&&el('.seat-tabs [aria-pressed=true]')?.textContent==='Сеть','route must restore the network tab');
  // A freestanding printer has no desk profile. Its map marker must still work.
  const printer=addSite({kind:'printer',id:'printer-4-1',floor:4,x:2,y:2,customName:'QA-PRINT'});
  changeFloor(4);routeToggle.click();

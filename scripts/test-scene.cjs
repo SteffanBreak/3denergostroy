@@ -83,6 +83,15 @@ function inspect(){
   const point={o:desk.o,x:(p[0][0]+p[2][0])/2,y:(p[0][1]+p[2][1])/2};
   click(point);
  }
+ // Both inventory overlays also work alone, with rooms and desks hidden.
+ const probe=at('513-03'),originalName=probe.profile.employee;
+ Object.assign(state,{floor:5,mode:'plan',zoom:5,selection:null,marks:false,rooms:false,desks:false,
+  computers:false,equipment:false,surveyProgress:false,incomplete:false,people:true});
+ probe.profile.employee='QA';centerOn(probe);drawn=[];paint();
+ check(drawn.some(t=>t.text==='QA')&&hits.some(h=>h.o===probe),'People layer disappeared without room labels');
+ probe.profile.employee=originalName;state.people=false;state.incomplete=true;drawn=[];paint();
+ check(drawn.some(t=>t.text.includes('! Заполнить'))&&hits.some(h=>h.o===probe),'Incomplete layer disappeared without room labels');
+ state.incomplete=false;
  // A printer on a desk opens the corresponding device on that desk.
  const owner=seats().find(o=>o.profile.devices.some(d=>d.type==='printer'));
  Object.assign(state,{floor:owner.floor,mode:'model',marks:false,rooms:false,desks:false,zoom:5,selection:null,overhead:true});
