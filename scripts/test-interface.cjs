@@ -109,6 +109,36 @@ async function runInterface(role,shot){
  if(!desk.profile.devices.includes(pc))desk.profile.devices.push(pc);
  pc.serial='QA-4174';desk.profile.employee='Тестовый сотрудник';
  search('QA-4174');check(suggestions.textContent.includes(pc.serial)&&suggestions.textContent.includes('Тестовый сотрудник'),'relevant device result');
+ desk.profile.extensionNumber='2457';
+ const mobile='+7 (000) 000-14-55';
+ desk.profile.devices.push(Object.assign(device('phone',921),{number:'2458'}),Object.assign(device('mobile',922),{number:mobile}));
+ const phones=[['2457','2457'],['2458','2458'],['доб. 2458','2458'],['70000001455',mobile],['1455',mobile]];
+ for(const [term,number] of phones){
+  search(term);check(suggestions.textContent.includes(number),'map phone '+term);
+ }
+ clearSearch.click();
+ peopleList();
+ const people=el('dialog[open]'),q=people.querySelector('input');
+ for(const [term,number] of phones){
+  q.value=term;q.dispatchEvent(new Event('input'));
+  check(people.querySelector('.atlas-list button')?.textContent.includes(number),'people phone '+term);
+  check(people.scrollWidth<=people.clientWidth+1,'people overflow');
+ }
+ people.close();
+ const record=Object.assign(device('tower',923),{ticket:'Z'.repeat(81)});
+ stockCard(record);
+ const view=el('dialog[open]');
+ check(view.scrollWidth<=view.clientWidth+1,'read-only ticket overflow');
+ view.close();
+ if(role==='admin'){
+  startEditing();stockCard(record);
+  const card=el('dialog[open]'),ticket=card.querySelector('[data-record=ticket]');
+  for(const id of [' № 123 ','T'.repeat(81)]){
+   ticket.value=id;ticket.dispatchEvent(new Event('input',{bubbles:true}));
+   check(card.scrollWidth<=card.clientWidth+1,'ticket overflow');
+  }
+  card.close();endEdit();
+ }
  search('nothing-matches-test-qa');check(!suggestions.hidden&&suggestions.textContent.includes('Совпадений нет'),'empty search');
  clearSearch.click();check(!query.value&&suggestions.hidden,'clear search');
  search('513');key(query,'Enter');check(state.floor===5,'keyboard navigation');
@@ -138,7 +168,7 @@ const server=http.createServer((req,res)=>{
  res.setHeader('Content-Type','text/html;charset=utf-8');
  if(!role)return res.end(wrapper);
  if(!['admin','viewer','local'].includes(role))return res.end();
- const data={role,layout:{rev:1,rows:[]},origin:'http://127.0.0.1:'+server.address().port};
+ const data={role,tickets:true,layout:{rev:1,rows:[]},origin:'http://127.0.0.1:'+server.address().port};
  const inject=role==='local'?'':'<script type="application/json" id="atlas-host-state">'+JSON.stringify(data)+'</script>';
  const probe='window.onerror=msg=>parent.done(msg);window.onunhandledrejection=e=>parent.done(String(e.reason));('+runInterface.toString()+')('+JSON.stringify(role)+','+JSON.stringify(capture?mode:'')+').then(()=>parent.done(),e=>parent.done(e.message+" "+e.stack))';
  res.end(source.replace('<head>','<head>'+inject).replace(anchor,()=>anchor+'\n'+probe));

@@ -1875,6 +1875,12 @@ function refreshTerms(){
 }
 refreshTerms();
 function normalizeSearch(value){return String(value||'').trim().toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ')}
+function isPhone(d){return d.type==='phone'||d.type==='mobile'}
+function phoneMatcher(value){
+  const q=normalizeSearch(value).replace(/^(?:доб\.?|добавочный)\s*/,'');
+  const digits=/^\+?[\d ()-]+$/.test(q)&&q.replace(/\D/g,'');
+  return number=>!!(digits&&number&&number.replace(/\D/g,'').includes(digits));
+}
 function suggestObjects(value){
   const normalize=normalizeSearch,q=normalize(value);if(!q)return;
   const network=exactNetworkQuery(q);
@@ -1919,13 +1925,13 @@ function suggestObjects(value){
       const o=roomForPC(pc.name);if(o&&!results.some(r=>r.o===o))results.push({o,pc});
     }
   }
-  const terms=q.split(' '),contains=values=>{const text=normalize(values.filter(Boolean).join(' '));return terms.every(w=>text.includes(w))};
+  const phone=phoneMatcher(q),terms=q.split(' '),contains=values=>{const text=normalize(values.filter(Boolean).join(' '));return terms.every(w=>text.includes(w))};
   for(const o of [...seats(),...floorPrinters()]){
     const r=locationRoom(o),p=o.profile;
     const where=[o.floor+' этаж',roomLabel(r),checks[r?.id]?.department,objectTitle(o),p?.employee,p?.employeeCode,p?.extensionNumber,p?.computerNumber,p?.ip];
     if(!p)where.push(o.model,o.asset,o.serial,o.ip,o.mac,o.cartridges);
-    if(contains(where)){if(!results.some(x=>x.o===o))results.push({o});continue}
-    for(const d of p?.devices||[])if(contains([...where,catalog[d.type].name,...searchValues(d)])&&!results.some(x=>x.o===o&&x.d===d))results.push({o,d});
+    if(contains(where)||phone(p?.extensionNumber)){if(!results.some(x=>x.o===o))results.push({o});continue}
+    for(const d of p?.devices||[])if((contains([...where,catalog[d.type].name,...searchValues(d)])||isPhone(d)&&phone(d.number))&&!results.some(x=>x.o===o&&x.d===d))results.push({o,d});
   }
   for(const d of stock)if(contains(['склад',catalog[d.type].name,d.name,d.model,d.asset,d.serial,d.number,d.ip,d.mac]))results.push({o:{kind:'stock',label:'Склад',profile:{devices:stock}},d});
   for(const r of roomSites)if(checks[r.id]?.department&&contains([r.label,checks[r.id].department])&&!results.some(x=>x.o===r))results.push({o:r});
@@ -5799,6 +5805,7 @@ question.id='atlas-confirm-message';confirmBox.setAttribute('aria-labelledby',qu
 confirmBox.querySelector('button').autofocus=true;
 let cursor=-1;
 function showResults(items,open,q){
+ const phone=phoneMatcher(q);
  cursor=-1;suggestions.replaceChildren();suggestions.hidden=false;query.removeAttribute('aria-activedescendant');
  const groups=new Map();
  for(const r of items){
@@ -5828,7 +5835,7 @@ function showResults(items,open,q){
    // Show why a device or port matched, even when its name doesn't contain the query.
    const fields=port?[[port.panel,port.patch].filter(Boolean).join(' '),port.vlan&&'VLAN '+port.vlan]:d?searchValues(d):
     p?searchValues(p):[o.asset,o.serial,o.model,o.ip,o.mac];
-   const match=fields.find(v=>normalizeSearch(v).includes(q));
+   const match=fields.find(v=>normalizeSearch(v).includes(q))||(!d&&phone(p?.extensionNumber)&&p.extensionNumber);
    if(match)details.unshift(match);
    const sub=[...new Set(details.filter(v=>v&&v!==title))].join(' · ');
    for(const [tag,text] of [['span',title],['small',sub]])if(text){
@@ -6064,6 +6071,7 @@ function dataField(parent,d,key,label,options){
  input.oninput=()=>{d[key]=input.value;draw()};
  input.onchange=()=>{refreshTerms();draw()};
  field(parent,label,input).classList.add('wide');
+ return input;
 }
 function inventoryFields(parent,d,type){
  const set=(k,l,t)=>dataField(parent,d,k,l,t);
@@ -6090,7 +6098,23 @@ function inventoryFields(parent,d,type){
    }));
   }
  }
- set('owner','Ответственный');set('ticket','Номер заявки');set('notes','Примечание');
+ set('owner','Ответственный');
+ const ticket=set('ticket','Номер заявки');
+ if(hosted?.tickets&&(ticket||d.ticket)){
+  const hint=dom('small',null,'wide');hint.setAttribute('role','status');
+  let id;
+  const open=action('Открыть заявку',()=>window.parent.postMessage({type:'atlas-ticket',id},hosted.origin));
+  function refresh(){
+   const value=d.ticket?.trim()||'';
+   id=value.replace(/^[№#]\s*/,'');
+   open.hidden=open.disabled=!/^[\w.-]{1,80}$/.test(id);
+   hint.textContent=value&&open.hidden?'Для перехода нужен номер до 80 знаков. Подойдут латинские буквы, цифры, точка, дефис и подчёркивание.':'';
+   hint.hidden=!hint.textContent;
+  }
+  parent.append(hint,open);
+  ticket?.addEventListener('input',refresh);refresh();
+ }
+ set('notes','Примечание');
  if(editing||d.checkedOn||d.checkedBy){
   const audit=detailsBox(parent,'Сверка устройства · '+(d.checkedOn||'нет даты'));
   dataField(audit,d,'checkedOn','Дата фактической сверки','date');
@@ -6102,7 +6126,6 @@ function inventoryFields(parent,d,type){
    audit.append(action('Сверено сегодня',()=>{date.value=date.max;date.dispatchEvent(new Event('input',{bubbles:true}))}));
   }
  }
- if(hosted?.tickets&&d.ticket)parent.append(action('Открыть заявку',()=>window.parent.postMessage({type:'atlas-ticket',id:d.ticket},hosted.origin)));
 }
 function networkFields(parent,p){
  const box=detailsBox(parent,'Линия и проверка');
@@ -6619,12 +6642,14 @@ function peopleList(saved=lastLists.people){
  const controls=[q,scope];
  function refresh(){
   lastLists.people={values:controls.map(c=>c.value)};
+  const phone=phoneMatcher(q.value);
   const words=q.value.trim().toLowerCase().replaceAll('ё','е').split(/\s+/);
   const rows=seats().filter(s=>!isStand(s)).map(o=>{
    const p=o.profile,r=locationRoom(o),name=p.employee?.trim(),pc=[p.computerNumber,...p.devices.filter(isComputer).map(d=>d.number)].filter(Boolean).join(', ');
-   const sub=[o.floor+' этаж',roomLabel(r),checks[r?.id]?.department,objectTitle(o),p.employeeCode,extensionOf(p),...p.devices.filter(d=>d.type==='mobile').map(d=>d.number),pc].filter(Boolean).join(' · ');
-   return {o,p,name,sub};
-  }).filter(r=>(scope.value==='all'||(scope.value==='empty'?!r.name:r.name&&(scope.value!=='private'||!r.p.publicTitle)))&&words.every(w=>[r.name,r.sub,r.p.employeeCode].join(' ').toLowerCase().replaceAll('ё','е').includes(w))).sort((a,b)=>(a.name||a.sub).localeCompare(b.name||b.sub,'ru',{numeric:true}));
+   const numbers=[...new Set([p.extensionNumber,...p.devices.filter(isPhone).map(d=>d.number)].map(n=>n?.trim()).filter(Boolean))];
+   const sub=[o.floor+' этаж',roomLabel(r),checks[r?.id]?.department,objectTitle(o),p.employeeCode,...numbers,pc].filter(Boolean).join(' · ');
+   return {o,p,name,sub,numbers};
+  }).filter(r=>(scope.value==='all'||(scope.value==='empty'?!r.name:r.name&&(scope.value!=='private'||!r.p.publicTitle)))&&(r.numbers.some(phone)||words.every(w=>[r.name,r.sub,r.p.employeeCode].join(' ').toLowerCase().replaceAll('ё','е').includes(w)))).sort((a,b)=>(a.name||a.sub).localeCompare(b.name||b.sub,'ru',{numeric:true}));
   count.textContent=rows.length?'Мест в выборке · '+rows.length:'Нет подходящих мест. Измените поиск или выберите «Все места».';
   list.replaceChildren(...rows.map(r=>{
    const b=action('',()=>listJump(dlg,'people',controls,list,b,()=>{choose(r.o,true);el('.seat-tabs button')?.click()}));
@@ -8510,7 +8535,7 @@ toolsStyle.textContent=`
 #office-atlas .seat-section[hidden],#office-atlas .atlas-card[hidden]{display:none!important}
 #office-atlas .copy-value{font-size:12px;padding:4px 8px;min-height:28px;margin-left:5px}
 #office-atlas .atlas-tools button:focus-visible,#office-atlas .results button[aria-selected=true]{outline:3px solid #1386de;outline-offset:-3px}
-#office-atlas .atlas-list button small{overflow-wrap:anywhere}
+#office-atlas .atlas-list button small,#office-atlas .atlas-tools>div.wide{overflow-wrap:anywhere}
 #office-atlas .edit-actions [hidden]{display:none!important}
 #office-atlas .tools:not(.more-camera) .camera-extra{display:none!important}
 #office-atlas .tools.more-camera{flex-wrap:wrap;justify-content:center}

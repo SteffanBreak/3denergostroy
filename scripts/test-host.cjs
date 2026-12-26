@@ -133,6 +133,16 @@ const probe=`
   startEditing();siteById.get(s.id).profile.notes='preserve refused edit';trackDraft();
   if(await commitLayout()!==false||!editing||!dirty||committed.rev!==6||
      siteById.get(s.id).profile.notes!=='preserve refused edit')throw Error('permission denial must retain the draft');
+  const record=device('tower',923);stockCard(record);
+  const card=root.querySelector('dialog[open]'),ticket=card.querySelector('[data-record=ticket]');
+  for(const [raw,valid] of [[' IT-002 ',true],['№ 123',true],['#ABC-99',true],['Z'.repeat(80),true],['Z'.repeat(81),false],['АБ-9',false],['https://tickets.invalid/#123',false],['',false]]){
+   ticket.value=raw;ticket.dispatchEvent(new Event('input',{bubbles:true}));
+   const open=[...card.querySelectorAll('button')].find(b=>b.textContent==='Открыть заявку'&&!b.hidden&&!b.disabled);
+   if(Boolean(open)!==valid||record.ticket!==raw)throw Error('ticket state '+raw);
+   if(raw&&!valid&&!card.querySelector('[role=status]')?.textContent.includes('80'))throw Error('ticket hint');
+   open?.click();
+  }
+  card.close();
   applyLayout(committed);endEdit();
   parent.postMessage({test:'PASS'},hosted.origin);
  }catch(e){parent.postMessage({test:'FAIL '+e.message},hosted.origin)}
@@ -143,7 +153,7 @@ const prefix='projects/demo/databases/(default)/documents/atlas/layout';
 let layout={name:prefix,updateTime:'2026-01-01T00:00:00Z',fields:{rev:{integerValue:'1'},json:{stringValue:'{"rev":1,"rows":[]}'}}},history;
 let directory,technicalRequests=0,refused=false,denied=false;
 const mock=`<script>
-const real=fetch;
+const real=fetch,opened=[];window.open=url=>opened.push(url);
 const downloads=[],anchorClick=HTMLAnchorElement.prototype.click;
 HTMLAnchorElement.prototype.click=function(){if(this.download){downloads.push(this.download);return}return anchorClick.call(this)};
 window.fetch=(url,options)=>real(String(url).replace(/^https:\\/\\/[^/]+/,'/mock'),options);
@@ -153,6 +163,7 @@ window.addEventListener('message',async e=>{
  if(e.data.test==='VIEWER_OK'){real('/result',{method:'POST',body:'PASS'});return}
  let result=e.data.test;
  if(result==='PASS')try{
+  if(opened.join()!==['IT-002','123','ABC-99','Z'.repeat(80)].map(id=>'https://tickets.invalid/#/card/'+id).join())throw Error('ticket URLs');
   if(!downloads.includes('atlas.csv')||!downloads.includes('atlas-2.json'))throw Error('export controls');
   if(!document.querySelector('#preview svg'))throw Error('preview missing');
   document.querySelector('#preview button').click();document.getElementById('logout').click();
@@ -196,7 +207,7 @@ const server=http.createServer(async(req,res)=>{
  if(p==='/')return send(pub('index.html').replace('</head>',mock+'</head>'),'text/html;charset=utf-8');
  if(['/site.js','/layout.mjs','/directory.mjs'].includes(p))return send(pub(p.slice(1)),'text/javascript');
  if(['/site.css','/directory.css'].includes(p))return send(pub(p.slice(1)),'text/css');
- if(p==='/project.json')return send({projectId:'demo',apiKey:'demo'});
+ if(p==='/project.json')return send({projectId:'demo',apiKey:'demo',ticketTemplate:'https://tickets.invalid/#/card/{id}'});
  if(p.includes('sendOobCode')){if(JSON.parse(body).requestType!=='PASSWORD_RESET')res.statusCode=400;return send({})}
  if(p.includes('signInWithPassword'))return send(body.includes('staff@')?{localId:'staff',idToken:body.includes('bad-staff@')?'bad-staff':'staff'}:{localId:'admin',idToken:'test'});
  if(p.endsWith('/atlasUsers/staff'))return send({fields:{role:{stringValue:'employee'}}});
