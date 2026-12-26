@@ -10,21 +10,54 @@ async function config() {
   if (!r.ok) throw new Error('Нет конфигурации проекта.');
   return r.json();
 }
-async function token(s) {
+async function token(s,signal) {
   if (Date.now() < s.expires) return s.idToken;
   const r = await fetch('https://securetoken.googleapis.com/v1/token?key='+encodeURIComponent(s.key), {
-    method:'POST', body:new URLSearchParams({grant_type:'refresh_token',refresh_token:s.refresh})
+    method:'POST', signal, body:new URLSearchParams({grant_type:'refresh_token',refresh_token:s.refresh})
   });
   if (!r.ok) throw new Error('Сеанс истёк. Войдите снова.');
   const data = await r.json();
   s.refresh=data.refresh_token; s.idToken=data.id_token; s.expires=Date.now()+3000000;
   return s.idToken;
 }
-async function read(s, name) {
-  const r=await fetch(s.endpoint+name,{headers:{Authorization:'Bearer '+await token(s)},cache:'no-store'});
+async function read(s, name,signal) {
+  const r=await fetch(s.endpoint+name,{headers:{Authorization:'Bearer '+await token(s,signal)},signal,cache:'no-store'});
   if(r.status===404 && ['layout','directory'].includes(name))return null;
   if(!r.ok)throw new Error('Нет доступа к карте или база недоступна.');
   return r.json();
+}
+async function saveLayout(s,original,mine){
+  const signal=AbortSignal.timeout(45000);
+  let old=await read(s,'layout',signal);
+  for(let attempt=0;attempt<2;attempt++){
+    const live=unpack(old);
+    if(live.rev<original.rev)throw Error('Версия карты изменилась. Скачайте черновик и войдите заново.');
+    if(!changedObjects(mine,live).length)return live;
+    const next=live.rev===original.rev?mine:merge(original,mine,live);
+    if(next!==mine&&!changedObjects(next,live).length)return live;
+    const body=JSON.stringify({writes:writes(old.name,old,next,s.uid)});
+    const auth=await token(s,signal);
+    if(session!==s)throw Error('Сеанс завершён.');
+    let response;
+    try{
+      response=await fetch(s.endpoint.slice(0,-7)+':commit',{
+        method:'POST',headers:{...jsonHeaders,Authorization:'Bearer '+auth},body,signal
+      });
+    }catch{
+      // A dropped reply can still mean that both writes were committed.
+    }
+    if(response?.ok)return next;
+    const stale=[400,409,412].includes(response?.status);
+    if(response&&!stale&&response.status<500)throw Error('Запись отклонена. Проверьте права и версию карты.');
+    try{
+      old=await read(s,'layout',AbortSignal.timeout(15000));
+    }catch{throw Error('Не удалось подтвердить сохранение. Проверьте связь и повторите попытку.')}
+    const current=unpack(old);
+    if(current.rev===next.rev&&!changedObjects(next,current).length)return current;
+    // Only retry a rejected precondition after another editor advanced the revision.
+    if(!stale||current.rev<=live.rev||signal.aborted)break;
+  }
+  throw Error('Сохранение не подтверждено. Черновик остался в редакторе. Повторите попытку.');
 }
 async function load(s) {
   if(s.role==='employee'){
@@ -155,7 +188,7 @@ window.addEventListener('message',async e=>{
     }catch{frame.contentWindow.postMessage({type:'atlas-storage-error'},'*')}
     return;
   }
-  if(!['atlas-directory','atlas-save','atlas-history','atlas-export'].includes(e.data?.type)||!e.ports[0])return;
+  if(!['atlas-directory','atlas-save','atlas-history','atlas-compare','atlas-export'].includes(e.data?.type)||!e.ports[0])return;
   const port=e.ports[0],s=session;
   try {
     if(s?.role!=='admin')throw new Error('Требуется вход администратора.');
@@ -201,13 +234,17 @@ window.addEventListener('message',async e=>{
       if(!r.ok)throw Error('Справочник не изменён. Проверьте права и актуальность версии карты.');
       port.postMessage({ok:true});return;
     }
+    if(e.data.type==='atlas-compare'){
+      port.postMessage({changed:changedObjects(e.data.layout,e.data.current)});
+      return;
+    }
     if(e.data.type==='atlas-history'){
       const rev=e.data.rev;
       if(!Number.isSafeInteger(rev)||rev<1)throw Error('Укажите номер версии.');
       const doc=await read(s,'layout/history/'+rev);
       const previous=unpack(doc);
-      const next=rev+1===s.base.rev?s.base:unpack(await read(s,'layout/history/'+(rev+1)));
-      if(session===s)port.postMessage({layout:previous,changed:changedObjects(previous,next),author:doc.fields.author.stringValue,date:doc.fields.savedAt.timestampValue});
+      const current=e.data.current||s.base;
+      if(session===s)port.postMessage({layout:previous,changed:changedObjects(previous,current),author:doc.fields.author.stringValue,date:doc.fields.savedAt.timestampValue});
       return;
     }
     if(e.data.type==='atlas-export'){
@@ -221,17 +258,15 @@ window.addEventListener('message',async e=>{
     if(s.busy||base!==s.base.rev)throw Error('Проверьте версию и повторите сохранение.');
     s.busy=true;
     try{
-      const old=await read(s,'layout'),live=unpack(old);
-      const next=live.rev===(e.data.original||s.base).rev?layout:merge(e.data.original||s.base,layout,live);
-      const auth=await token(s);
+      const saved=await saveLayout(s,e.data.original||s.base,layout);
       if(session!==s)throw Error('Сеанс завершён.');
-      if(JSON.stringify({...next,rev:live.rev})!==JSON.stringify(live)){
-        const r=await fetch(s.endpoint.slice(0,-7)+':commit',{method:'POST',headers:{...jsonHeaders,Authorization:'Bearer '+auth},
-          body:JSON.stringify({writes:writes(old.name,old,next,s.uid)})});
-        if(!r.ok)throw Error('Сохранение отклонено. Проверьте права, версию и повторите попытку.');
-        s.base=next;
-      }else s.base=live;
-      port.postMessage({ok:true,layout:s.base});
+      // The iframe acknowledges via atlas-adopt. A late response on a closed
+      // channel must not advance our base while the editor still has its draft.
+      if(!e.data.acknowledge)s.base=saved;
+      port.postMessage({ok:true,layout:saved});
+    }catch(error){
+      if(error.name==='TimeoutError')throw Error('Нет ответа сервера. Черновик остался в редакторе.');
+      throw error;
     }finally{s.busy=false}
   }catch(err){port.postMessage({error:err.message})}finally{port.close()}
 });

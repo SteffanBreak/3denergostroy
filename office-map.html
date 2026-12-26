@@ -1271,7 +1271,7 @@ const editUndo=[],editRedo=[];
 let editActionBefore=null,restoringEditState=false;
 const HISTORY_LIMIT=100;
 function captureEditState(){
-  return {layout:structuredClone(snapshotLayout(committed.rev)),selection:state.selection,activeRoom};
+  return {layout:structuredClone(snapshotLayout(committed.rev)),selection:state.selection,activeRoom,originalDraft};
 }
 function historyKey(snapshot){return JSON.stringify(snapshot.layout)}
 function beginEditAction(){if(editing&&!restoringEditState&&!editActionBefore)editActionBefore=captureEditState()}
@@ -1289,7 +1289,7 @@ function updateEditHistoryUI(){
 function restoreEditState(snapshot){
   restoringEditState=true;
   try{
-    applyLayout(snapshot.layout);activeRoom=snapshot.activeRoom;
+    applyLayout(snapshot.layout);activeRoom=snapshot.activeRoom;originalDraft=snapshot.originalDraft||null;
     if(snapshot.selection?.startsWith('chair:')){
       const desk=siteById.get(snapshot.selection.slice(6));
       if(desk?.profile.chair)deskChair(desk);
@@ -1342,20 +1342,37 @@ function snapshotRows(){
     return !base||base.x!==s.x||base.y!==s.y||base.angle!==s.angle;
   }).map(s=>[s.room,s.id,s.x,s.y,s.angle]);
 }
-function validLayout(data){
-  return data&&Number.isSafeInteger(data.rev)&&data.rev>=0&&Array.isArray(data.rows)
-    &&data.rows.every(r=>Array.isArray(r)&&r.length===5)
-    &&(data.removed===undefined||Array.isArray(data.removed))
-    &&(data.stock===undefined||Array.isArray(data.stock)&&data.stock.every(d=>d&&typeof d.uid==='string'&&d.uid&&Object.hasOwn(catalog,d.type))&&new Set(data.stock.map(d=>d.uid)).size===data.stock.length)
-    &&[data.profiles,data.outlets,data.ports].every(v=>v===undefined||(v!==null&&typeof v==='object'&&!Array.isArray(v)));
+// File metadata only. The Firestore layout and previous unversioned copies stay compatible.
+function layoutCopy(layout){
+  const {atlasCopy,...snapshot}=layout;
+  const bytes=new TextEncoder().encode(JSON.stringify(snapshot)).length;
+  return {...snapshot,atlasCopy:{schema:1,model:hosted?.version||'локальный файл',bytes}};
 }
+function validLayout(data){
+  if(data?.atlasCopy!==undefined){
+    const {atlasCopy,...snapshot}=data;
+    if(atlasCopy?.schema!==1||typeof atlasCopy.model!=='string'||
+       atlasCopy.bytes!==new TextEncoder().encode(JSON.stringify(snapshot)).length)return false;
+  }
+  const id=v=>typeof v==='string'&&v.length>0;
+  const list=(items,key)=>Array.isArray(items)&&items.every(item=>id(key(item)))&&new Set(items.map(key)).size===items.length;
+  const dict=v=>v===undefined||v!==null&&typeof v==='object'&&!Array.isArray(v);
+  return data&&Number.isSafeInteger(data.rev)&&data.rev>=0&&list(data.rows,r=>r?.[1])
+    &&data.rows.every(r=>Array.isArray(r)&&r.length===5&&id(r[0])&&r.slice(2).every(Number.isFinite))
+    &&[data.removed,data.removedOutlets,data.removedFurniture].every(v=>v===undefined||list(v,x=>x))
+    &&(data.stock===undefined||list(data.stock,d=>d?.uid)&&data.stock.every(d=>Object.hasOwn(catalog,d.type)))
+    &&(data.printers===undefined||list(data.printers,p=>p?.id))
+    &&[data.profiles,data.outlets,data.ports,data.checks].every(dict)
+    &&Object.values(data.ports||{}).every(Array.isArray);
+}
+let incompatibleLayout='';
 function readLocal(){
   if(hosted)return null;
   try{const data=JSON.parse(localStorage.getItem(layoutKey));return validLayout(data)?data:null}catch{return null}
 }
 function adoptLayout(data){
   if(editing||!validLayout(data)||data.rev<=committed.rev)return;
-  committed=data;applyLayout(data);refreshTerms();
+  committed=data;applyLayout(data);incompatibleLayout=missingLayoutObjects(data);refreshTerms();
   if(routing){if(tour.open)tour.close();refreshRoute()}
 }
 applyLayout(committed);
@@ -2619,27 +2636,33 @@ function rotateDesk(delta){
   }
   s.angle=angle;status('');draw();
 }
-el('[data-edit=commit]').onclick=async()=>{
-  if(!editing)return;
+async function commitLayout(){
+  if(!editing||root.inert||hosted&&hosted.role!=='admin')return false;
+  if(incompatibleLayout){status('Модель не загрузила часть объектов. Сохранение остановлено. '+incompatibleLayout);return false}
   const latest=readLocal();
-  if(latest&&latest.rev>committed.rev){status('В другой вкладке сохранена новая расстановка. Нажмите «Отмена», чтобы открыть её.');return}
+  if(latest&&latest.rev>committed.rev){status('В другой вкладке сохранена новая расстановка. Нажмите «Отмена», чтобы открыть её.');return false}
   const next=snapshotLayout(hosted?committed.rev+1:Math.max(Date.now(),committed.rev+1));
   if(hosted){
-    if(hosted.role!=='admin'||root.inert)return;
     root.inert=true;
     const channel=new MessageChannel();
+    const slow=setTimeout(()=>status('Сервер отвечает дольше обычного. Проверяем сохранение…'),30000);
+    let deadline;
     try{
-      const savedLayout=await new Promise((resolve,reject)=>{
-        const timer=setTimeout(()=>reject(new Error('Нет ответа сервера. Повторите сохранение.')),30000);
+      const saved=await new Promise((resolve,reject)=>{
+        deadline=setTimeout(()=>reject(Error('Нет подтверждения от сервера. Черновик оставлен для повторной попытки.')),75000);
         channel.port1.onmessage=e=>{
-          clearTimeout(timer);
-          if(e.data?.ok)resolve(e.data.layout);else reject(new Error(e.data?.error||'Ошибка сохранения.'));
+          if(e.data?.ok&&validLayout(e.data.layout))resolve(e.data.layout);
+          else reject(Error(e.data?.error||'Не удалось проверить сохранённую расстановку.'));
         };
-        parent.postMessage({type:'atlas-save',layout:next,base:committed.rev,original:originalDraft},hosted.origin,[channel.port2]);
+        parent.postMessage({type:'atlas-save',layout:next,base:committed.rev,original:originalDraft,acknowledge:true},hosted.origin,[channel.port2]);
       });
-      committed=savedLayout||next;applyLayout(committed);endEdit();acceptPending();status('Сохранена версия '+committed.rev+'. Если изменились открытые сведения или план, обновите справочник сотрудников.');
-    }catch(error){status(error.message)}finally{channel.port1.close();root.inert=false}
-    return;
+      committed=saved;applyLayout(committed);incompatibleLayout=missingLayoutObjects(committed);
+      parent.postMessage({type:'atlas-adopt',layout:committed},hosted.origin);
+      endEdit();acceptPending();
+      status('Сохранена версия '+committed.rev+'. Если изменились открытые сведения или план, обновите справочник сотрудников.');
+      return true;
+    }catch(error){trackDraft();status(error.message);return false}
+    finally{clearTimeout(slow);clearTimeout(deadline);channel.port1.close();root.inert=false}
   }
   let durable=false;
   try{localStorage.setItem(layoutKey,JSON.stringify(next));durable=true}catch{}
@@ -2648,11 +2671,12 @@ el('[data-edit=commit]').onclick=async()=>{
     try{await persistHost(next)}
     catch{
       el('[data-edit=download]').hidden=false;
-      status('Хранилище недоступно. Нажмите «Скачать карту», чтобы сохранить файл с расстановкой.');return;
+      status('Хранилище недоступно. Нажмите «Скачать карту», чтобы сохранить файл с расстановкой.');return false;
     }finally{root.inert=false}
   }
-  committed=next;endEdit();save();status('Расстановка сохранена.');
-};
+  committed=next;endEdit();save();status('Расстановка сохранена.');return true;
+}
+el('[data-edit=commit]').onclick=commitLayout;
 window.addEventListener('storage',e=>{if(e.key===layoutKey&&!editing){adoptLayout(readLocal());update()}});
 let frame=0,hits=[],deskSurfaces=[];
 // Interpolate only the rendered view. Saving and hit targets use the final camera.
@@ -6659,19 +6683,55 @@ function acceptPending(){
  adoptLayout(value);if(!siteById.has(state.selection))state.selection=null;
  parent.postMessage({type:'atlas-adopt',layout:value},hosted.origin);update();updateVersion();status('Карта обновлена · версия '+value.rev);
 }
+// Rebuilding a layout can skip references that no longer exist in this model.
+// Inspect the applied state before accepting a restore or writing an older model back.
+function missingLayoutObjects(data){
+ const lost=new Set();
+ function profile(id,raw,actual){
+  if(!actual||!readProfile(raw,actual)||raw.devices.length!==actual.devices.length||
+     raw.devices.some((d,i)=>d.id!==actual.devices[i].id||d.type!==actual.devices[i].type||
+       d.uid&&d.uid!==actual.devices[i].uid)||raw.uid&&raw.uid!==actual.uid)lost.add(id);
+ }
+ for(const [room,id,x,y,a] of data.rows){
+  const seat=siteById.get(id);
+  if(seat?.kind!=='seat'||seat.room!==room||seat.x!==x||seat.y!==y||seat.angle!==a)lost.add(id);
+ }
+ for(const [id,p] of Object.entries(data.profiles||{}))profile(id,p,siteById.get(id)?.profile);
+ for(const p of data.printers||[]){
+  const actual=siteById.get(p.id);
+  if(actual?.kind!=='printer'||p.floor!==actual.floor||p.publicRoom&&p.publicRoom!==actual.publicRoom)lost.add(p.id);
+  if(p.profile)profile(p.id,p.profile,actual?.profile);
+ }
+ for(const id of data.removed||[])if(!originalSeats.has(id)||siteById.has(id))lost.add(id);
+ for(const id of data.removedOutlets||[])if(!removedOutlets.has(id))lost.add(id);
+ for(const [id,pos] of Object.entries(data.outlets||{})){
+  const o=siteById.get(id);
+  if(!outletOrigins.has(id)||!Array.isArray(pos)||pos[0]!==o.x||pos[1]!==o.y||pos[2]!==o.angle)lost.add(id);
+ }
+ for(const [id,ports] of Object.entries(data.ports||{})){
+  const saved=siteById.get(id)?.ports;
+  if(!outletOrigins.has(id)||saved?.length!==ports.length){lost.add(id);continue}
+  for(const [i,p] of ports.entries()){
+   const dest=saved[i].to,t=p.to;
+   if(saved[i].id!==p.id||t&&(!dest||t.seat!==dest.seat||!sameUnit(siteById.get(t.seat),t.unit,dest.unit)||
+      (t.pc||'')!==(dest.pc||'')))lost.add(id);
+  }
+ }
+ return [...lost].slice(0,6).join(', ');
+}
 function loadDraft(data,base){
- if(!validLayout(data)||!base||!validLayout(base))throw Error('Неверный формат копии.');
+ if(!validLayout(data)||!validLayout(base))throw Error('Неверный формат копии.');
  if(!editing)startEditing();
- const previous=captureEditState(),oldBase=originalDraft;
+ const previous=captureEditState();
+ let lost='';
  try{
-  for(const [id,p] of Object.entries(data.profiles||{}))if(!readProfile(p,{}))throw Error(id);
-  if(data.rows.some(r=>typeof r[0]!=='string'||typeof r[1]!=='string'||!r.slice(2).every(Number.isFinite)))throw Error();
   beginEditAction();applyLayout(data);
-  if(data.rows.some(r=>!siteById.has(r[1]))||Object.keys(data.profiles||{}).some(id=>!siteById.has(id)))throw Error();
+  lost=missingLayoutObjects(data);
+  if(lost)throw Error();
   originalDraft=base;refreshTerms();update();finishEditAction();trackDraft();
  }catch{
-  editActionBefore=null;originalDraft=oldBase;restoreEditState(previous);
-  throw Error('Копия несовместима с картой. Текущая расстановка сохранена.');
+  editActionBefore=null;restoreEditState(previous);
+  throw Error('Копия несовместима с картой. Черновик не изменён.'+(lost?' Проверьте объекты '+lost+'.':''));
  }
  status('Открыт черновик. Проверьте карту и нажмите «Сохранить».');
 }
@@ -6732,26 +6792,51 @@ function versions(){
  dlg.append(dom('p','Модель · '+(hosted?.version||'локальный файл')),dom('p','Расстановка · '+committed.rev+(dirty?' · есть несохранённые изменения':'')));
  if(hosted&&hosted.role!=='admin')return;
  adCheck(detailsBox(dlg,'Сверка с Active Directory'));
- dlg.append(action('Скачать копию JSON',()=>exportFile({layout:editing?snapshotLayout(committed.rev):committed})));
+ if(incompatibleLayout)dlg.append(dom('p','Сохранение остановлено. Эта модель не загрузила объекты '+incompatibleLayout+'. Скачайте исходную расстановку.'));
+ dlg.append(action('Скачать копию JSON',()=>exportFile({layout:layoutCopy(editing&&!incompatibleLayout?snapshotLayout(committed.rev):committed)})));
  if(!editing){dlg.append(dom('p','Для восстановления включите редактирование.'));return}
- const note=dom('p');note.setAttribute('role','status');
- const restore=(layout,base=committed)=>{dlg.close();askAtlas('Заменить текущий черновик этой копией? Сервер изменится только после сохранения.',()=>{try{loadDraft(layout,base)}catch(e){status(e.message)}})};
+ const note=dom('div');note.setAttribute('role','status');
+ const current=snapshotLayout(committed.rev);
+ let request=0;
+ function showCopy(layout,description,changed){
+  if(!validLayout(layout)){note.textContent='Копия неполна или несовместима с этой версией карты.';return}
+  note.replaceChildren(dom('p',description));
+  if(changed)note.append(dom('p','Отличия от '+(dirty?'черновика на основе версии ':'версии ')+committed.rev+' · '+(changed.join(', ')||'нет')));
+  const sections={profiles:'карточки мест',printers:'принтеры',stock:'склад',checks:'обследования',ports:'порты',outlets:'розетки',removed:'удалённые места',removedOutlets:'удалённые розетки',removedFurniture:'удалённая мебель'};
+  const missing=Object.keys(sections).filter(k=>!layout[k]&&Object.keys(current[k]||{}).length);
+  if(missing.length)note.append(dom('p','В копии отсутствуют разделы «'+missing.map(k=>sections[k]).join('», «')+'». При восстановлении они вернутся к исходному состоянию модели.'));
+  note.append(action('Открыть как черновик',()=>{
+   dlg.close();askAtlas('Заменить весь текущий черновик копией версии '+layout.rev+'? Сервер изменится только после сохранения.',()=>{
+    try{loadDraft(layout,committed)}catch(e){status(e.message)}
+   });
+  }));
+ }
  if(hosted){
   const n=numberField(dlg,'Номер предыдущей версии',Math.max(1,committed.rev-1));
+  n.oninput=()=>{request++;note.replaceChildren()};
   dlg.append(action('Проверить версию',async()=>{
-   if(!Number.isInteger(n.valueAsNumber)||n.valueAsNumber<1||n.valueAsNumber>=committed.rev){note.textContent='Укажите существующую версию до текущей.';return}
+   const id=++request,rev=n.valueAsNumber;
+   if(!Number.isInteger(rev)||rev<1||rev>=committed.rev){note.textContent='Укажите существующую версию до текущей.';return}
+   note.textContent='Сравниваем версии…';
    try{
-    const r=await hostRequest('atlas-history',{rev:n.valueAsNumber});
-    note.replaceChildren(dom('p','Версия '+r.layout.rev+' · заменена '+new Date(r.date).toLocaleString('ru')+' · автор изменения (UID) '+r.author),dom('p','Изменённые объекты: '+(r.changed.join(', ')||'нет')),action('Открыть как черновик',()=>restore(r.layout)));
-   }catch{note.textContent='Копия недоступна. История начинается с первого сохранения после установки обновления.'}
+    const r=await hostRequest('atlas-history',{rev,current});
+    if(request===id)showCopy(r.layout,'Версия '+rev+' · заменена '+new Date(r.date).toLocaleString('ru')+' · автор изменения (UID) '+r.author,r.changed);
+   }catch{if(request===id)note.textContent='Копия недоступна. История начинается с первого сохранения после установки обновления.'}
   }));
  }
  const file=dom('input');file.type='file';file.accept='.json';
  field(dlg,'Восстановить из своей копии JSON',file);
- file.onchange=async()=>{try{
-  const f=file.files[0];if(!f||f.size>900000)throw Error();
-  const data=JSON.parse(await f.text());if(!validLayout(data))throw Error();restore(data);
- }catch{note.textContent='Проверьте размер и формат копии.'}};
+ file.onchange=async()=>{
+  const id=++request;
+  note.textContent='Проверяем копию…';
+  try{
+   const f=file.files[0];if(!f||f.size>900000)throw Error();
+   const data=JSON.parse(await f.text());if(!validLayout(data))throw Error();
+   const comparison=hosted?await hostRequest('atlas-compare',{layout:data,current}):null;
+   const description=data.atlasCopy?'модель '+data.atlasCopy.model:'старая копия без версии модели';
+   if(request===id)showCopy(data,'JSON · версия '+data.rev+' · '+description,comparison?.changed);
+  }catch{if(request===id)note.textContent='Проверьте размер, формат и целостность копии. Черновик не изменён.'}
+ };
  dlg.append(note);
 }
 let baseline='';
@@ -7131,7 +7216,7 @@ if(hosted){
   const recovery=toolDialog('Остался черновик этой вкладки');
   recovery.append(dom('p','Версия '+hosted.draft.base.rev+' · на сервере '+committed.rev),
    action('Продолжить правку',()=>{recovery.close();try{loadDraft(hosted.draft.layout,hosted.draft.base)}catch(e){status(e.message)}}),
-   action('Скачать JSON',()=>exportFile({layout:hosted.draft.layout})));
+   action('Скачать JSON',()=>exportFile({layout:layoutCopy(hosted.draft.layout)})));
  }
 }else window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
 const toolsStyle=dom('style');

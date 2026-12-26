@@ -12,6 +12,9 @@ const probe=`
    if(!denied)throw Error('viewer publish');
    parent.postMessage({test:'VIEWER_OK'},hosted.origin);return;
   }
+  // Advance the 30-second warning while the real commit reply is still in flight.
+  const schedule=window.setTimeout;
+  window.setTimeout=(fn,ms,...args)=>schedule(fn,ms===30000?1:ms,...args);
   startEditing();const s=seats().find(s=>!isStand(s));choose(s,true);
   const input=el('[data-record=employee]');input.value='TEST';input.dispatchEvent(new Event('input',{bubbles:true}));
   // A real key event captures the pre-edit state. Exercise draft transport explicitly too.
@@ -20,7 +23,12 @@ const probe=`
   for(let i=0;i<80&&editing;i++)await new Promise(r=>setTimeout(r,40));
   if(editing||committed.rev!==2||siteById.get(s.id).profile.employee!=='TEST')throw Error('save '+el('.status').textContent);
   const old=await hostRequest('atlas-history',{rev:1});
+  window.setTimeout=schedule;
   if(old.layout.rev!==1)throw Error('history');
+  const draft=snapshotLayout(committed.rev),checkedRoom=fieldRoom.id;
+  draft.checks[checkedRoom]={notes:'DRAFT'};
+  const preview=await hostRequest('atlas-history',{rev:1,current:draft});
+  if(!preview.changed.includes(checkedRoom)||!preview.changed.includes(s.id))throw Error('restore must compare with draft');
   registry();const list=root.querySelector('dialog[open]'),q=list.querySelector('input');
   q.value='TEST';q.dispatchEvent(new Event('input',{bubbles:true}));list.querySelector('.atlas-list button').click();
   goBack();
@@ -79,13 +87,57 @@ const probe=`
   const compare=root.querySelector('dialog[open]');
   if(!compare.textContent.includes('исчезнет 2'))throw Error('missing directory changes');
   compare.close();
+  startEditing();
+  const keep=snapshotLayout(committed.rev),unit=Object.keys(keep.profiles)[0];
+  for(const bad of [
+    {printers:[{kind:'printer',id:'printer-3-1',floor:3,x:-9999,y:-9999}]},
+    {outlets:{gone:[1,1,0]}},
+    {ports:{gone:[]}},
+    {ports:{[[...outletOrigins.keys()][0]]:[{id:1,label:'TEST',kind:'Сеть',to:{seat:s.id,unit:'d:9999',jack:''}}]}},
+    {profiles:{[unit]:{devices:[{type:'monitor',id:1,uid:'test'}]}}},
+    {rows:[[checkedRoom,'wrong',1,1,0]]}
+  ]){
+    let rejected=false;
+    try{loadDraft({...keep,...bad},committed)}catch{rejected=true}
+    if(!rejected||JSON.stringify(snapshotLayout(committed.rev))!==JSON.stringify(keep))throw Error('lossy restore '+Object.keys(bad));
+  }
+  const copy=layoutCopy(keep);
+  if(!validLayout(copy)||!copy.atlasCopy?.model||copy.atlasCopy.schema!==1)throw Error('copy manifest');
+  const partial=structuredClone(copy);delete partial.profiles;
+  if(validLayout(partial)||validLayout({...copy,atlasCopy:{schema:99}}))throw Error('incomplete or unsupported copy');
+  loadDraft(copy,committed);
+  loadDraft({rev:1,rows:[]},committed);
+  if(!dirty)throw Error('legacy restore');
+  undoEdit();
+  if(dirty||siteById.get(s.id)?.profile.employee!=='TEST')throw Error('restore undo');
+  if(await commitLayout()!==true||editing||committed.rev!==2)throw Error('no-op commit');
+  startEditing();siteById.get(s.id).profile.notes='lost acknowledgement';trackDraft();
+  if(await commitLayout()!==true||editing||committed.rev!==3)throw Error('lost response after commit');
+  startEditing();siteById.get(s.id).profile.notes='retry';trackDraft();
+  if(await commitLayout()!==false||!editing||!dirty||committed.rev!==3)throw Error('rejected save must retain draft');
+  if(await commitLayout()!==true||editing||committed.rev!==4)throw Error('retry after refusal');
+  startEditing();versions();
+  const historyDialog=root.querySelector('dialog[open]');
+  historyDialog.querySelector('input[type=number]').value='1';find('Проверить версию').click();
+  await until(()=>!!find('Открыть как черновик'),'review history');
+  if(!historyDialog.textContent.includes('4')||!historyDialog.textContent.includes(s.id))throw Error('compare with revision 4');
+  const upload=[...historyDialog.querySelectorAll('input[type=file]')].at(-1);
+  const transfer=new DataTransfer();
+  transfer.items.add(new File([JSON.stringify({rev:1,rows:[]})],'legacy.json',{type:'application/json'}));
+  upload.files=transfer.files;await upload.onchange();
+  if(!historyDialog.open||!historyDialog.textContent.includes('старая копия')||!find('Открыть как черновик'))throw Error('legacy copy preview');
+  find('Закрыть').click();
+  siteById.get(s.id).profile.notes='parallel edit';trackDraft();
+  if(!await commitLayout()||committed.rev!==6||checks['other-room']?.notes!=='concurrent'||
+     siteById.get(s.id).profile.notes!=='parallel edit')throw Error('concurrent save after read');
   parent.postMessage({test:'PASS'},hosted.origin);
  }catch(e){parent.postMessage({test:'FAIL '+e.message},hosted.origin)}
 })();`;
+new (require('node:vm').Script)(probe);
 const model=read('office-map.html').replace(anchor,()=>anchor+probe);
 const prefix='projects/demo/databases/(default)/documents/atlas/layout';
 let layout={name:prefix,updateTime:'2026-01-01T00:00:00Z',fields:{rev:{integerValue:'1'},json:{stringValue:'{"rev":1,"rows":[]}'}}},history;
-let directory,technicalRequests=0;
+let directory,technicalRequests=0,refused=false;
 const mock=`<script>
 const real=fetch;
 const downloads=[],anchorClick=HTMLAnchorElement.prototype.click;
@@ -150,9 +202,20 @@ const server=http.createServer(async(req,res)=>{
  if(p.endsWith('/history/1'))return send(history);
  if(p.endsWith('/documents:commit')){
   const [backup,save]=JSON.parse(body).writes;
-  if(backup.update.name!==prefix+'/history/1'||save.update.name!==prefix||!save.currentDocument.updateTime){res.statusCode=400;return send({})}
-  history=backup.update;history.fields.savedAt={timestampValue:layout.updateTime};
-  layout={...save.update,updateTime:'2026-01-02T12:00:00Z'};return send({});
+  const rev=Number(layout.fields.rev.integerValue);
+  if(backup.update.name!==prefix+'/history/'+rev||save.update.name!==prefix||save.currentDocument.updateTime!==layout.updateTime){res.statusCode=400;return send({})}
+  if(rev===4){
+    const live=JSON.parse(layout.fields.json.stringValue);live.rev++;
+    live.checks['other-room']={notes:'concurrent'};
+    layout={...layout,fields:{rev:{integerValue:'5'},json:{stringValue:JSON.stringify(live)}},updateTime:'2026-01-02T12:00:04Z'};
+    res.statusCode=409;return send({});
+  }
+  if(rev===3&&!refused){refused=true;res.statusCode=409;return send({})}
+  if(rev===1){history=backup.update;history.fields.savedAt={timestampValue:layout.updateTime}}
+  layout={...save.update,updateTime:'2026-01-02T12:00:0'+rev+'Z'};
+  if(rev===1)await new Promise(r=>setTimeout(r,120));
+  if(rev===2){res.destroy();return}
+  return send({});
  }
  res.statusCode=404;send({});
 });
