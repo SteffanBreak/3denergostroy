@@ -57,6 +57,16 @@ function checks(){
   }
  }
  check(seats().length===123,'Base furniture coverage');
+ const cabinet=furnitureObjects.get('fixture-3-304-3'),archive=floors.get(3).arch.doors[3];
+ check(cabinet.x<archive[0][0]&&cabinet.y>archive[2][1],'304 cabinet belongs on the office side, right of archive entry');
+ const glazed=architecturalSegments(floors.get(5)).filter(s=>s[5]==='window');
+ for(const y of [1.884,10.915]){
+  for(const x of [1.2,4.2])check(glazed.some(([a,b,c,d])=>distanceToSegment(x,y,a,b,c,d)<.02),'Missing glass in 505 at '+x+','+y);
+  check(!glazed.some(([a,b,c,d])=>distanceToSegment(2.6,y,a,b,c,d)<.2),'Glazing across the door in 505');
+ }
+ check(doorReferences['3-d36']?.[1].includes('313'),'313 entrance reference');
+ check(doorReferences['5-d39']?.[2].includes('петл'),'505 swing uncertainty');
+ check(photoReferences['302']?.[1].includes('6273'),'302 sign reference');
  check(doorObstructions().length===0,'Unexpected object near a doorway');
  const old=siteById.get('509-Ф91'),explicit=[old.room,old.id,18.6,28.4,90];
  applyLayout({rows:[explicit]});

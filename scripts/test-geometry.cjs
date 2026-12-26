@@ -221,7 +221,7 @@ async function checks(){
    }
   }
  }
- check(report.floors.reduce((sum,f)=>sum+f.surveyGlass,0)===44,'Missing glass surveys');
+ check(report.floors.map(f=>f.surveyGlass).join('/')==='35/0/11','Missing glass surveys');
  check(report.clipped===0,'Third-person camera through leaves');
  check(report.stairs===8&&report.camera>700,'Missing movement cases');
  check(report.floors.map(f=>[f.lines,f.columns,f.doors,f.hidden,f.chairs,f.rooms].join('/')).join(' ')==='256/30/43/7/59/26 268/28/49/4/0/30 256/41/45/6/44/27','Geometry coverage');
