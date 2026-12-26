@@ -1109,12 +1109,31 @@ standButton.onclick=()=>printerMode(editing&&state.floor&&placingPrinter!=='stan
 document.addEventListener('keydown',e=>{
   if(placingPrinter&&e.key==='Escape')printerMode(false);
 });
-function printerFits(x,y,stand=false){
+function printerFits(x,y,stand=false,moving=null){
   const floor=floors.get(state.floor);
   if(!floor)return false;
   const zone=state.mode==='survey'?photoZones.get(state.zone).boundary:state.mode==='room'?survey.boundary:floor.boundary;
-  const w=stand?.52:.27,d=stand?.28:.24;
-  return corners(x,y,0,-w,-d,w,d).every(p=>inside(p,zone)&&inside(p,floor.boundary));
+  const [w,d]=printerHalfSize(moving||{stand});
+  const ring=corners(x,y,0,-w,-d,w,d);
+  const overlaps=outline=>!outline.every(p=>p[0]<x-w)&&!outline.every(p=>p[0]>x+w)&&
+    !outline.every(p=>p[1]<y-d)&&!outline.every(p=>p[1]>y+d)&&overlapDepth(ring,outline)>.001;
+  const blocked=([a,b,c,e])=>overlaps([[a,b],[c,b],[c,e],[a,e]]);
+  if(!ring.every(p=>inside(p,zone)&&inside(p,floor.boundary))||
+    blocked(floor.arch.lift.shaft)||floor.arch.stairs.some(blocked)||
+    floor.visibleDoors.some(door=>{
+      const leaf=beam(...door[0],...openDoorTip(door),.045,0,2,'door');
+      return overlaps(doorClearance(door))||leaf&&overlaps(leaf.corners);
+    }))return false;
+  const obstacle=m=>m.z<.93&&m.z+m.h>.05&&furnitureVisible(m)&&overlaps(m.corners);
+  if(geometry.get(floor.n).solids.some(obstacle)||floorFurniture.get(floor.n).some(obstacle))return false;
+  for(const s of seats())if(s.floor===floor.n){
+    if(deskFootprint(s).some(overlaps)||s.profile.chair&&overlaps(chairOutline(s.x,s.y,s.angle,s.profile)))return false;
+  }
+  return !floorPrinters().some(p=>p!==moving&&p.floor===floor.n&&printerMesh(p).some(obstacle));
+}
+function printerHalfSize(o){
+  if(!o.stand)return [.27,.24];
+  const p=o.profile||standProfile();return [p.width/2,p.depth/2];
 }
 function floorPoint(sx,sy){
   const {p,k,tilt,cs,sn}=camera(),[ox,oy]=p(0,0);
@@ -1124,12 +1143,12 @@ function floorPoint(sx,sy){
 function placePrinter(sx,sy){
   const {x,y}=floorPoint(sx,sy);
   const stand=placingPrinter==='stand';
-  if(!printerFits(x,y,stand)){status('Выберите точку внутри этажа, чуть дальше от края.');return}
+  if(!printerFits(x,y,stand)){status('Выберите свободное место внутри этажа, вдали от дверей и лестниц.');return}
   let n=1;
   while(siteById.has('printer-'+state.floor+'-'+n))n++;
   const printer=addSite({kind:'printer',floor:state.floor,id:'printer-'+state.floor+'-'+n,
     uid:newId(),x,y,angle:0,customName:'',model:'',ip:'',...(stand?{stand:true,profile:standProfile()}:{})});
-  printerMode(false);choose(printer);refreshTerms();
+  invalidateFloor();printerMode(false);choose(printer);refreshTerms();
   el('.printer-card input')?.focus({preventScroll:true});
 }
 function restorePrinters(layout){
@@ -3314,7 +3333,8 @@ function distanceToSegment(x,y,a,b,c,d){
 }
 
 function routeGrid(f){
-  if(gridsByFloor.has(f.n))return gridsByFloor.get(f.n);
+  // The review panel can run before a dragged or newly added desk is saved.
+  if(!editing&&gridsByFloor.has(f.n))return gridsByFloor.get(f.n);
   const step=.12,[left,top,right,bottom]=f.bounds;
   const width=Math.ceil((right-left)/step),height=Math.ceil((bottom-top)/step);
   const free=new Uint8Array(width*height);
@@ -3345,7 +3365,10 @@ function routeGrid(f){
       (x,y)=>distanceToSegment(x,y,a,b,c,d)<pad);
   }
   const rectangle=(a,b,c,d)=>block(a,b,c,d,(x,y)=>x>=a&&x<=c&&y>=b&&y<=d);
-  for(const door of f.visibleDoors){const a=door[0],b=openDoorTip(door),pad=.042;
+  // A leaf can lie entirely between two rows of centres. Cover the full
+  // cell, the 45 mm leaf, its 12 mm end cap and rounding to centimetres.
+  const leafPad=step*Math.SQRT1_2+.045/2+.012+.008;
+  for(const door of f.visibleDoors){const a=door[0],b=openDoorTip(door),pad=leafPad;
     block(Math.min(a[0],b[0])-pad,Math.min(a[1],b[1])-pad,Math.max(a[0],b[0])+pad,Math.max(a[1],b[1])+pad,(x,y)=>distanceToSegment(x,y,...a,...b)<pad);
   }
   for(const [x,y,w,d] of f.arch.columns)rectangle(x-w/2-.12,y-d/2-.12,x+w/2+.12,y+d/2+.12);
@@ -3353,8 +3376,8 @@ function routeGrid(f){
   rectangle(a,b,c,d);
   for(const [x,y,u,v] of f.arch.stairs)rectangle(x,y,u,v);
   for(const o of floorPrinters())if(o.floor===f.n){
-    const w=o.stand?o.profile.width/2+.1:.37,d=o.stand?o.profile.depth/2+.1:.34;
-    rectangle(o.x-w,o.y-d,o.x+w,o.y+d);
+    const [w,d]=printerHalfSize(o);
+    rectangle(o.x-w-.1,o.y-d-.1,o.x+w+.1,o.y+d+.1);
   }
   // Use the same footprints as the map for cupboards, meeting tables and seats.
   for(const zone of surveyedZones.filter(z=>z.floor===f.n)){
@@ -3388,7 +3411,9 @@ function routeGrid(f){
       const p=point(i),distance=Math.hypot(p[0]-target.x,p[1]-target.y);
       if(distance<=radius)candidates.push({i,distance,p});
     }
-    return candidates.sort((a,b)=>a.distance-b.distance).filter(({p})=>!walls.some(([a,b,c,d])=>crosses([target.x,target.y],p,[a,b],[c,d])));
+    const {x,y}=target;
+    const local=walls.filter(([a,b,c,d])=>Math.min(a,c)<=x+radius&&Math.max(a,c)>=x-radius&&Math.min(b,d)<=y+radius&&Math.max(b,d)>=y-radius);
+    return candidates.sort((a,b)=>a.distance-b.distance).filter(({p})=>!local.some(([a,b,c,d])=>crosses([x,y],p,[a,b],[c,d])));
   }
   // Check every crossed cell, including both neighbours at a diagonal corner.
   function clearLine(a,b,passable){
@@ -3408,7 +3433,7 @@ function routeGrid(f){
   // Prefer a margin on all sides. Retain the original cells for tight doorways.
   const wide=new Uint8Array(free.length);
   for(let i=width;i<free.length-width;i++){
-    if(free[i]&&free[i-1]&&free[i+1]&&free[i-width]&&free[i+width]&&
+    if(i%width&&i%width!==width-1&&free[i]&&free[i-1]&&free[i+1]&&free[i-width]&&free[i+width]&&
       free[i-width-1]&&free[i-width+1]&&free[i+width-1]&&free[i+width+1])wide[i]=1;
   }
   function index(x,y){
@@ -3416,11 +3441,17 @@ function routeGrid(f){
     return col<0||row<0||col>=width||row>=height?-1:row*width+col;
   }
   const grid={free,wide,width,point,nearby,clearLine,index};
-  gridsByFloor.set(f.n,grid);return grid;
+  if(!editing)gridsByFloor.set(f.n,grid);
+  return grid;
 }
 
-function floorRoute(f,from,to,grid){
+function floorRoute(f,from,to,grid,trees){
   const candidates=o=>{
+    if(o.kind==='printer'){
+      const [w,d]=printerHalfSize(o),reach=.36;
+      return grid.nearby(o,Math.hypot(w,d)+reach).filter(({p:[x,y]})=>
+        Math.hypot(Math.max(0,Math.abs(x-o.x)-w),Math.max(0,Math.abs(y-o.y)-d))<=reach);
+    }
     const near=grid.nearby(o,o.kind==='seat'?1.15:.32);
     if(near.length||o.kind!=='room')return near;
     const more=grid.nearby(o,1.15);
@@ -3429,33 +3460,53 @@ function floorRoute(f,from,to,grid){
   const starts=candidates(from),ends=candidates(to);
   for(const cells of [grid.wide,grid.free]){
     const origins=starts.filter(o=>cells[o.i]);
-    if(from.kind!=='seat'&&from.kind!=='room')origins.splice(1);
-    const path=traceRoute(f,grid,cells,origins,ends.filter(o=>cells[o.i]));
+    if(from.kind!=='seat'&&from.kind!=='room'&&from.kind!=='printer')origins.splice(1);
+    const path=traceRoute(f,grid,cells,origins,ends.filter(o=>cells[o.i]),trees);
     if(path)return path;
   }
   return null;
 }
-function traceRoute(f,grid,free,origins,ends){
-  const {width,point}=grid;
-  if(!origins.length||!ends.length)return null;
+// For a single route stop at the first reachable goal. During publication
+// keep the order of the full search from the lift, once per clearance.
+function routeTree(width,free,origins,goals){
   const previous=new Int32Array(free.length).fill(-1),queue=new Int32Array(free.length);
-  let count=0,end;
-  const directions=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+  let count=0;
+  const cols=[1,-1,0,0,1,1,-1,-1],rows=[0,0,width,-width,width,-width,width,-width];
   // Start and finish on accessible sides of desks instead of behind them.
-  const goals=new Set(ends.map(o=>o.i));
   for(const {i} of origins){previous[i]=i;queue[count++]=i}
   for(let cursor=0;cursor<count;cursor++){
     const i=queue[cursor],col=i%width;
-    if(goals.has(i)){end=i;break}
-    for(const [dx,dy] of directions){
+    if(goals?.has(i))return {previous,end:i};
+    for(let k=0;k<8;k++){
+      const dx=cols[k],dy=rows[k];
       if(col+dx<0||col+dx>=width)continue;
-      const next=i+dx+dy*width;
+      const next=i+dx+dy;
       if(!free[next]||previous[next]!==-1)continue;
-      if(dx&&dy&&(!free[i+dx]||!free[i+dy*width]))continue;
+      if(dx&&dy&&(!free[i+dx]||!free[i+dy]))continue;
       previous[next]=i;queue[count++]=next;
     }
   }
 
+  if(goals)return {previous};
+  const rank=new Int32Array(free.length);
+  for(let j=0;j<count;j++)rank[queue[j]]=j+1;
+  return {previous,rank,start:origins[0].i};
+}
+function traceRoute(f,grid,free,origins,ends,trees){
+  const {width,point}=grid;
+  if(!origins.length||!ends.length)return null;
+  let previous,end;
+  if(trees&&origins.length===1){
+    let tree=trees.get(free);
+    if(tree?.start!==origins[0].i){
+      tree=routeTree(width,free,origins);
+      trees.set(free,tree);
+    }
+    previous=tree.previous;
+    for(const {i} of ends)if(tree.rank[i]&&(end===undefined||tree.rank[i]<tree.rank[end]))end=i;
+  }else{
+    ({previous,end}=routeTree(width,free,origins,new Set(ends.map(o=>o.i))));
+  }
   if(end===undefined)return null;
   const cells=[end];
   for(let i=end;i!==previous[i];){i=previous[i];cells.push(i)}
@@ -4834,8 +4885,8 @@ canvas.onpointermove=e=>{
     const snap=n=>gridSnap.checked&&s.kind==='seat'?Math.round(n*10)/10:round(n);
     const wx=snap(drag.sx+(cs*dx+sn*dy/tilt)/k),wy=snap(drag.sy+(-sn*dx+cs*dy/tilt)/k);
     if(s.kind==='printer'){
-      if(printerFits(wx,wy,s.stand)){s.x=wx;s.y=wy;status('')}
-      else status('Принтер должен остаться внутри этажа.');
+      if(printerFits(wx,wy,s.stand,s)){s.x=wx;s.y=wy;invalidateFloor();status('')}
+      else status('Для перемещения нужно свободное место вдали от дверей и лестниц.');
     }else if(movableOutlet(s)){dragOutlet(s,wx,wy);status('')}
     else if(drag.dropObstacles){
       drag.preview={x:wx,y:wy,valid:canDropDesk(s,wx,wy,drag.dropObstacles)};
@@ -5990,14 +6041,14 @@ function publicationChanges(dlg,old,next){
 }
 function staffPlans(){
  return plans.map(f=>{
-  const lift=liftLobby(f),grid=routeGrid(f),places=[];
+  const lift=liftLobby(f),grid=routeGrid(f),places=[],trees=new Map();
   const point=({x,y})=>[x,y];
   function add(kind,title,o,room,phone=''){
    if(!title?.trim())return;
    if(phone&&!/^\d{2,8}$/.test(phone))throw Error('Проверьте добавочный номер в справочнике: '+title);
-   let path=floorRoute(f,lift,o,grid)?.points||[],toRoom=false;
+   let path=floorRoute(f,lift,o,grid,trees)?.points||[],toRoom=false;
    if(!path.length&&room&&room!==o){
-    path=floorRoute(f,lift,room,grid)?.points||[];toRoom=!!path.length;
+    path=floorRoute(f,lift,room,grid,trees)?.points||[];toRoom=!!path.length;
    }
    places.push({kind,title,phone,roomId:room?.id||"",hint:roomHint(room),room:String(room?.label||''),department:checks[room?.id]?.department||'',point:point(o),path,toRoom});
   }
@@ -6009,15 +6060,48 @@ function staffPlans(){
    if(!isStand(s)&&s.kind==='seat')add('person',p.publicTitle,s,room,p.publicPhone?.trim());
    for(const d of p.devices)if(d.type==='printer')add('printer',d.publicTitle,s,room);
   }
-  // Publish only connections between already public waypoints. The employee
-  // browser never receives the obstacle grid, furniture or private records.
-  const nodes=[...new Map(places.flatMap(p=>p.path).map(p=>[p.map(v=>Math.round(v*100)).join(),grid.index(...p)])).values()];
-  const links=[];
-  for(let i=0;i<nodes.length;i++)for(let j=0;j<i;j++){
-    if(grid.clearLine(nodes[i],nodes[j],grid.free))links.push([i,j]);
-  }
-  return {floor:f.n,outline:f.boundary.map(([x,y])=>[x,y]),walls:f.arch.lines.map(a=>a.slice(0,4)),lift:point(lift),places,links};
+  const {via,links}=staffConnections(f,grid,places);
+  return {floor:f.n,outline:f.boundary.map(([x,y])=>[x,y]),walls:f.arch.lines.map(a=>a.slice(0,4)),lift:point(lift),places,links,via};
  });
+}
+// Export only verified segments between public destinations. The employee
+// browser receives neither the obstacle grid nor the furniture records.
+function staffConnections(f,grid,places){
+ const nodes=new Map(),via=[],links=[],seen=new Set(),limit=4096;
+ function index(p){
+  const cell=grid.index(...p);
+  if(!nodes.has(cell))nodes.set(cell,nodes.size);
+  return nodes.get(cell);
+ }
+ function link(a,b){
+  const i=Math.max(a,b),j=Math.min(a,b),key=i+','+j;
+  if(i!==j&&!seen.has(key)){seen.add(key);links.push([i,j])}
+ }
+ // Keep the original indices first so older clients can ignore extra turns.
+ for(const place of places)for(const p of place.path)index(p);
+ const base=[...nodes.keys()];
+ const rooms=places.filter(p=>p.kind==='room'&&p.path.length).map(p=>grid.index(...p.path.at(-1)));
+ // Routes to the lift can miss a doorway joining adjacent rooms. Reuse a
+ // single search per room, storing only turns on actual room-to-room paths.
+ for(let i=1;i<rooms.length&&links.length<limit;i++){
+  const trees=new Map();
+  for(let j=0;j<i;j++){
+   const route=traceRoute(f,grid,grid.free,[{i:rooms[i]}],[{i:rooms[j]}],trees);
+   if(!route||links.length+route.points.length-1>limit)continue;
+   let previous;
+   for(const p of route.points){
+    const id=index(p);
+    if(id===base.length+via.length)via.push(p);
+    if(previous!==undefined)link(previous,id);
+    previous=id;
+   }
+  }
+ }
+ // Add shortcuts between known lift-path points, with a bounded edge count.
+ for(let i=1;i<base.length&&links.length<limit;i++)for(let j=0;j<i&&links.length<limit;j++){
+  if(grid.clearLine(base[i],base[j],grid.free))link(i,j);
+ }
+ return {links,via};
 }
 // BEGIN standalone directory
 function offlineDirectory(data){
@@ -6035,6 +6119,7 @@ function directoryData(input){
  const label=s=>typeof s==='string'?s.trim().slice(0,90):'';
  return input.map(f=>({
   floor:number(f.floor),outline:f.outline.map(xy),lift:xy(f.lift),
+  via:(f.via||[]).map(xy),
   links:(f.links||[]).filter(pair=>Array.isArray(pair)&&pair.length===2&&pair.every(i=>Number.isSafeInteger(i)&&i>=0)).map(([i,j])=>[i,j]),
   walls:f.walls.map(([a,b,c,d])=>[...xy([a,b]),...xy([c,d])]),
   places:f.places.map((p,index)=>({
@@ -6064,6 +6149,8 @@ function between(f,a,b){
   let prev;
   for(const p of place.path){const v=node(p);link(prev,v);prev=v}
  }
+ // Optional room-to-room turns follow the original lift-path vertices.
+ for(const p of f.via||[])node(p);
  const points=[...nodes.values()];
  for(const [i,j] of f.links)link(points[i],points[j]);
  const start=node(a.at(-1)),goal=node(b.at(-1)),pending=new Set(points);
@@ -6098,7 +6185,8 @@ function showDirectory(root,input,stamp,options={}){
  }
  const available=Object.entries(kinds).filter(([k])=>all.some(p=>p.kind===k));
  const roomURL=p=>options.origin&&p.roomId?options.origin+'/#room='+encodeURIComponent(p.roomId):'';
- const norm=s=>s.toLocaleLowerCase('ru').replaceAll('ё','е');
+ const norm=s=>s.trim().toLocaleLowerCase('ru').replaceAll('ё','е')
+  .replace(/(^|\s)каб(?:инет)?\.?\s*№?\s*(?=\d)/g,'$1кабинет ').replace(/\s+/g,' ');
  let floor=floors[0],selected=null,category='',limit=false,scale=1,center=null,startFloor=null,origin=null,routing=false;
  const sidebar=make('aside'),map=make('section',null,'way-map'),search=make('input'),tabs=make('div',null,'way-buttons'),levels=make('div',null,'way-buttons');
  const list=make('div',null,'way-list'),count=make('small'),info=make('div',null,'way-info'),controls=make('div',null,'way-buttons');
@@ -6112,12 +6200,7 @@ function showDirectory(root,input,stamp,options={}){
  sidebar.insertBefore(levels,tabs);map.append(info,drawing,controls);root.replaceChildren(sidebar,map);root.classList.add('directory');
  function select(p,focus=false){
   selected=p;floor=p.f;scale=focus?3:1;center=focus?p.point:null;origin=null;startFloor=null;routing=!focus;
-  if(!focus&&innerWidth<761&&p.path.length){
-   const points=[...p.path,p.point,floor.lift],range=(a,i)=>Math.max(...a.map(v=>v[i]))-Math.min(...a.map(v=>v[i]));
-   scale=Math.max(1,Math.min(3,...[0,1].map(i=>(range(floor.outline,i)+4)/(range(points,i)+6))));
-   center=[0,1].map(i=>Math.min(...points.map(v=>v[i]))+range(points,i)/2);
-  }
-  root.classList.add('has-place');render();
+  root.classList.add('has-place');render(!focus);
   if(innerWidth<761){root.scrollTop=0;info.tabIndex=-1;info.focus({preventScroll:true})}
  }
  function clear(keepMap=false){
@@ -6137,6 +6220,8 @@ function showDirectory(root,input,stamp,options={}){
   list.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
  }
  const subtitle=p=>[p.f.floor+' этаж',p.kind!=='room'&&p.room&&'каб. '+p.room,p.hint,p.department,p.phone&&'доб. '+p.phone].filter(Boolean).join(' · ');
+ const collator=new Intl.Collator('ru',{numeric:true});
+ const entries=all.map(p=>({p,text:norm([p.title,p.room,subtitle(p)].join(' '))}));
  function copy(label,value){
   const b=button(label,async()=>{
    try{await navigator.clipboard.writeText(value);b.textContent='Скопировано';setTimeout(()=>b.textContent=label,1500)}
@@ -6155,20 +6240,33 @@ function showDirectory(root,input,stamp,options={}){
   (e.key==='Home'?list.firstElementChild:e.key==='End'?list.lastElementChild:e.key==='ArrowDown'?b?.nextElementSibling:b?.previousElementSibling||search)?.focus();
  };
  function results(){
-  const words=norm(search.value.trim()).split(/\s+/);
-  const rows=all.filter(p=>(!limit||p.f===floor)&&(!category||category===p.kind)&&words.every(w=>norm([p.title,p.room,subtitle(p)].join(' ')).includes(w)))
-   .sort((a,b)=>Number(b.room===search.value)-Number(a.room===search.value)||a.title.localeCompare(b.title,'ru',{numeric:true}));
+  const query=norm(search.value),words=query.split(' ');
+  const number=query.match(/^(?:кабинет )?(\d+[а-яa-z]?)(?: |$)/)?.[1];
+  const rank=p=>number&&norm(p.room)===number?(p.kind==='room'?3:1):p.phone&&p.phone===query?2:0;
+  const rows=entries.filter(({p,text})=>(!limit||p.f===floor)&&(!category||category===p.kind)&&words.every(w=>text.includes(w)))
+   .map(entry=>entry.p).sort((a,b)=>rank(b)-rank(a)||collator.compare(a.title,b.title));
   count.textContent=rows.length?'Найдено · '+rows.length:'Ничего не найдено. Проверьте этаж или измените поиск.';
   if(!rows.length)count.append(button('Сбросить поиск и фильтры',()=>{search.value='';category='';limit=false;selected=null;center=null;scale=1;root.classList.remove('has-place');render();search.focus()}));
-  list.replaceChildren(...rows.map(p=>{const b=button(p.title,()=>select(p));b.append(make('small',subtitle(p)));b.setAttribute('aria-pressed',p===selected);return b}));
+  list.replaceChildren(...rows.map(p=>{const b=button(p.title,()=>select(p));b.append(make('small',subtitle(p)+(p.path.length?'':' · Проход не подтверждён')));b.setAttribute('aria-pressed',p===selected);return b}));
  }
  search.oninput=results;
  search.onkeydown=e=>{if(e.key==='Enter')list.firstElementChild?.click();if(e.key==='ArrowDown'){e.preventDefault();list.firstElementChild?.focus()}};
  function choices(parent,options,current,fn){
   parent.replaceChildren(...options.map(([value,text])=>{const b=button(text,()=>fn(value));b.setAttribute('aria-pressed',current===value);return b}));
  }
+ function fitLeg(path){
+  const points=path.slice();
+  if(origin?.f===floor)points.push(origin.point);
+  if(selected.f===floor)points.push(selected.point);
+  if(!origin||origin.f!==selected.f)points.push(floor.lift,[floor.lift[0],floor.lift[1]+1.9]);
+  const low=(a,i)=>Math.min(...a.map(p=>p[i]));
+  const span=(a,i)=>Math.max(...a.map(p=>p[i]))-low(a,i);
+  scale=Math.max(1,Math.min(3,...[0,1].map(i=>(span(floor.outline,i)+4)/(span(points,i)+6))));
+  center=scale>1?[0,1].map(i=>low(points,i)+span(points,i)/2):null;
+ }
  function frame(){
-  const pts=selected&&scale>1?[selected.point]:floor.outline;
+  const focus=selected?.f===floor?selected:origin;
+  const pts=focus&&scale>1?[focus.point]:floor.outline;
   const xs=floor.outline.map(p=>p[0]),ys=floor.outline.map(p=>p[1]);
   const w=(Math.max(...xs)-Math.min(...xs)+4)/scale,h=(Math.max(...ys)-Math.min(...ys)+4)/scale;
   const [x,y]=center||(pts.length===1?pts[0]:[(Math.max(...xs)+Math.min(...xs))/2,(Math.max(...ys)+Math.min(...ys))/2]);
@@ -6200,7 +6298,7 @@ function showDirectory(root,input,stamp,options={}){
  drawing.addEventListener('click',e=>{if(moved)e.stopPropagation();else if(!e.target.closest('.way-pin'))clear(true)},true);
  drawing.onpointerup=drawing.onpointercancel=drawing.onlostpointercapture=e=>{contacts.delete(e.pointerId);drag=gesture()};
  for(const [text,factor] of [['− Уменьшить',.5],['+ Приблизить',2],['Весь этаж',0]])controls.append(button(text,()=>{scale=factor?Math.max(1,Math.min(8,scale*factor)):1;if(scale===1)center=null;frame()}));
- function render(){
+ function render(fit=false){
   choices(tabs,[['','Все'],...available],category,k=>{category=k;render()});
   choices(levels,[[null,'Все этажи'],...floors.map(f=>[f,f.floor+' этаж'])],limit?floor:null,f=>{limit=!!f;floor=f||floor;selected=null;center=null;scale=1;root.classList.remove('has-place');render()});
   results();info.replaceChildren(make('strong',selected?.title||floor.floor+' этаж'));
@@ -6208,7 +6306,7 @@ function showDirectory(root,input,stamp,options={}){
   if(selected){
    info.append(make('span',subtitle(selected)));
    if(selected.phone){const a=make('a','Набрать '+selected.phone);a.href='tel:'+selected.phone;info.append(a)}
-   if(!routing)info.append(button('Маршрут · Бета',()=>{routing=true;scale=1;center=null;render()}));
+   if(!routing)info.append(button('Маршрут · Бета',()=>{routing=true;scale=1;center=null;render(true)}));
    else{
     const from=make('select'),steps=make('span'),dest=selected.f.floor;
     from.setAttribute('aria-label','Откуда идти');
@@ -6219,7 +6317,7 @@ function showDirectory(root,input,stamp,options={}){
     from.value=origin?.roomId||String(startFloor||dest);
     from.onchange=()=>{
      origin=all.find(p=>p.kind==='room'&&p.roomId===from.value)||null;
-     startFloor=origin?.f.floor||Number(from.value);floor=origin?.f||selected.f;scale=1;center=null;render();
+     startFloor=origin?.f.floor||Number(from.value);floor=origin?.f||selected.f;scale=1;center=null;render(true);
      info.querySelector('select')?.focus({preventScroll:true});
     };
     const n=startFloor||dest,cross=origin&&n!==dest;
@@ -6230,11 +6328,18 @@ function showDirectory(root,input,stamp,options={}){
     if(cross&&path.length)choicesForLegs();
     function choicesForLegs(){
      const legs=make('div',null,'way-legs');
-     choices(legs,[[origin.f,n+' этаж'],[selected.f,dest+' этаж']],floor,f=>{floor=f;scale=1;center=null;render()});
+     choices(legs,[[origin.f,n+' этаж'],[selected.f,dest+' этаж']],floor,f=>{floor=f;scale=1;center=null;render(true)});
      info.append(legs);
     }
-    const change=n===dest?'':(origin?'Дойдите до лифта. ':'')+(n<dest?'Поднимитесь':'Спуститесь')+' на '+dest+' этаж. ';
-    steps.textContent=!path.length?'Проход по плану не подтверждён. Уточните путь на месте.':path.length===1?'Вы у цели.':change+'Идите по синей линии.'+(selected.toRoom?' Последний участок от кабинета уточните на месте.':'');
+    const transfer=(n<dest?'Поднимитесь':'Спуститесь')+' на '+dest+' этаж.';
+    if(!path.length)steps.textContent='Проход по плану не подтверждён. Уточните путь на месте.';
+    else if(cross&&floor===origin.f)steps.textContent='Дойдите по синей линии до лифта. '+transfer;
+    else{
+     const change=n!==dest&&!origin?transfer+' ':'';
+     const walk=path.length===1?'Вы у цели.':n===dest?'Идите по синей линии.':'Идите от лифта по синей линии.';
+     steps.textContent=change+walk+(selected.toRoom?' Последний участок от кабинета уточните на месте.':'');
+    }
+    if(fit&&path.length)fitLeg(path);
     info.append(steps);
    }
    if(selected.kind==='room')for(const p of all.filter(p=>p.f===floor&&p.roomId&&p.roomId===selected.roomId&&p.kind!=='room'))info.append(button(p.title,()=>select(p)));
@@ -6253,8 +6358,20 @@ function showDirectory(root,input,stamp,options={}){
   drawing.replaceChildren(svg('polygon',{points:floor.outline.join(' '),fill:'#e4edf5',stroke:'#697e93','stroke-width':.12}),
    svg('path',{d:floor.walls.map(([x,y,u,v])=>'M'+x+' '+y+'L'+u+' '+v).join(''),stroke:'#8c9dad','stroke-width':.13}));
   if(path.length)drawing.append(svg('polyline',{points:path.join(' '),stroke:'#1265df','stroke-width':.31,'stroke-linejoin':'round',fill:'none'}));
+  const pinWidth=name=>Math.max(1.7,name.length*.49+.45);
+  // A secondary label must not hide a turn. Test the padded rectangle on
+  // each coordinate axis and on the perpendicular to each route segment.
+  function coversRoute([x,y],name){
+   const w=pinWidth(name)/2+.2,h=.79;
+   return path.some(([u,v],i)=>{
+    if(!i)return false;
+    const [a,b]=path[i-1],dx=u-a,dy=v-b;
+    return Math.min(a,u)<=x+w&&Math.max(a,u)>=x-w&&Math.min(b,v)<=y+h&&Math.max(b,v)>=y-h&&
+     Math.abs(dx*(y-b)-dy*(x-a))<=Math.abs(dx)*h+Math.abs(dy)*w;
+   });
+  }
   function pin(point,name,color,fn){
-   const g=svg('g',{transform:'translate('+point+')'}),w=Math.max(1.7,name.length*.49+.45);
+   const g=svg('g',{transform:'translate('+point+')'}),w=pinWidth(name);
    g.append(svg('rect',{x:-w/2,y:-.59,width:w,height:1.18,rx:.24,fill:color,stroke:'#fff','stroke-width':.07}));
    const t=svg('text',{'text-anchor':'middle',y:.26,'font-size':.76,'font-weight':650,fill:'white'});t.textContent=name;g.append(t);
    if(fn){g.setAttribute('class','way-pin');g.onclick=fn;const t=svg('title',{});t.textContent=name;g.append(t)}drawing.append(g);
@@ -6262,8 +6379,10 @@ function showDirectory(root,input,stamp,options={}){
   for(const p of all)if(p.f===floor&&p!==selected&&(p.kind==='room'||p.kind==='printer'&&category==='printer')){
    const [x,y]=p.point,[lx,ly]=floor.lift;
    const pt=Math.abs(x-lx)<1.6&&Math.abs(y-ly)<1?[x+2.1,y]:p.point;
+   const name=p.kind==='room'?p.room:'П';
+   if(p!==origin&&coversRoute(pt,name))continue;
    if(pt!==p.point)drawing.append(svg('line',{x1:x,y1:y,x2:pt[0],y2:pt[1],stroke:'#61788a','stroke-width':.08}));
-   pin(pt,p.kind==='room'?p.room:'П',routing&&p===origin?'#00755f':'#39516b',()=>select(p,true));
+   pin(pt,name,routing&&p===origin?'#00755f':'#39516b',()=>select(p,true));
   }
   const [lx,ly]=floor.lift;
   drawing.append(svg('line',{x1:lx,y1:ly,x2:lx,y2:ly+1.9,stroke:'#00755f','stroke-width':.12}),svg('circle',{cx:lx,cy:ly,r:.25,fill:'#00755f'}));
