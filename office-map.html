@@ -4161,7 +4161,7 @@ function placeDoorLeaves(f){
     const pass=corners(x,y,angle*180/Math.PI,-.1,-.45,.1,.45);
     // Opposed leaves overlap slightly at their meeting edge on the plan.
     // The jambs are at the two hinges, with no post across the passage.
-    const paired=f.visibleDoors.some(([p,,q])=>
+    const paired=f.visibleDoors.find(([p,,q])=>
       (p[0]-q[0])*dx+(p[1]-q[1])*dy>0&&
       distanceToSegment(...q,...a,...b)<.002&&distanceToSegment(...b,...p,...q)<.002);
     const jambs=paired?[a]:[a,b];
@@ -4169,7 +4169,7 @@ function placeDoorLeaves(f){
       const r=angle+side*degrees*Math.PI/180;
       const tip=degrees?[a[0]+len*Math.cos(r),a[1]+len*Math.sin(r)]:b;
       const leaf=corners(...a,r*180/Math.PI,-.012,-.0225,len+.012,.0225);
-      doorPoses.set(door,{tip,jambs,zones:[doorClearance(door),leaf]});
+      doorPoses.set(door,{tip,jambs,paired,zones:[doorClearance(door),leaf]});
       return corners(...a,r*180/Math.PI,-.025,-.035,len+.025,.035);
     }
     return {a,len,pass,swing,exterior,leaf:swing(exterior?0:90)};
@@ -8247,15 +8247,27 @@ const doorReferences={
  '5-d39':['6345','Стеклянная дверь в 505. Из зала видны ручка слева и петли справа.','На чертеже петли слева. В модели они показаны по фото. Сторона открывания пока взята с чертежа.']
 };
 function doorSpan([p,,q]){return Math.round(100*Math.hypot(p[0]-q[0],p[1]-q[1]))+' см'}
+// The printed leaves can overlap by a few centimetres at the meeting edge.
+// Use the two hinge positions for the total span, not a sum of leaf widths.
+function pairedLeaf(f,door){
+ const peer=doorPoses.get(door)?.paired;
+ if(!peer)return null;
+ const i=f.arch.doors.indexOf(peer);
+ return {peer,id:f.n+'-d'+i,number:i+1,span:doorSpan([door[0],null,peer[0]])};
+}
 function doorState(f,door){
  if(!f.visibleDoors.includes(door))return 'Внутри кабинки. В 3D скрыта.';
  if(f.n===4&&[39,40,41].includes(f.arch.doors.indexOf(door)))return 'Изолированный участок рядом с 415. Проход от лифта не подтверждён.';
- return openDoorTip(door)===door[2]?'Внешняя дверь. В модели закрыта.':'Внутренняя дверь. В модели открыта.';
+ const pair=pairedLeaf(f,door);
+ if(pair)return 'Общий проём со створкой №'+pair.number+'. Между петлями на схеме около '+pair.span+'. Обе створки в модели открыты.';
+ return openDoorTip(door)===door[2]?'Дверь на границе контура. В модели закрыта.':'Внутренняя дверь. В модели открыта.';
 }
 function doorCard(panel,heading,o){
  const floor=floors.get(o.floor),door=floor.arch.doors[o.number-1];
- heading.textContent='Дверь №'+o.number+' · '+o.floor+' этаж';
- panel.append(dom('p',doorState(floor,door)),dom('p','Ширина на схеме около '+doorSpan(door)+'. Уточните размер на месте.','panelnote'));
+ const pair=pairedLeaf(floor,door);
+ heading.textContent=(pair?'Створка №':'Дверь №')+o.number+' · '+o.floor+' этаж';
+ panel.append(dom('p',doorState(floor,door)),dom('p','Ширина створки на схеме около '+doorSpan(door)+'. Свободный проход измерьте на месте.','panelnote'));
+ if(pair)panel.append(action('Створка №'+pair.number,()=>choose(siteById.get(pair.id),true)));
  const note=doorReferences[o.id];if(note)panel.append(dom('p',note.slice(1).join(' ')));
  panel.append(action('Сверить с чертежом',()=>openDrawingCheck(o),'drawing-start'));
 }
@@ -8375,6 +8387,8 @@ function drawComparison(canvas,f,room,door,overlay,mark,moved,question,wide=fals
  const [x0,y0,x1,y1]=f.bounds;
  const source=mark&&outletOrigins.get(mark.id);
  const rooms=room?[room]:[],leaves=door?[door]:[],markers=mark?[source]:[];
+ const pair=pairedLeaf(f,door);
+ if(pair)leaves.push(pair.peer);
  for(const id of question?.also||[]){
   const target=siteById.get(id);
   if(target?.kind==='room')rooms.push(target);
@@ -8619,7 +8633,8 @@ function openDrawingCheck(initial=selectedObject(),questionId=''){
   const mark=movableOutlet(target)?target:null,infoMark=mark&&drawingMarkInfo(mark);
   const index=id.includes('-d')?Number(id.split('-d')[1]):-1,door=f.arch.doors[index];
   const note=room?photoReferences[room.id]||photoReferences[room.label]:doorReferences[id];
-  const heading=question?question.title:room?(room.sign?'Кабинет '+room.label+' · дверь '+room.sign:roomTitle(room)):mark?infoMark.heading:'Дверь №'+(index+1)+' · около '+doorSpan(door);
+  const pair=pairedLeaf(f,door);
+  const heading=question?question.title:room?(room.sign?'Кабинет '+room.label+' · дверь '+room.sign:roomTitle(room)):mark?infoMark.heading:(pair?'Створка №':'Дверь №')+(index+1)+' · около '+doorSpan(door);
   title.textContent=heading;
   preview.setAttribute('aria-label','Чертёж · '+heading+' · этаж '+f.n);
   reference.textContent=mark?infoMark.reference:note?'Фото '+note[0]:'Только чертёж';
@@ -8652,6 +8667,10 @@ function openDrawingCheck(initial=selectedObject(),questionId=''){
    jump('plan','На чертеже');
    if(room||mark||f.visibleDoors.includes(door))jump('model','В 3D');
   }
+  if(pair){
+   const b=action('Ко второй створке · №'+pair.number,()=>{kind.value='door';fill(pair.id)});
+   b.dataset.check='paired';actions.append(b);
+  }
   if(mark?.planRoom)actions.append(action('Сверить помещение',()=>{kind.value='room';fill(mark.planRoom)}));
   if(room&&surveyObjects(room).length)actions.append(action('Обход',()=>{dialog.close();openRoomSurvey(room)}));
   loadPlan(f);
@@ -8682,8 +8701,8 @@ function openDrawingCheck(initial=selectedObject(),questionId=''){
    if(!target)target=issues.find(q=>drawingFinding(q.id).status!=='checked')?.id;
   }else if(kind.value==='door'){
    f.arch.doors.forEach((door,i)=>{
-    const id=f.n+'-d'+i;
-    object.add(new Option('№'+(i+1)+(doorReferences[id]?' · '+doorReferences[id][1]:f.visibleDoors.includes(door)?'':' · внутри кабинки'),id));
+    const id=f.n+'-d'+i,pair=pairedLeaf(f,door);
+    object.add(new Option('№'+(i+1)+(pair?' · в паре с №'+pair.number:'')+(doorReferences[id]?' · '+doorReferences[id][1]:f.visibleDoors.includes(door)?'':' · внутри кабинки'),id));
    });
   }else if(kind.value==='outlet'){
    const marks=[...outletOrigins.keys()].map(id=>siteById.get(id)).filter(o=>o.floor===f.n)

@@ -56,7 +56,18 @@ function inspect(){
  links().find(link=>link.dataset.question==='5-m41')?.click();
  check(get('kind').value==='field'&&get('object').value==='5-m41'&&!links().length,'choose adjacent room question');
  selectSource('room','3-r2');check(!links().length,'unrelated source has question');
+ selectSource('door','3-d40');
+ const peer=()=>dialog().querySelector('[data-check=paired]');
+ const finding=()=>dialog().querySelector('.drawing-info').innerText;
+ check(peer()?.textContent.includes('№11')&&finding().includes('39 см')&&finding().includes('126 см'),'Small leaf mistaken for a 39 cm passage');
+ peer()?.click();
+ check(get('object').value==='3-d10'&&peer()?.textContent.includes('№41')&&finding().includes('126 см'),'Reverse paired leaf link');
+ selectSource('door','3-d24');check(!peer(),'Adjacent stall must not become a double door');
+ selectSource('door','5-d39');check(!peer(),'Single glass door linked to second leaf');
  dialog().close();
+ const panel=dom('div'),heading=dom('h3');
+ doorCard(panel,heading,siteById.get('4-d48'));
+ check(heading.textContent.includes('Створка №49')&&panel.textContent.includes('№25')&&panel.textContent.includes('106 см'),'Door card lost full span');
  check(JSON.stringify(base)===JSON.stringify(snapshotLayout(1)),'review changed inventory');
  startEditing();start();set(get('floor'),4);set(get('object'),'4-green-405');
  const id=get('object').value;

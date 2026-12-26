@@ -238,7 +238,10 @@ async function checks(){
   // hinges have a jamb. The two central ends must stay walkable.
   const paired={3:[[10,40],[15,41],[16,42]],4:[[5,6],[15,17],[16,46],[23,47],[24,48]],5:[[9,42],[13,43],[14,44]]};
   N.doubleDoors=paired[n].length;
+  check(f.arch.doors.filter(d=>doorPoses.get(d)?.paired).length===2*N.doubleDoors,'Unexpected door pairs '+n);
   for(const pair of paired[n])for(const i of pair){
+   const peer=f.arch.doors[pair.find(k=>k!==i)];
+   check(doorPoses.get(f.arch.doors[i])?.paired===peer,'Unlinked secondary leaf '+n+'/'+i);
    const [hinge,,edge]=f.arch.doors[i];
    const planPost=p=>solids.some(s=>s.mat===palette.jamb&&inside(p,s.corners));
    const walkPost=p=>scene.faces.some(s=>s.color==='#cfaf89'&&inside(p,s.points));
