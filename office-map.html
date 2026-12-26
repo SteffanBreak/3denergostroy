@@ -1667,8 +1667,10 @@ el('form').onsubmit=e=>{
   for(const id of outletOrigins.keys()){
     if(removedOutlets.has(id))continue;
     const o=siteById.get(id);
-    for(const p of o.ports)if((p.switchName||p.switchPort||p.panel||p.patch||p.vlan)&&contains([objectTitle(o),p.label,p.switchName,p.switchPort,p.panel,p.patch,p.vlan&&'VLAN '+p.vlan]))results.push({o,port:p});
+    for(const p of o.ports)if(exactSwitchPort(p,q)||(p.switchName||p.switchPort||p.panel||p.patch||p.vlan)&&contains([objectTitle(o),p.label,p.switchName,p.switchPort,p.panel,p.patch,p.vlan&&'VLAN '+p.vlan]))results.push({o,port:p});
   }
+  const ports=results.filter(r=>r.port&&exactSwitchPort(r.port,q));
+  if(ports.length)results.splice(0,results.length,...ports);
   function openResult({o,d,pc,port}){
     suggestions.hidden=true;
     if(o.kind==='stock'){stockCard(d);return}
@@ -1832,21 +1834,46 @@ function listObjects(select,objects,near,placeholder){
     groups.get(o.floor).append(new Option(label,o.id));
   }
 }
+// Desktop LAN terminates either on an actual phone or directly on a known device.
+// A legacy name or AD match alone is not a confirmed physical endpoint.
+function lanEndpoint(s,key){
+  if(s.kind==='printer'&&!s.stand)return key==='printer'?'direct':'';
+  const d=unitDevice(s,key);
+  if(!d)return '';
+  if(d.type==='phone')return 'phone';
+  return isComputer(d)||d.type==='printer'?'direct':'';
+}
 function connectionForm(parent,{seat,unit,outlet,port}){
   if(!editing)return;
   let s=seat||null,o=outlet||null,unitKey=unit||'',p=port||null,newFields=null;
   if(!seat){
     const picker=linkSelect(parent,'Место или принтер','seat');listObjects(picker,[...seats(),...floorPrinters()],outlet,'Выберите место или принтер');
-    picker.onchange=()=>{s=siteById.get(picker.value);fillUnits()};
+    picker.onchange=()=>{s=siteById.get(picker.value);fillUnits(true)};
   }
+  const mode=!unit&&port?.kind==='Сеть'?linkSelect(parent,'Подключение сети','network-mode'):null;
   const units=!unit?linkSelect(parent,'Устройство или ПК из AD','unit'):null;
-  function fillUnits(){
+  function fillUnits(reset=false){
     if(!units)return;
+    let choices=s?unitChoices(s):[];
+    if(mode){
+      if(reset){
+        const ways=new Set(choices.map(u=>lanEndpoint(s,u.key)));
+        mode.replaceChildren();
+        if(ways.has('phone'))mode.add(new Option('Через LAN телефона','phone'));
+        if(ways.has('direct'))mode.add(new Option('Напрямую в устройство','direct'));
+        mode.parentElement.hidden=!mode.length;
+        mode.disabled=mode.length<2;
+      }
+      choices=choices.filter(u=>mode.value&&lanEndpoint(s,u.key)===mode.value);
+    }
     units.replaceChildren(new Option('Выберите устройство',''));unitKey='';
-    for(const u of s?unitChoices(s).filter(u=>p?.kind!=='Сеть'||s.kind!=='seat'||isStand(s)||unitDevice(s,u.key)?.type==='phone'):[])units.add(new Option(u.text,u.key));
-    units.disabled=units.options.length===1;if(p?.kind==='Сеть'&&units.options.length===2){units.selectedIndex=1;unitKey=units.value}
+    for(const u of choices)units.add(new Option(u.text,u.key));
+    units.disabled=!choices.length;
+    if(mode&&s&&!choices.length)units.options[0].text='Сначала добавьте ПК, телефон или принтер';
+    if(mode&&choices.length===1){units.selectedIndex=1;unitKey=units.value}
   }
-  if(units){fillUnits();units.onchange=()=>{unitKey=units.value}}
+  if(mode)mode.onchange=()=>fillUnits();
+  if(units){fillUnits(true);units.onchange=()=>{unitKey=units.value}}
   if(!outlet){
     const picker=linkSelect(parent,'Розетка','outlet');listObjects(picker,sites.filter(o=>movableOutlet(o)&&!removedOutlets.has(o.id)),seat,'Выберите розетку');
     const ports=linkSelect(parent,'Порт розетки','port'),extra=dom('div',null,'link-form');parent.append(extra);
@@ -1860,7 +1887,10 @@ function connectionForm(parent,{seat,unit,outlet,port}){
       if(o){
         for(const row of o.ports){
           const opt=new Option(portText(row)+(row.to?' · занят':''),String(row.id));
-          const phoneOnly=row.kind==='Сеть'&&s?.kind==='seat'&&!isStand(s)&&unit&&unitDevice(s,unit)?.type!=='phone';if(phoneOnly)opt.text+=' · через телефон';opt.disabled=!!row.to||phoneOnly;ports.add(opt);
+          const endpoint=row.kind==='Сеть'&&unit?lanEndpoint(s,unit):null;
+          if(!row.to&&endpoint==='direct')opt.text+=' · напрямую';
+          if(endpoint==='')opt.text+=' · недоступно для этого устройства';
+          opt.disabled=!!row.to||endpoint==='';ports.add(opt);
         }
         ports.add(new Option('+ Новый порт','new'));if(!o.ports.length)ports.value='new';
       }
@@ -1875,15 +1905,15 @@ function connectionForm(parent,{seat,unit,outlet,port}){
     if(!s||!unitChoices(s).some(u=>u.key===unitKey)){err.textContent='Выберите рабочее место и устройство.';return}
     if(!o||(!newFields&&!p)){err.textContent='Выберите розетку и порт.';return}
     const kind=newFields?newFields.kind.value:p.kind;
-    if(kind==='Сеть'&&s.kind==='seat'&&!isStand(s)&&unitDevice(s,unitKey)?.type!=='phone'){
-      err.textContent='Сетевой кабель рабочего места подключается к LAN стационарного телефона. ПК выбирается на выходе PC телефона.';return
+    if(kind==='Сеть'&&!lanEndpoint(s,unitKey)){
+      err.textContent='Для сети укажите телефон, ПК, ноутбук или принтер. Старую запись ПК сначала свяжите с устройством.';return
     }
     if(kind==='Сеть'&&linksTo(s,unitKey).some(l=>l.p.kind===kind)){err.textContent='Устройство уже подключено к сети.';return}
     if(newFields){
       const error=portError(o,newFields.name.value,newFields.kind.value);
       if(error){err.textContent=error;return}
     }else if(!o.ports.includes(p)||p.to){err.textContent='Порт уже занят. Выберите другой порт.';return}
-    const label=jack.value.trim()||(kind==='Сеть'&&unitDevice(s,unitKey)?.type==='phone'?'LAN':'');
+    const label=jack.value.trim()||(kind==='Сеть'?'LAN':'');
     if(label&&linksTo(s,unitKey).some(({p})=>portKey(p.to.jack)===portKey(label))){
       err.textContent='Этот разъём устройства уже привязан. Уточните разъём или отключите прежнюю связь.';return;
     }
@@ -1898,10 +1928,11 @@ function disconnectButton(p){
   })},'remove');
   b.dataset.linkAction='disconnect';return b;
 }
-function goToEndpoint(target){
+function goToEndpoint(target,key=target.unit){
   const s=siteById.get(target.seat);choose(s,true);
-  const d=unitDevice(s,target.unit);
-  panelTab=d?surfaceOf(d.type):'links';selectedUnit=d?.id||0;renderInspector();draw();
+  const d=unitDevice(s,key);
+  panelTab=d?surfaceOf(d.type):'links';selectedUnit=d?.id||0;seatView={};renderInspector();draw();
+  if(d)el('.inspector [data-equipment-card="'+d.id+'"] summary')?.focus();
 }
 function goToPort(o,id){
   choose(o,true);
@@ -1917,8 +1948,13 @@ function outletPanel(body,o){
     networkFields(row,p);
     if(p.to){
       const s=siteById.get(p.to.seat);
-      const dest=action([objectTitle(s),connectionPath(s,p.to),p.to.jack].filter(Boolean).join(' → '),()=>goToEndpoint(p.to),'wire-to');
-      dest.dataset.linkAction='go-unit';row.append(dest);phonePatch(row,s,p);if(editing)row.append(disconnectButton(p));
+      const dest=action([objectTitle(s),unitText(s,p.to.unit),p.to.jack].filter(Boolean).join(' → '),()=>goToEndpoint(p.to),'wire-to');
+      dest.dataset.linkAction='go-unit';row.append(dest);
+      if(p.to.pc){
+        const pc=action('Выход PC телефона → '+unitText(s,p.to.pc),()=>goToEndpoint(p.to,p.to.pc),'wire-to');
+        pc.dataset.linkAction='go-pc';row.append(pc);
+      }
+      phonePatch(row,s,p);if(editing)row.append(disconnectButton(p));
     }else{
       row.append(dom('span','Без привязки','panelnote'));
       if(editing)fold(row,'Подключить устройство',body=>connectionForm(body,{outlet:o,port:p}),'assign-port');
@@ -5448,6 +5484,10 @@ function equipmentCards(panel,s,overview){
    for(const {o,p:port} of linksTo(s,key)){
     card.append(action([objectTitle(o),port.label,port.panel,port.patch,port.switchName,port.switchPort,port.vlan&&'VLAN '+port.vlan].filter(Boolean).join(' → '),()=>goToPort(o,port.id)));
     if(port.to.pc)card.append(dom('small',connectionPath(s,port.to)));
+    if(port.kind==='Сеть'&&port.switchName&&port.switchPort){
+     const copy=copyButton(port.switchName+' / '+port.switchPort,'коммутатор и порт');
+     copy.dataset.switchCopy='';card.append(dom('small','Коммутатор и порт '),copy);
+    }
     if(editing&&sameUnit(s,port.to.unit,key))card.append(disconnectButton(port));
    }
    if(!editing)continue;
@@ -5735,6 +5775,13 @@ function copyButton(value,label){
   }
  },'copy-value');b.title='Копировать '+label;b.setAttribute('aria-label',b.title);return b;
 }
+// A switch/port pair is more specific than a number also found in a room or outlet.
+function exactSwitchPort(p,query){
+ if(!p.switchName?.trim()||!p.switchPort?.trim())return false;
+ const canonical=s=>portKey(s).replace(/ё/g,'е').replace(/\s+/g,' ');
+ const name=canonical(p.switchName),port=canonical(p.switchPort),q=canonical(query);
+ return q===name+' '+port||q===name+' / '+port||q===name+' порт '+port;
+}
 function switchConflict(p){
  const key=v=>String(v||'').trim().toLowerCase();
  if(!key(p.switchName)||!key(p.switchPort))return false;
@@ -5745,13 +5792,14 @@ function networkSummary(panel,s){
  const links=linksTo(s);
  if(editing&&s.kind==='seat'&&!isStand(s)&&s.profile.devices.length){
   const box=detailsBox(panel,'Подключить устройство к розетке');
-  box.append(dom('small','Для сети выберите стационарный телефон. После привязки укажите компьютер на выходе PC.'));
+  box.append(dom('small','Кабель идёт в телефон? Выберите его, затем укажите ПК на выходе PC. При прямом подключении выберите сам компьютер.'));
   const picker=dom('select'),body=dom('div',null,'link-form');
   picker.add(new Option('Выберите устройство',''));
-  for(const d of s.profile.devices)picker.add(new Option(deviceTitle(s,d),diskUnit(d)));
+  for(const d of s.profile.devices)picker.add(new Option(unitText(s,diskUnit(d)),diskUnit(d)));
   field(box,'Устройство на этом месте',picker);box.append(body);
   picker.onchange=()=>{body.replaceChildren();if(picker.value)connectionForm(body,{seat:s,unit:picker.value})};
-  const phone=s.profile.devices.find(d=>d.type==='phone');if(phone){picker.value=diskUnit(phone);picker.onchange()}
+  const first=s.profile.devices.find(d=>d.type==='phone')||s.profile.devices.find(isComputer);
+  if(first){picker.value=diskUnit(first);picker.onchange()}
  }
  if(!links.length){panel.append(dom('p','Привязок к розеткам пока нет. Фактическое подключение нужно проверить на месте.'));return}
  const box=detailsBox(panel,'Сеть и розетки · '+links.length,true);
@@ -6401,7 +6449,9 @@ function networkList(saved=lastLists.network){
  q.oninput=()=>{
    lastLists.network={values:controls.map(c=>c.value)};
    const words=q.value.trim().toLowerCase().split(/\s+/);
-   const shown=rows.filter(r=>words.every(w=>(r.name+' '+r.line).toLowerCase().includes(w))&&(!quality.value||(quality.value==='conflict'?r.conflict:quality.value==='unlinked'?!r.p.to:quality.value==='free'?!r.p.to&&r.p.availability==='Свободен':quality.value==='occupied'?!r.p.to&&r.p.availability==='Занят, устройство неизвестно':!r.p.verified)));
+   const exact=rows.filter(r=>exactSwitchPort(r.p,q.value));
+   const matches=exact.length?exact:rows.filter(r=>words.every(w=>(r.name+' '+r.line).toLowerCase().includes(w)));
+   const shown=matches.filter(r=>(!quality.value||(quality.value==='conflict'?r.conflict:quality.value==='unlinked'?!r.p.to:quality.value==='free'?!r.p.to&&r.p.availability==='Свободен':quality.value==='occupied'?!r.p.to&&r.p.availability==='Занят, устройство неизвестно':!r.p.verified)));
   count.textContent='Портов: '+shown.length+' · с привязкой: '+shown.filter(r=>r.p.to).length;
   list.replaceChildren(...shown.map(r=>{
    const b=action('',()=>listJump(dlg,'network',controls,list,b,()=>goToPort(r.o,r.p.id)));
@@ -6542,7 +6592,7 @@ function guide(){
  for(const t of ['Нажмите Ctrl+K и введите кабинет, фамилию, имя ПК или номер порта. Стрелками выберите результат и нажмите Enter.',
  'Щелчок по кабинету приближает его. Пустое место снимает выделение. Для кабинета с двумя зонами раскройте номер и выберите нужную зону.',
  'На вкладке «Техника» выберите готовый комплект или дополните пустой стол. На схеме столешницы можно перетащить устройство или расставить комплект автоматически.',
- 'На вкладке «Сеть» привяжите LAN стационарного телефона к розетке, затем выберите компьютер в поле «Выход PC телефона».',
+ 'На вкладке «Сеть» выберите ПК при прямом подключении или телефон с выходом PC. Если путь кабеля неизвестен, оставьте связь пустой.',
  'В карточке места откройте «Техника» или «Сеть». Кнопка «Назад» возвращает к предыдущей выборке.',
  'В меню слева находятся этажи, реестр, сотрудники и проверка данных. В «Слоях карты» можно включить розетки.',
  'Для вида сверху нажмите «Сверху». Повороты и сброс камеры находятся в меню «⋯» под картой.',
@@ -6762,9 +6812,11 @@ toolsStyle.textContent+=`
  & .edit-actions .draft-state{font-size:.94em;font-weight:600;align-self:center}
  & .tools [data-tool=top]{display:flex;gap:6px;align-items:center}
  & .tools [hidden],& .head [hidden],& .nav [hidden],& .inspector [hidden],& .atlas-tools [hidden]{display:none!important}
- & .field .clear-search{flex:none;padding:0;width:32px;height:32px;font-size:20px;line-height:1}
+ & .head:has(.results:not([hidden])){z-index:12}
+ & .field .clear-search{flex:none;padding:0;width:32px;height:32px;font-size:20px;line-height:1;color:var(--soft)}
  & .field .results{overscroll-behavior:contain}
- & .field .results button{white-space:normal;overflow-wrap:anywhere;text-align:left;line-height:1.42;min-height:40px}
+ & .field .results button{color:var(--ink);background:var(--paper);white-space:normal;overflow-wrap:anywhere;text-align:left;line-height:1.42;min-height:40px}
+ & .field .results button:hover{border-color:var(--accent)}
  & .field .results button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 14%,var(--paper));color:var(--ink)}
  & .field input[type=search]::-webkit-search-cancel-button{display:none}
  & .design-picker{grid-template-columns:1fr 1fr}

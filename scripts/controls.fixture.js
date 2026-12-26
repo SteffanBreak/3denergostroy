@@ -175,6 +175,82 @@ function exerciseWorkplace(mode){
  const restored=siteById.get(seat.id).profile.devices.find(d=>d.type==='mouse');check(restored.u===source[0]&&restored.v===source[1],'undo diagram drag');
  el('.seat-tabs').children[1].click();el('.device-layout').scrollIntoView({block:'center'});
 }
+function exerciseNetwork(){
+ const check=(v,m)=>{if(!v)throw Error(m)};
+ const change=(c,value)=>{c.value=value;c.dispatchEvent(new Event('change',{bubbles:true}))};
+ const clickConnect=form=>form.querySelector('[data-link-action=connect]').click();
+ startEditing();
+ const [s,other]=seats().filter(o=>!isStand(o)&&o.room===fieldRoom.id);
+ for(const x of [s,other])x.profile=profileFor('network-test','ready');
+ const phone=s.profile.devices.find(d=>d.type==='phone'),pc=s.profile.devices.find(isComputer);
+ pc.number='TEST-PC';phone.number='1234';
+ other.profile.devices=other.profile.devices.filter(d=>d.type!=='phone');
+ const barePC=other.profile.devices.find(isComputer);
+ barePC.number='DIRECT-PC';
+ const o=sites.find(movableOutlet);
+ const makePort=id=>Object.assign(createPort(o,'TEST-LAN-'+id,'Сеть'),{switchName:'TEST-SW',switchPort:String(id)});
+ const through=makePort(1),direct=makePort(2),extra=makePort(3);
+ const fromPort=(p,desk)=>{
+  const form=dom('div');connectionForm(form,{outlet:o,port:p});
+  change(form.querySelector('[data-link=seat]'),desk.id);return form;
+ };
+ const fromDevice=(desk,device,p)=>{
+  const form=dom('div');connectionForm(form,{seat:desk,unit:diskUnit(device)});
+  change(form.querySelector('[data-link=outlet]'),o.id);
+  const options=form.querySelector('[data-link=port]');
+  change(options,String(p.id));return form;
+ };
+ const bare=fromPort(direct,other),units=bare.querySelector('[data-link=unit]');
+ check(!units.disabled&&units.value===diskUnit(barePC),'direct PC on a desk without a phone');
+ check(![...units.options].some(opt=>opt.value&&opt.value!==diskUnit(barePC)),'no peripheral in a LAN port');
+ clickConnect(bare);
+ check(direct.to?.unit===diskUnit(barePC)&&!direct.to.pc&&direct.to.jack==='LAN','direct link');
+ const byPhone=fromPort(through,s),mode=byPhone.querySelector('[data-link=network-mode]');
+ check(mode&&mode.value==='phone','default to phone for both paths');
+ change(mode,'direct');check(byPhone.querySelector('[data-link=unit]').value===diskUnit(pc),'explicit direct path');
+ change(mode,'phone');clickConnect(byPhone);
+ check(through.to.unit===diskUnit(phone),'LAN reaches phone');
+ const patch=dom('div');phonePatch(patch,s,through);
+ change(patch.querySelector('select'),diskUnit(pc));
+ const second=fromDevice(s,pc,extra);clickConnect(second);
+ check(!extra.to&&second.querySelector('.link-error').textContent.includes('уже подключено'),'no second LAN for downstream PC');
+ const monitor=fromDevice(s,s.profile.devices.find(d=>d.type==='monitor'),extra);
+ check(monitor.querySelector('[data-link=port]').selectedOptions[0].disabled,'monitor blocked');
+ clickConnect(monitor);check(!extra.to,'cannot connect monitor by overriding a disabled option');
+ applyLayout(JSON.parse(JSON.stringify(snapshotLayout(10))));
+ const [saved,plain,spare]=[through,direct,extra].map(p=>o.ports.find(v=>v.id===p.id));
+ check(plain.to.unit===diskUnit(barePC)&&!plain.to.pc,'direct link persisted');
+ const seat=siteById.get(s.id);
+ check(linksTo(seat,diskUnit(pc)).length===1&&saved.to.pc===diskUnit(pc),'through phone persisted');
+ goToPort(o,saved.id);
+ const go=el('.port-list [data-port-id="'+saved.id+'"] [data-link-action=go-pc]');
+ check(go?.textContent.includes(pc.number),'second endpoint in port inspector');go.click();
+ check(selectedObject()===seat&&selectedUnit===pc.id&&seatView.index===1,'open PC directly');
+ check(el('.inspector details[open] [data-switch-copy]'),'copy switch and port from PC');
+ freeLinks(seat,diskUnit(pc));const pcForm=fromDevice(seat,unitDevice(seat,diskUnit(pc)),spare);
+ clickConnect(pcForm);
+ check(spare.to?.unit===diskUnit(pc)&&saved.to?.unit===diskUnit(phone)&&!saved.to.pc,'rewire PC directly, keep phone');
+ const retry=dom('div');phonePatch(retry,seat,saved);
+ check([...retry.querySelector('select').options].find(x=>x.value===diskUnit(pc)).disabled,'directly wired PC excluded on phone');
+ const search=el('input[type=search]');
+ for(const value of ['TEST-SW 3','test-sw / 3','TEST-SW порт 3']){
+  search.value=value;search.dispatchEvent(new Event('input'));
+  const button=suggestions.querySelector('button');
+  check(suggestions.querySelectorAll('button').length===1,'unambiguous port result '+value);
+  check(getComputedStyle(button).color!==getComputedStyle(button).backgroundColor,'search result text invisible');
+ }
+ suggestions.querySelector('button').click();
+ check(selectedObject()===o&&el('.port-focus')?.dataset.portId===String(spare.id),'switch and port result');
+ networkList();const dlg=root.querySelector('dialog[open]'),filter=dlg.querySelector('[type=search]');
+ filter.value='TEST-SW / 3';filter.oninput();
+ check(dlg.querySelectorAll('.atlas-list b').length===1&&dlg.querySelector('.atlas-list b').textContent.includes('TEST-PC'),'network list exact result');
+ dlg.close();
+ search.value='TEST-SW';search.dispatchEvent(new Event('input'));
+ check(suggestions.querySelectorAll('button').length===3,'search switch without port');
+ const result=suggestions.querySelector('button:last-of-type'),rect=result.getBoundingClientRect();
+ check(result.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)),'inspector covers result');
+}
+
 function exerciseCards(){
  // Rendering the 3D scene is covered separately. Exercise all inspector builders,
  // including hidden device tabs, without redrawing the entire floor for every card.
