@@ -1,0 +1,38 @@
+// Run by Test-Atlas.ps1. Each case gets a fresh loopback-only Firestore emulator.
+import assert from 'node:assert/strict';
+import pair from './test-parallel.cjs';
+import {call,url,token} from './firestore-fixture.mjs';
+import {encoded,unpack,changedObjects} from '../firebase-host/public/layout.mjs';
+
+const scenario=process.argv[2];
+assert(['survey-different','survey-same'].includes(scenario));
+const path='/atlas/layout';
+await call(path,'owner',null,404);
+await call(path,'owner',{fields:encoded(pair.seedFor(scenario))});
+for(const id of ['S','A','B','C'])await call('/atlasUsers/'+id,'owner',{fields:{role:{stringValue:'admin'}}});
+
+// Ensure that both clients prepare revision 5, then submit A before B.
+// Only the emulator, including the project's rules, decides the write result.
+let releaseA,releaseB,attempts=0,rejected=0;
+const otherReady=new Promise(r=>releaseA=r),firstSaved=new Promise(r=>releaseB=r);
+await pair.runScenario(scenario,async(id,part,method,body)=>{
+  const target=new URL(part,'http://127.0.0.1:18961');
+  assert(target.href.startsWith(url+'/')||target.href===url+':commit');
+  const clash=target.href===url+':commit'&&Number(JSON.parse(body).writes[1].update.fields.rev.integerValue)===5;
+  if(clash){
+    attempts++;
+    if(id==='A')await otherReady;
+    else {assert.equal(id,'B');releaseA();await firstSaved}
+  }
+  const response=await fetch(target,{method,redirect:'error',signal:AbortSignal.timeout(15000),
+    headers:{'Content-Type':'application/json',Authorization:'Bearer '+token(id)},body:body||undefined});
+  const data=await response.json();
+  if(clash&&id==='A'){assert(response.ok);releaseB()}
+  if(clash&&id==='B'){assert(!response.ok);rejected++}
+  return [response.status,data];
+});
+assert.equal(attempts,2);
+assert.equal(rejected,1);
+const before=unpack(await call(path+'/history/4','C')),after=unpack(await call(path,'C'));
+assert.deepEqual(changedObjects(before,after).sort(),scenario==='survey-same'?['513-01']:['513-01','513-02']);
+console.log('PASS emulator concurrency, '+scenario+', revision '+after.rev);

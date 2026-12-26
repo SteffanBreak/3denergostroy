@@ -29,7 +29,7 @@ if (process.argv.includes('--help')) {
   console.log(usage+'\nПроверяет параллельные переезды и обходы в Chrome без доступа к рабочей базе.');
   process.exit(0);
 }
-const repo = path.resolve(process.argv[2] || '.');
+const repo = require.main===module?path.resolve(process.argv[2]||'.'):path.resolve(__dirname,'..');
 function stop(message) {
   console.error(message+'\n'+usage);
   process.exit(2);
@@ -380,3 +380,4 @@ async function main(){
   }
 }
 if(require.main===module)main().catch(e=>{console.error('Проверка прервана.',e);process.exitCode=2});
+module.exports={runScenario,seedFor};

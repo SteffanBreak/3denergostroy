@@ -49,6 +49,8 @@ try {
   Run-Node scripts/test-walk.cjs cards
   Run-Node scripts/test-walk.cjs admin-full-mobile
   Run-Node scripts/test-walk.cjs
+  Run-Node scripts/test-walk.cjs mobile
+  Run-Node scripts/test-walk.cjs gpu
   Run-Node scripts/test-walk.cjs staff
   Run-Node scripts/test-walk.cjs staff-mobile
   Run-Node scripts/test-walk.cjs admin
@@ -57,18 +59,23 @@ try {
   Run-Node scripts/test-host.cjs
   Run-Node scripts/test-parallel.cjs
   if (!$EmulatorJar) { Write-Warning 'Firestore emulator skipped. Pass -EmulatorJar to test access rules.'; return }
-  $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,18961)
-  try { $listener.Start() } finally { $listener.Stop() }
-  $launch=@{FilePath=$Java;ArgumentList=@('-jar',('"'+(Resolve-Path $EmulatorJar).Path+'"'),'--host','127.0.0.1','--port','18961','--project_id','demo-atlas','--rules','firebase-host/firestore.template.rules');PassThru=$true}
-  if ($IsWindows) { $launch.WindowStyle='Hidden' }
-  $proc=Start-Process @launch
-  try {
-    $ready=$false
-    for ($i=0;$i -lt 50;$i++) {
-      if ($proc.HasExited) { throw 'Emulator exited before testing' }
-      try { $null=Invoke-WebRequest 'http://127.0.0.1:18961/' -TimeoutSec 1 -SkipHttpErrorCheck; $ready=$true;break } catch { Start-Sleep -Milliseconds 250 }
-    }
-    if (!$ready -or $proc.HasExited) { throw 'Emulator did not start' }
-    Run-Node scripts/test-layout.mjs --emulator
-  } finally { if (!$proc.HasExited) { $proc.Kill();$proc.WaitForExit() } }
+  function Run-IsolatedEmulator {
+    $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,18961)
+    try { $listener.Start() } finally { $listener.Stop() }
+    $launch=@{FilePath=$Java;ArgumentList=@('-jar',('"'+(Resolve-Path $EmulatorJar).Path+'"'),'--host','127.0.0.1','--port','18961','--project_id','demo-atlas','--rules','firebase-host/firestore.template.rules');PassThru=$true}
+    if ($IsWindows) { $launch.WindowStyle='Hidden' }
+    $proc=Start-Process @launch
+    try {
+      $ready=$false
+      for ($i=0;$i -lt 50;$i++) {
+        if ($proc.HasExited) { throw 'Emulator exited before testing' }
+        try { $null=Invoke-WebRequest 'http://127.0.0.1:18961/' -TimeoutSec 1 -SkipHttpErrorCheck; $ready=$true;break } catch { Start-Sleep -Milliseconds 250 }
+      }
+      if (!$ready -or $proc.HasExited) { throw 'Emulator did not start' }
+      Run-Node @args
+    } finally { if (!$proc.HasExited) { $proc.Kill();$proc.WaitForExit() } }
+  }
+  Run-IsolatedEmulator scripts/test-layout.mjs --emulator
+  Run-IsolatedEmulator scripts/test-race.mjs survey-different
+  Run-IsolatedEmulator scripts/test-race.mjs survey-same
 } finally { Pop-Location }

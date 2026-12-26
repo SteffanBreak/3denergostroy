@@ -52,6 +52,16 @@ async function testOffline(){
   at('4-m0').ports=[];removedOutlets.add('3-m129');
   for(const r of roomSites)checks[r.id]={stage:'Частично заполнен',notes:'QA'.repeat(90)};
   await commit('COPY A');
+  // Reopen immediately without reloading. Edits must not mutate the committed snapshot.
+  startEditing();
+  const pending=at(desk.id).profile;
+  pending.employee='CANCELLED';pending.devices.find(d=>d.uid==='pc-qa').serial='CANCELLED';
+  pending.survey.note='CANCELLED';trackDraft();
+  el('[data-edit=cancel]').click();
+  check(confirmBox.open,'discard confirmation missing');accept.click();
+  const restored=at(desk.id).profile;
+  check(!editing&&restored.employee==='COPY A'&&restored.devices.find(d=>d.uid==='pc-qa').serial==='SN-QA'&&
+    restored.survey.note==='Тест <экрана> & "кабеля"','cancel after local save changed committed data');
   let file;URL.createObjectURL=blob=>{file=blob;return 'blob:fixture'};
   HTMLAnchorElement.prototype.click=()=>{};
   el('[data-edit=download]').click();
