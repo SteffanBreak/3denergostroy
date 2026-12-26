@@ -1381,7 +1381,10 @@ function printerMarks(cam){
 function registerSeat(room,id,x,y,angle,template){
   return addSite({id,label:id,kind:'seat',room:room.id,floor:room.floor,x,y,angle,profile:profileFor(id,template)});
 }
-const layoutKey='office-atlas.workstations.v1';
+// Chrome can share file: storage between different HTML documents. A downloaded
+// snapshot must not silently open the later state of its source (or vice versa).
+const embedded=document.getElementById('office-layout-seed');
+const layoutKey='office-atlas.workstations.v1'+(embedded?':copy:'+(embedded.dataset.copy||location.pathname):'');
 let committed={rev:0,rows:[]},editing=false,editLevel='basic',activeRoom='',foundPC=null;
 let stock=[],seatView={},surveyReturn=null;
 const editUndo=[],editRedo=[];
@@ -1482,10 +1485,19 @@ function validLayout(data){
     &&[data.profiles,data.outlets,data.ports,data.checks].every(dict)
     &&Object.values(data.ports||{}).every(Array.isArray);
 }
-let incompatibleLayout='';
+let incompatibleLayout='',offerDraftDownload=false;
 function readLocal(){
   if(hosted)return null;
-  try{const data=JSON.parse(localStorage.getItem(layoutKey));return validLayout(data)?data:null}catch{return null}
+  try{
+    const current=localStorage.getItem(layoutKey);
+    if(current){const data=JSON.parse(current);return validLayout(data)?data:null}
+    if(embedded)return null;
+    // The former private-host page stored the map in its outer Sites widget.
+    // Read that exact page's layout until an explicit save. Keep the old copy.
+    const key='codex:visualization-widget-state-v2:'+JSON.stringify([location.pathname,location.search]);
+    const old=JSON.parse(localStorage.getItem(key))?.privateContent;
+    return old?.edition==='office-room-513-v1'&&validLayout(old.layout)?old.layout:null;
+  }catch{return null}
 }
 function adoptLayout(data){
   if(editing||!validLayout(data)||data.rev<=committed.rev)return;
@@ -2462,7 +2474,7 @@ function selectRoom(){
 }
 function editUI(){
   const room=selectRoom(),picker=el('.edit-room'),selected=siteById.get(state.selection);
-  el('[data-edit=download]').hidden=!!hosted||editing||!committed.rev;
+  el('[data-edit=download]').hidden=!!hosted||(editing?!offerDraftDownload:!committed.rev);
   el('.access-mode').textContent=editing?'Редактирование':'Просмотр';
   el('[data-edit=start]').hidden=editing||!!hosted&&hosted.role!=='admin';el('.edit-actions').hidden=!editing;
   const remove=el('[data-edit=delete]');
@@ -2670,7 +2682,7 @@ function addDesk(template,copy=null){
 }
 function round(n){return Math.round(n*1000)/1000}
 function endEdit(){
-  clearDraft();
+  offerDraftDownload=false;clearDraft();
   invalidateFloor();
   printerMode(false);editing=false;drag=null;foundPC=null;editUndo.length=0;editRedo.length=0;editActionBefore=null;updateEditHistoryUI();
   if(!siteById.has(state.selection))state.selection=state.mode==='room'?fieldRoom.id:null;
@@ -2683,7 +2695,7 @@ function downloadMap(layout){
   const viewport=copy.createElement('meta');viewport.name='viewport';viewport.content='width=device-width,initial-scale=1';copy.head.append(viewport);
   copy.body.append(initialShell.cloneNode(true));
   for(const id of ['office-geometry','office-directory-data'])copy.body.append(document.getElementById(id).cloneNode(true));
-  const seed=copy.createElement('script');seed.type='application/json';seed.id='office-layout-seed';seed.textContent=JSON.stringify(layout).replace(/</g,'\\u003c');
+  const seed=copy.createElement('script');seed.type='application/json';seed.id='office-layout-seed';seed.dataset.copy=newId();seed.textContent=JSON.stringify(layout).replace(/</g,'\\u003c');
   const script=copy.createElement('script');script.textContent='('+officeAtlas.toString()+')();';copy.body.append(seed,script);
   const url=URL.createObjectURL(new Blob(['<!doctype html>\n',copy.documentElement.outerHTML],{type:'text/html;charset=utf-8'}));
   const link=dom('a');link.href=url;link.download='office-layout.html';root.append(link);link.click();link.remove();
@@ -2826,11 +2838,11 @@ async function commitLayout(){
     root.inert=true;
     try{await persistHost(next)}
     catch{
-      el('[data-edit=download]').hidden=false;
+      offerDraftDownload=true;el('[data-edit=download]').hidden=false;
       status('Хранилище недоступно. Нажмите «Скачать карту», чтобы сохранить файл с расстановкой.');return false;
     }finally{root.inert=false}
   }
-  committed=next;endEdit();save();status('Расстановка сохранена.');return true;
+  committed=next;endEdit();save();status(durable?'Сохранено в этом браузере. Для переноса скачайте карту.':'Расстановка сохранена в виджете.');return true;
 }
 el('[data-edit=commit]').onclick=commitLayout;
 window.addEventListener('storage',e=>{if(e.key===layoutKey&&!editing){adoptLayout(readLocal());update()}});
@@ -5283,7 +5295,6 @@ function loadPlan(f){
   im.onload=()=>{if(state.floor===f.n)draw()};
   im.src=f.img;
 }
-const embedded=document.getElementById('office-layout-seed');
 if(embedded)try{adoptLayout(JSON.parse(embedded.textContent))}catch{}
 adoptLayout(readLocal());restore(host?.widgetState);
 if(hosted)adoptLayout(hosted.layout);
@@ -7140,6 +7151,7 @@ function versions(){
  const dlg=toolDialog('Версии и восстановление');
  dlg.append(dom('p','Модель · '+(hosted?.version||'локальный файл')),dom('p','Расстановка · '+committed.rev+(dirty?' · есть несохранённые изменения':'')));
  if(hosted&&hosted.role!=='admin')return;
+ if(!hosted)dlg.append(dom('p','Правки сохраняются в этом браузере. Для переноса на другое устройство скачайте HTML-карту или копию JSON.'));
  adCheck(detailsBox(dlg,'Сверка с Active Directory'));
  if(incompatibleLayout)dlg.append(dom('p','Сохранение остановлено. Эта модель не загрузила объекты '+incompatibleLayout+'. Скачайте исходную расстановку.'));
  dlg.append(action('Скачать копию JSON',()=>exportFile({layout:layoutCopy(editing&&!incompatibleLayout?snapshotLayout(committed.rev):committed)})));

@@ -107,6 +107,9 @@ try {
     [IO.File]::WriteAllText($temporary, $html, (New-Object Text.UTF8Encoding($false)))
     if ([IO.File]::Exists($target)) {
         $old = [IO.File]::ReadAllText($target)
+        if ($old.Contains('id="office-layout-seed"')) {
+            throw 'The output contains a saved layout. Keep this backup and choose a new -OutputPath.'
+        }
         if (-not $old.Contains($marker) -or $old.Contains($marker + '</script>')) {
             throw 'The output path is occupied by another file. Choose a new -OutputPath.'
         }

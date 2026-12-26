@@ -19,7 +19,7 @@ if (process.argv[2] === 'init') {
 } else {
   const { login, salt, hash } = JSON.parse(await readFile(authFile, 'utf8'));
   if (!/^[a-zA-Z0-9._-]{1,64}$/.test(login) || !/^[a-f0-9]{32}$/.test(salt) || !/^[a-f0-9]{64}$/.test(hash)) throw new Error('Некорректный файл учётной записи.');
-  const html = await readFile(new URL('../sites/office-floor-atlas/dist/index.html', import.meta.url));
+  const html = await readFile(new URL('../office-map.html', import.meta.url));
   const expected = Buffer.from(hash, 'hex');
   const cacheKey = randomBytes(32);
   let accepted;

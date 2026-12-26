@@ -1,0 +1,120 @@
+// Run the real self-contained HTML from disk with no web server or external data.
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+const {spawnSync}=require('node:child_process'),{pathToFileURL}=require('node:url');
+const exe=process.env.ATLAS_BROWSER||path.join(process.env.ProgramFiles||'','Google','Chrome','Application','chrome.exe');
+const anchor='new ResizeObserver(draw).observe(canvas);update();';
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'atlas-copy-'));
+async function testOffline(){
+ const check=(v,what)=>{if(!v)throw Error(what)};
+ const stage=window.offlineStage;
+ const at=id=>siteById.get(id);
+ const desk=at('513-03'),room=fieldRoom.id;
+ const audit={status:'issue',date:'2025-03-01',by:'QA',note:'Тест <экрана> & "кабеля"'};
+ const input=(field,v)=>{field.value=v;field.dispatchEvent(new Event('input',{bubbles:true}))};
+ const verify=value=>{
+  const profile=desk.profile,pc=profile.devices.find(d=>d.uid==='pc-qa'),stand=at('printer-5-81'),printer=at('printer-5-82');
+  check(profile.employee===value,'wrong layout '+stage+' expected '+value+' got '+profile.employee);
+  check(profile.uid==='desk-qa'&&profile.survey.note===audit.note,'desk and survey');
+  check(pc?.serial==='SN-QA'&&pc.asset==='000123'&&pc.checkedBy==='QA','equipment fields');
+  check(stand?.profile.devices[0].uid==='stand-device'&&stand.profile.survey.note===audit.note,'stand');
+  check(printer?.uid==='printer-qa'&&printer.publicRoom===room&&printer.service==='Тест замены'&&printer.survey.by==='QA','printer');
+  check(stock[0]?.uid==='stock-qa'&&stock[0].serial==='IN-STOCK','nested stock card');
+  check(linksTo(desk,diskUnit(pc))[0]?.p.switchPort==='17'&&linksTo(printer).length===1,'wiring');
+  check(!at('4-m0').ports.length&&removedOutlets.has('3-m129'),'deleted ports and markers');
+  check(checks[room]?.stage==='Частично заполнен'&&JSON.stringify(committed).length>16384,'large layout');
+  check(!incompatibleLayout,'incompatible '+incompatibleLayout);
+ };
+ async function commit(value){
+  desk.profile.employee=value;trackDraft();
+  check(await el('[data-edit=commit]').onclick()===true&&!editing,'local commit');
+  check(!el('[data-edit=download]').hidden,'download hidden');
+  verify(value);
+ }
+ if(stage==='create'){
+  startEditing();
+  desk.profile=profileFor('qa','ready');const profile=desk.profile;
+  Object.assign(profile,{uid:'desk-qa',survey:audit,employeeCode:'017'});
+  const pc=profile.devices.find(isComputer),phone=profile.devices.find(d=>d.type==='phone');
+  Object.assign(pc,{uid:'pc-qa',asset:'000123',checkedBy:'QA'});
+  choose(desk);el('.seat-tabs').children[1].click();
+  input(el('[data-equipment-card="'+pc.id+'"] [data-record=serial]'),'SN-QA');
+  const deviceOnStand={...device('printer',1),uid:'stand-device'};
+  restorePrinters({printers:[
+   {id:'printer-5-81',floor:5,x:desk.x,y:desk.y,stand:true,profile:{...standProfile(),devices:[deviceOnStand],survey:audit}},
+   {id:'printer-5-82',floor:5,x:desk.x,y:desk.y,uid:'printer-qa',publicRoom:room,survey:audit,service:'Тест замены'}
+  ]});
+  stock.push({...device('laptop',1),uid:'stock-qa',life:'Резерв'});
+  stockCard(stock[0]);const card=root.querySelector('dialog[open]');
+  input(card.querySelector('[data-record=serial]'),'IN-STOCK');card.close();
+  const [a,b]=at('5-m43').ports;
+  a.to={seat:desk.id,unit:diskUnit(phone),pc:diskUnit(pc),jack:'LAN'};a.switchPort='17';
+  b.to={seat:'printer-5-82',unit:'printer',jack:'LAN'};
+  at('4-m0').ports=[];removedOutlets.add('3-m129');
+  for(const r of roomSites)checks[r.id]={stage:'Частично заполнен',notes:'QA'.repeat(90)};
+  await commit('COPY A');
+  let file;URL.createObjectURL=blob=>{file=blob;return 'blob:fixture'};
+  HTMLAnchorElement.prototype.click=()=>{};
+  el('[data-edit=download]').click();
+  check(file?.type.startsWith('text/html'),'HTML missing');
+  const encoded=await new Promise((resolve,reject)=>{
+    const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);
+  });
+  const result=document.createElement('div');result.id='offline-result';result.textContent=encoded;document.body.append(result);
+ }else if(stage==='change'){
+  verify('COPY A');startEditing();await commit('ORIGINAL B');
+ }else if(stage==='edit-copy'){
+  verify('COPY A');startEditing();await commit('COPY C');
+ }else if(stage==='legacy'){
+  check(desk.profile.employee==='LEGACY'&&committed.rev===123,'old private-host layout not restored');
+  const key='codex:visualization-widget-state-v2:'+JSON.stringify([location.pathname,location.search]);
+  const old=localStorage.getItem(key);
+  startEditing();desk.profile.employee='MIGRATED';trackDraft();
+  check(await commitLayout()===true&&localStorage.getItem(key)===old,'legacy snapshot should remain available');
+ }else if(stage==='migrated'){
+  check(desk.profile.employee==='MIGRATED'&&committed.rev>123,'new storage not preferred after migration');
+ }else if(stage==='full'){
+  startEditing();desk.profile.employee='UNSAVED';trackDraft();
+  Storage.prototype.setItem=()=>{throw new DOMException('Full','QuotaExceededError')};
+  check(await commitLayout()===false&&editing&&dirty&&!root.inert,'failed write closed the draft');
+  choose(desk);
+  const download=el('[data-edit=download]');
+  check(!download.hidden,'fallback download disappeared when selecting a desk');
+  let file;URL.createObjectURL=blob=>{file=blob;return 'blob:fixture'};
+  HTMLAnchorElement.prototype.click=()=>{};download.click();
+  const seed=new DOMParser().parseFromString(await file.text(),'text/html').getElementById('office-layout-seed');
+  check(JSON.parse(seed.textContent).profiles[desk.id].employee==='UNSAVED','fallback did not contain unsaved draft');
+ }else verify(stage);
+ document.title='PASS';
+}
+function run(file,html,stage,profile='default',before=''){
+ const location=path.join(dir,file);
+ const data='<script>window.offlineStage='+JSON.stringify(stage)+';'+before+'</script>';
+ fs.writeFileSync(location,html.replace('<head>',()=>'<head>'+data));
+ const proc=spawnSync(exe,['--headless=new','--disable-background-networking','--disable-gpu','--no-default-browser-check','--no-first-run',
+   '--user-data-dir='+path.join(dir,profile),'--virtual-time-budget=2000','--dump-dom',pathToFileURL(location).href],
+   {encoding:'utf8',timeout:45000,maxBuffer:16*1024*1024});
+ if(proc.error)throw proc.error;
+ const title=proc.stdout.match(/<title>([^<]*)<\/title>/)?.[1];
+ if(title!=='PASS')throw Error(stage+' '+(title||'no browser output'));
+ return proc.stdout;
+}
+try{
+ const sample={computers:[{seat:'513-03',name:'QA-PC',status:'ok',enabled:true}]};
+ const template=fs.readFileSync('office-map.html','utf8');
+ const origin=template.replace('type="application/octet-stream"></script>','type="application/octet-stream">'+Buffer.from(JSON.stringify(sample)).toString('base64')+'</script>')
+  .replace(anchor,()=>anchor+';('+testOffline.toString()+')().catch(e=>document.title="FAIL "+e.message+" "+e.stack);');
+ const first=run('office-domain.html',origin,'create');
+ const exported=Buffer.from(first.match(/<div id="offline-result">([^<]+)<\/div>/)[1],'base64').toString('utf8');
+ if(!exported.includes('id="office-layout-seed"')||!exported.includes(Buffer.from(JSON.stringify(sample)).toString('base64')))throw Error('missing layout or directory');
+ run('office-domain.html',origin,'change');
+ run('office-domain.html',origin,'ORIGINAL B');
+ run('office-layout.html',exported,'COPY A','fresh');
+ run('office-layout.html',exported,'edit-copy');
+ run('office-layout.html',exported,'COPY C');
+ run('office-domain.html',origin,'ORIGINAL B');
+ const legacy={privateContent:{edition:'office-room-513-v1',layout:{rev:123,rows:[],profiles:{'513-03':{employee:'LEGACY',devices:[]}}}}};
+ run('index.html',origin,'legacy','legacy','localStorage.setItem("codex:visualization-widget-state-v2:"+JSON.stringify([location.pathname,location.search]),'+JSON.stringify(JSON.stringify(legacy))+');');
+ run('index.html',origin,'migrated','legacy');
+ run('full.html',origin,'full','full');
+ console.log('PASS offline save, download, independent HTML copies, nested editor and legacy layout');
+}finally{fs.rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:150})}
