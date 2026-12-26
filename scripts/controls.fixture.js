@@ -175,6 +175,41 @@ function exerciseWorkplace(mode){
  const restored=siteById.get(seat.id).profile.devices.find(d=>d.type==='mouse');check(restored.u===source[0]&&restored.v===source[1],'undo diagram drag');
  el('.seat-tabs').children[1].click();el('.device-layout').scrollIntoView({block:'center'});
 }
+function exerciseSurveyLayer(mode){
+ const check=(v,m)=>{if(!v)throw Error(m)};
+ const control=el('.layers input[value=surveyProgress]');
+ check(control&&!control.checked,'survey layer is available and opt-in');
+ changeFloor(3);
+ const r=roomSites.find(o=>o.label==='302'),spots=surveyObjects(r);
+ check(spots.length>=3,'room survey test set');
+ const result=status=>({status,date:'2025-01-01',by:'Тест',note:'Демонстрация'});
+ spots[0].profile.survey=result('checked');
+ spots[1].profile.survey=result('issue');
+ const mark=spots[2].profile;
+ mark.survey=result('pending');
+ const labels=()=>{
+  const texts=[],fill=ctx.fillText;
+  ctx.fillText=function(text,...args){texts.push(text);return fill.call(this,text,...args)};
+  try{paint()}finally{ctx.fillText=fill}
+  return texts;
+ };
+ const legend=el('.survey-legend');
+ control.click();
+ check(legend&&!legend.hidden&&legend.textContent.includes('Расхождения'),'text legend');
+ const roomProgress=()=>labels().some(t=>t.includes('302')&&t.includes('!')&&t.includes('1/'+spots.length));
+ if(!mode.endsWith('mobile'))check(roomProgress(),'room progress on floor');
+ choose(r,true);foldPanel();
+ const drawn=labels();
+ for(const symbol of ['✓','!','?'])check(drawn.some(t=>t.startsWith(symbol+' ')),'status without colour '+symbol);
+ check(!drawn.some(t=>t.includes('Демонстрация')||t.includes('Тест')),'no notes or reviewers on map');
+ cleanButton.click();check(!labels().some(t=>t.startsWith('✓ ')),'clean view');cleanButton.click();
+ control.click();check(legend.hidden&&!labels().some(t=>t.startsWith('✓ ')),'toggle survey layer off');
+ control.click();
+ if(mode==='survey-layer'){
+  changeFloor(3);layerBox.open=true;legend.scrollIntoView({block:'nearest'});
+ }
+}
+
 function exerciseNetwork(){
  const check=(v,m)=>{if(!v)throw Error(m)};
  const change=(c,value)=>{c.value=value;c.dispatchEvent(new Event('change',{bubbles:true}))};
