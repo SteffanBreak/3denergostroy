@@ -20,6 +20,7 @@ try {
   Run-Node scripts/test-geometry.cjs
   Run-Node scripts/test-outlets.cjs
   Run-Node scripts/test-signs.cjs
+  Run-Node scripts/test-qr.cjs
   Run-Node scripts/test-routes.cjs
   Run-Node scripts/test-wayfinding.cjs
   Run-Node scripts/test-staff.cjs

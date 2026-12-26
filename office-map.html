@@ -9058,9 +9058,13 @@ new ResizeObserver(draw).observe(canvas);update();
 if(hosted?.target){
  try{
   const [kind,raw]=hosted.target.split('='),id=decodeURIComponent(raw);
-  const row=kind==='device'&&inventoryList().find(r=>r.values[16]===id);
-  const target=row?.o||(kind==='room'&&siteById.get(id)?.kind==='room'&&siteById.get(id))||(kind==='seat'&&(seats().find(s=>s.profile.uid===id)||siteById.get(id)));
-  if(target?.kind==='stock')stockCard(row.d);
+  // Match the exact code printed by showCode. Seat numbers can be reused after deletion.
+  const matches=kind==='device'?inventoryList().filter(r=>r.values[16]===id):
+    kind==='seat'?seats().filter(s=>(s.profile.uid||s.id)===id):[];
+  const row=kind==='device'&&matches[0];
+  const target=row?.o||(kind==='seat'&&matches[0])||(kind==='room'&&roomSites.find(r=>r.id===id));
+  if(matches.length>1)status('У нескольких объектов один код. Проверьте идентификаторы.');
+  else if(target?.kind==='stock')stockCard(row.d);
   else if(target){choose(target,true);if(row){selectedUnit=row.d.id;renderInspector()}}
   else status('Объект по ссылке не найден.');
  }catch{status('Проверьте ссылку на объект.')}
