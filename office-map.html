@@ -1217,30 +1217,12 @@ function paintOutlet(cam,o,active,labels,portLabel=''){
      !state.quietPorts&&(state.zoom>=1.8||state.mode==='survey'||state.mode==='room')){
     ctx.font='600 12px "Segoe UI",Arial';
     const text=mapName([portLabel,name||objectCode(o),active&&mountDescription(o)].filter(Boolean).join(' · '),Math.max(80,Math.min(310,canvas.clientWidth-24)));
-    labels.push({o,x,y,size,text,active,short:portLabel||name||objectCode(o),w:ctx.measureText(text).width+12});
-  }
-  ctx.restore();
-}
-// Reserve all of the dots before positioning any labels. Otherwise the next
-// label can cover an earlier dot or be drawn underneath the next one.
-function outletLabels(labels){
-  if(!labels.length)return;
-  if(sceneLabels){sceneLabels.push(...labels);return}
-  const boxes=hits.filter(h=>h.marker||h.w>18);
-  ctx.save();
-  // Labels near an edge have fewer available positions than central ones.
-  const right=canvas.clientWidth,bottom=canvas.clientHeight;
-  const clearance=({x,y})=>Math.min(x,right-x,y,bottom-y);
-  labels.sort((a,b)=>Number(b.active)-Number(a.active)||clearance(a)-clearance(b));
-  for(const {x,y,w,size,text,o,active} of labels){
-    const pos=placeNameBadge(x,y-size-15,w,boxes,size+15);
-    const label={...badge(pos.x,pos.y,text,active),o,outletLabel:true};
-    boxes.push(label);hits.push(label);
+    labels.push({o,x,y,size,text,active,short:portLabel||name||objectCode(o)});
   }
   ctx.restore();
 }
 function paintOutlets(cam){
-  const selected=selectedObject(),connected=new Map(),labels=[];
+  const selected=selectedObject(),connected=new Map(),labels=sceneLabels;
   if(state.connections&&(selected?.kind==='seat'||selected?.kind==='printer')&&selected.floor===state.floor){
     for(const {o,p} of linksTo(selected)){
       if(o.floor!==state.floor||removedOutlets.has(o.id))continue;
@@ -1258,18 +1240,17 @@ function paintOutlets(cam){
     }
     if(movableOutlet(selected)&&selected.floor===state.floor)paintOutlet(cam,selected,true,labels);
   }
-  if(!connected.size)return outletLabels(labels);
+  if(!connected.size)return;
   const plan=state.mode==='plan';
   const start=cam.p(selected.x,selected.y,plan?0:(selected.profile?.height??.9)+.03);
   ctx.save();ctx.lineCap='round';
   for(const o of connected.keys()){
     const end=cam.p(o.x,o.y,plan?0:mountHeight(o));
-    stroke(start,end,'#102438',5);stroke(start,end,glowInput.value,3);
+    stroke(start,end,'#102438',5);stroke(start,end,glowInput.value,3);reserveLine(start,end);
   }
   ctx.beginPath();ctx.arc(...start,5,0,Math.PI*2);ctx.fillStyle=glowInput.value;ctx.fill();
   ctx.lineWidth=2;ctx.strokeStyle='#102438';ctx.stroke();ctx.restore();
   for(const [o,ports] of connected)if(!removedOutlets.has(o.id))paintOutlet(cam,o,true,labels,ports.join(', '));
-  outletLabels(labels);
 }
 let removedOutlets=new Set();
 function snapshotLayout(rev){
@@ -1490,10 +1471,10 @@ function printerMarks(cam){
     if(plan||selected)polygon(ring.map(p=>cam.p(...p,plan?0:o.stand?o.profile.height:.93)),plan?'#08776f':'#16849244','#075fdf',2);
     hits.push({o,x,y,w:Math.max(16,cam.k*width),h:Math.max(16,cam.k*(plan?depth:depth*cam.tilt+.92*cam.rise))});
     const progress=showSurveySpots()?surveyPalette[surveyStatus(o)]:null;
+    if(routing&&(o.id===routeStart?.id||o.id===routeDesk))continue;
     if(editing||state.equipment||selected||cam.k<30||progress){
       const pos=cam.p(o.x,o.y,plan?0:1),title=o.customName||objectCode(o);
-      if(sceneLabels)sceneLabels.push({o,x:pos[0],y:pos[1],dy:-12,text:progress?progress.mark+' '+title:title,tone:progress?.color});
-      else hits.push({...badge(pos[0],pos[1]-10,progress?progress.mark+' '+title:title,selected,false,progress?.color),o});
+      sceneLabels.push({o,x:pos[0],y:pos[1],dy:-12,text:progress?progress.mark+' '+title:title,tone:progress?.color});
     }
   }
 }
@@ -3796,6 +3777,7 @@ function collectDeskSurface(o,cam){
   }
   if(o.profile.chair){
     polys.push(chair);
+    if(editing&&(cam.k>=18||o.id===state.selection))reserveHandle(chair);
     if(plan){
       polygon(chair,'#48636f36','#456476',1);
       stroke(chair[2],chair[3],'#324f62',1.8);
@@ -3816,6 +3798,7 @@ function collectDeskSurface(o,cam){
       const j=(i+1)%4;faces.push([top[i],top[j],base[j],base[i]]);
     }
     printers.push({id:d.id,faces});
+    if(editing&&(cam.k>=18||o.id===state.selection))reserveHandle(top);
   }
   deskSurfaces.push({o,polys,printers});
   if(plan||o.id===state.selection)polygon(top,plan?'#33857862':null,'#1c6154',1.6);
@@ -3826,31 +3809,6 @@ function mapName(name,maxWidth){
   let text='';
   for(const c of chars){if(ctx.measureText(text+c+'…').width>maxWidth)break;text+=c}
   return text+'…';
-}
-function placeNameBadge(x,y,w,boxes,markerOffset=0){
-  const left=w/2+2,right=canvas.clientWidth-left;
-  let best=null,least=Infinity;
-  const offsets=[[0,0],[0,-21],[0,21],[-w/2-9,0],[w/2+9,0],[0,-42],[0,42],[-w/2,-22],[w/2,22]];
-  if(markerOffset){
-    const side=w/2+15;
-    offsets.splice(1,0,[0,markerOffset*2],[-side,markerOffset],[side,markerOffset]);
-    for(const dy of [-42,-21,0,42,64])offsets.push([-side,dy],[side,dy]);
-    offsets.push([0,64],[0,-63]);
-  }
-  for(const [dx,dy] of offsets){
-    const cx=clamp(x+dx,left,right),cy=clamp(y+dy,11,canvas.clientHeight-11);
-    let overlap=0;
-    for(const b of boxes){
-      const dw=(b.w+w)/2+3-Math.abs(b.x-cx),dh=(b.h+18)/2+2-Math.abs(b.y-cy);
-      if(dw>0&&dh>0){
-        overlap+=dw*dh;
-        if(markerOffset&&(b.marker||b.outletLabel))overlap+=10000;
-      }
-    }
-    if(overlap<least){best={x:cx,y:cy,w,h:18};least=overlap}
-    if(overlap===0)break;
-  }
-  return best;
 }
 const surveyPalette={
   checked:{mark:'✓',color:'#087354',label:'Проверено'},
@@ -3874,7 +3832,6 @@ function surveyMarks(cam,roomView){
   const selected=siteById.get(state.selection);
   const visible=seats().filter(s=>s!==previewedDesk()&&(state.mode==='survey'?zoneFor(s)?.key===state.zone:roomView?belongsToSurvey(s):s.floor===state.floor));
   visible.sort((a,b)=>(a.x-b.x)*cam.sn+(a.y-b.y)*cam.cs);
-  const labels=[],occupied=roomView?[]:hits.filter(h=>h.w>20);
   for(const item of visible){
     const o=siteById.get(item.id),seat=o.kind==='seat',active=o===selected;
     const progress=showSurveySpots()?surveyPalette[surveyStatus(o)]:null;
@@ -3886,51 +3843,33 @@ function surveyMarks(cam,roomView){
     if(seat&&(state.mode!=='plan'||state.rooms||showSeat||inventory))collectDeskSurface(o,cam);
     if(routing&&routeLegs.length&&seat&&!showSeat&&!inventory)continue;
     if(cleanView)continue;
-    if(!(seat?showSeat||inventory||(!roomView&&state.rooms)||sceneLabels&&active:state.marks))continue;
+    if(!(seat?showSeat||inventory||(!roomView&&state.rooms)||active:state.marks))continue;
     let [x,y]=cam.p(o.x,o.y,state.mode==='plan'?0:seat?o.profile.height+.54:.34);
-    if(sceneLabels&&active){
+    if(active){
       if(y<5&&seat&&state.mode!=='plan')[x,y]=cam.p(o.x,o.y,o.profile.height);
     }else if(x<8||y<5||x>canvas.clientWidth-8||y>canvas.clientHeight-5)continue;
     if(!progress&&!roomView&&!editing&&!active&&!routing&&!state.desks&&!inventory&&(state.zoom<1.8||seat)){
       if(state.mode==='plan'){
         ctx.fillStyle='#205d52';ctx.fillRect(x-2.5,y-2.5,5,5);
       }
-      if(!sceneLabels||state.mode==='plan')hits.push({x,y,w:7,h:7,o});
+      if(state.mode==='plan')hits.push({x,y,w:7,h:7,o});
       continue;
     }
     // Distant labels can cover the neighbouring desk. Keep the surfaces clickable.
     if(routing&&seat&&!roomView&&state.zoom<1.65&&!inventory)continue;
+    if(editing&&!roomView&&!active&&!inventory&&!progress&&!state.desks&&cam.k<18)continue;
     if(routing&&seat&&(o.id===routeStart?.id||o.id===routeDesk))continue;
     const yy=roomView?(seat?y-14:y+11):y;
     ctx.font='600 12px "Segoe UI",Arial';
     const name=customName(o),caption=inventory|| (name?mapName(name,active?126:82):seat?(state.mode==='survey'&&photoZones.get(state.zone).roomIds.length>1?item.id:item.id.slice(-2)):item.id.split('-')[1]);
     const text=progress?progress.mark+' '+caption:caption;
-    if(sceneLabels){
-      const tone=progress?.color||(state.incomplete&&text.includes('! Заполнить')?'#995000':'');
-      sceneLabels.push({o,x,y,dy:yy-y,text:name&&!inventory&&!progress?name:text,tone});continue;
-    }
-    const w=Math.max(25,Math.ceil(ctx.measureText(text).width)+10),h=18;
-    const label={x:clamp(x,w/2+2,canvas.clientWidth-w/2-2),y:yy,w,h};
-    labels.push({name,seat,o,text,active,progress,label,anchor:[x,y]});
-    if(!roomView&&!name)occupied.push(label);
-  }
-  const named=labels.filter(a=>roomView||a.name).sort((a,b)=>Number(b.active)-Number(a.active));
-  for(const entry of named){
-    const {x,y,w}=entry.label;
-    entry.label=placeNameBadge(x,y,w,occupied);occupied.push(entry.label);
-  }
-  for(const {label,seat,o,text,active,progress} of labels){
-    const {x:labelX,y:yy,w,h}=label;
-    ctx.beginPath();ctx.roundRect(labelX-w/2,yy-h/2,w,h,seat?8:3);ctx.fillStyle=progress?progress.color:state.incomplete&&text.includes('! Заполнить')?'#995000':seat?(preferences.design==='glass'?'#205d52':'#0967d9'):'#79552f';ctx.fill();
-    ctx.strokeStyle=active?'#102f28':'#fff';ctx.lineWidth=active?2.1:1;ctx.stroke();
-    ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,labelX,yy+.4);
-    hits.push({x:labelX,y:yy,w,h,o});
+    const tone=progress?.color||(state.incomplete&&text.includes('! Заполнить')?'#995000':'');
+    sceneLabels.push({o,x,y,dy:yy-y,text:name&&!inventory&&!progress?name:text,tone});
   }
 }
 
-
 const geometry=new Map(plans.map(f=>[f.n,prepare(f)]));
-const chairFaces=[];
+const chairFaces=[],fixtureFaces=[];
 function chairUnder(x,y){
   if(!editing||!state.floor)return null;
   return chairFaces.findLast(f=>inside([x,y],f.points))?.o;
@@ -3949,12 +3888,12 @@ function solid(s,cam,z){
     const j=(i+1)%4,dx=cs[j][0]-cs[i][0],dy=cs[j][1]-cs[i][1];
     if(dy*cam.sn-dx*cam.cs<=0)continue;
     const face=[low[i],low[j],top[j],top[i]],color=Math.abs(dx)>Math.abs(dy)?s.mat[2]:s.mat[1];
-    if(chair)chairFaces.push({o:owner,points:face});
+    if(owner)(chair?chairFaces:fixtureFaces).push({o:owner,points:face});
     if(s.doorFinish?.panels&&i%2)doorFace(face,s.doorFinish.panels,color,polygon);
     else polygon(face,color);
   }
   polygon(top,s.mat[0]);
-  if(chair)chairFaces.push({o:owner,points:top});
+  if(owner)(chair?chairFaces:fixtureFaces).push({o:owner,points:top});
 }
 function model(f,cam,z){
   const p=cam.p,g=geometry.get(f.n);slab(f,cam,z);
@@ -3996,9 +3935,20 @@ function paintPlan(f,cam){
     for(const [x,y,w,d] of f.arch.columns)polygon([[x-w/2,y-d/2],[x+w/2,y-d/2],[x+w/2,y+d/2],[x-w/2,y+d/2]].map(pt=>cam.p(...pt)),'#3f817c99');
   }
 }
-// The viewer lays out all captions together in CSS pixels. The route picker and
-// editor keep their own handles and priorities. Only painted captions go in hits.
+// Only painted captions get hit areas. Protect paths and patch cables with
+// short screen-space boxes so a diagonal line leaves space on both sides.
 let sceneLabels=null;
+const sceneBlocks=[];
+// On tablets, opening a card covers part of the map without resizing the canvas.
+new ResizeObserver(draw).observe(el('.inspector'));
+function reserveHandle([a,,b]){
+  sceneBlocks.push({x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,w:6,h:6});
+}
+function reserveLine([x,y],[u,v]){
+  const n=Math.max(1,Math.ceil(Math.hypot(u-x,v-y)/16)),dx=(u-x)/n,dy=(v-y)/n;
+  const w=Math.abs(dx)+10,h=Math.abs(dy)+10;
+  for(let i=.5;i<n;i++)sceneBlocks.push({x:x+i*dx,y:y+i*dy,w,h});
+}
 // Dense drawings can exhaust all nearby positions. For essential captions
 // only, look for the closest horizontal gap at an obstacle edge.
 function freeCaption(cx,cy,w,h,boxes,width,height){
@@ -4027,27 +3977,32 @@ function freeCaption(cx,cy,w,h,boxes,width,height){
 }
 function drawSceneLabels(cam){
   const selected=selectedObject(),width=canvas.clientWidth,height=canvas.clientHeight;
-  const bounds=canvas.getBoundingClientRect(),boxes=hits.filter(h=>h.marker);
-  for(const item of stage.querySelectorAll('.tools,.modes,.details-toggle,.quick')){
+  const bounds=canvas.getBoundingClientRect(),boxes=hits.filter(h=>h.marker).concat(sceneBlocks);
+  const controls=[...stage.querySelectorAll('.tools,.modes,.details-toggle,.quick')];
+  if(root.classList.contains('compact'))controls.push(nav);
+  if(smallScreen.matches&&!phoneScreen.matches&&!root.classList.contains('folded'))controls.push(el('.inspector'));
+  for(const item of controls){
     const r=item.getBoundingClientRect();
-    if(r.width&&r.height)boxes.push({x:r.left+r.width/2-bounds.left,y:r.top+r.height/2-bounds.top,w:r.width,h:r.height});
+    if(r.width&&r.height&&r.right>bounds.left&&r.bottom>bounds.top&&r.left<bounds.right&&r.top<bounds.bottom)
+      boxes.push({x:r.left+r.width/2-bounds.left,y:r.top+r.height/2-bounds.top,w:r.width,h:r.height});
   }
   // Prefer the nearest free position. At room scale leave the actual
   // centres of desks and doors clear as well as the network markers.
   const targets=hits.filter(h=>!h.marker&&h.o?.kind!=='seat');
   for(const {o,polys:[p]} of deskSurfaces)targets.push({o,x:(p[0][0]+p[2][0])/2,y:(p[0][1]+p[2][1])/2});
-  const rank=a=>a.o&&a.o===selected?9:a.floor?8:a.o.kind==='lift'?7:a.active?6:a.tone?5:
-    a.o.kind==='room'&&state.zoom<1.8?4:a.size?3:a.o.kind==='room'?2:isStand(a.o)?0:1;
+  if(editing)for(const a of sceneLabels)if(a.o?.kind==='furniture')targets.push(a);
+  const rank=a=>a.route?10:a.o&&a.o===selected?9:a.floor?8:a.o.kind==='lift'?7:a.active?6:a.tone?5:
+    a.o.kind==='room'&&state.zoom<1.8?4:a.size?3:a.o.kind==='room'?2:isStand(a.o)||a.o.kind==='furniture'?0:1;
   sceneLabels.sort((a,b)=>rank(b)-rank(a));
   const placed=[],blue='#185ac6';
   ctx.save();ctx.font='600 12px "Segoe UI",Arial';
   for(const a of sceneLabels){
     const {o,floor,size=0}=a,active=o&&o===selected||a.active,seat=o?.kind==='seat',room=o?.kind==='room';
-    const required=active||floor||o?.kind==='lift'||a.tone&&(state.mode==='room'||state.mode==='survey');
+    const required=a.route||active||floor||o?.kind==='lift'||a.tone&&(state.mode==='room'||state.mode==='survey');
     if(a.x<0||a.x>width||a.y<0||a.y>height)continue;
     const label=a.short&&active&&(width<560||state.zoom<1.8||ctx.measureText(a.text).width>180)?a.short:a.text;
     const text=mapName(label,Math.max(30,Math.min(active?264:150,width-24)));
-    const w=Math.max(26,Math.ceil(ctx.measureText(text).width)+12),h=seat||size?19:21;
+    const w=Math.max(26,Math.ceil(ctx.measureText(text).width)+12),h=a.route?22:seat||size?19:21;
     const gap=w/2+size+8,dy=size+16;
     const positions=size?[[0,-dy],[0,dy],[gap,0],[-gap,0]]:[[a.dx||0,a.dy||0]];
     if(room)positions.push([0,-7],[0,7],[-9,0],[9,0]);
@@ -4070,7 +4025,8 @@ function drawSceneLabels(cam){
       if(gap)hit={o,floor,...gap,w,h,sceneLabel:true,outletLabel:!!size};
     }
     if(hit&&(!least||required||room)){
-      placed.push({a,hit,text,active,seat});boxes.push(hit);hits.push(hit);
+      placed.push({a,hit,text,active,seat});boxes.push(hit);
+      if(o||floor)hits.push(hit);
     }
   }
   if(hovered&&(hovered!==selected||hoverPrinter)){
@@ -4078,7 +4034,9 @@ function drawSceneLabels(cam){
     const h=hits.find(h=>!h.sceneLabel&&h.o===hovered);
     const printer=surface?.printers.find(p=>p.id===hoverPrinter);
     if(surface)polygon(printer?.faces[0]||surface.polys[0],'#185ac620',blue,2);
-    else if(h){
+    else if(hovered.kind==='furniture'){
+      for(const face of [...fixtureFaces,...chairFaces])if(face.o.id===hovered.id)polygon(face.points,'#185ac620',blue,1.5);
+    }else if(h){
       ctx.beginPath();ctx.arc(h.x,h.y,(h.marker||6)+4,0,2*Math.PI);
       ctx.lineWidth=3.5;ctx.strokeStyle='#fff';ctx.stroke();ctx.lineWidth=2;ctx.strokeStyle=blue;ctx.stroke();
     }
@@ -4088,27 +4046,19 @@ function drawSceneLabels(cam){
     const dx=x-a.x,dy=y-a.y,d=Math.hypot(dx,dy);
     if(Math.abs(dx)<=w/2+1&&Math.abs(dy)<=h/2+1)continue;
     const inset=((a.size||0)+1)/d;
-    stroke([a.x+dx*inset,a.y+dy*inset],[x,y],active?blue:'#657f9d',1.2);
+    stroke([a.x+dx*inset,a.y+dy*inset],[x,y],a.route?a.tone:active?blue:'#657f9d',a.route?2:1.2);
   }
   ctx.textAlign='center';ctx.textBaseline='middle';
   for(const {a,hit:{x,y,w,h,o,floor},text,active,seat} of placed){
-    const focus=o?o===hovered&&!hoverPrinter:floor===hoverFloor;
+    const focus=o?o===hovered&&!hoverPrinter:!!floor&&floor===hoverFloor;
     const solid=a.tone||(active||floor?blue:'');
-    ctx.beginPath();ctx.roundRect(x-w/2,y-h/2,w,h,seat?9:5);
+    ctx.beginPath();ctx.roundRect(x-w/2,y-h/2,w,h,a.route?11:seat?9:5);
     ctx.shadowColor='#142e5025';ctx.shadowBlur=3;ctx.shadowOffsetY=1;
     ctx.fillStyle=solid||(focus?'#e9f2ff':'#fff');ctx.fill();ctx.shadowColor='transparent';
     ctx.strokeStyle=solid?'#fff':focus?blue:seat?'#90b5e9':'#b4c6d9';ctx.lineWidth=focus||active?2:1;ctx.stroke();
     ctx.fillStyle=solid?'#fff':focus||o?.kind==='lift'?blue:'#203952';ctx.fillText(text,x,y+.4);
   }
   ctx.restore();
-}
-function badge(x,y,text,active,dark=false,tone=''){
-  ctx.font=(active?'600 ':'500 ')+'12px "Segoe UI",Arial';
-  const w=Math.ceil(ctx.measureText(text).width)+10,h=18;
-  ctx.fillStyle=tone||(active||dark?(preferences.design==='glass'?'#08776f':'#076ae7'):'#ffffffee');
-  ctx.strokeStyle=tone&&active?'#132743':tone||active||dark?'#ffffff':'#c7d7e8';ctx.lineWidth=tone&&active?2:.8;
-  ctx.beginPath();ctx.roundRect(x-w/2,y-h/2,w,h,4);ctx.fill();ctx.stroke();
-  ctx.fillStyle=tone||active||dark?'#fff':'#183659';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,x,y+.3);return {x,y,w,h};
 }
 function overlays(f,cam){
   if(cleanView)return;
@@ -4117,29 +4067,14 @@ function overlays(f,cam){
   if(state.rooms||survey){
     const priority=o=>o===selected?3:survey?.get(o.id)?.issue?2:survey?.has(o.id)?1:0;
     const labels=f.targets.filter(o=>o.kind==='room'&&(state.rooms||survey?.has(o.id))).sort((a,b)=>priority(b)-priority(a));
-    const lp=cam.p(f.liftTarget.x,f.liftTarget.y,state.mode==='plan'?0:1.1);
-    const boxes=[{x:lp[0],y:lp[1],w:40,h:18}];
-    if(routing&&routeLegs.length>1){
-      const leg=routeLegs.find(l=>l.floor===f.n);
-      if(leg){
-        const [x,y]=cam.p(...(f.n===routeStart.floor?leg.points.at(-1):leg.points[0]),.035);
-        boxes.push({x,y:y-15,w:62,h:20});
-      }
-    }
     for(const o of labels){
+      if(routing&&(o.id===routeStart?.id||o.id===routeDesk))continue;
       const [x,y]=cam.p(o.x,o.y,.04);if(!onscreen(x,y))continue;
       const count=survey?.get(o.id);
-      if(!sceneLabels&&state.mode==='plan'&&o!==selected&&!count){
-        hits.push({x,y,w:15,h:16,o});continue;
-      }
-      const wet=wetRooms.get(o.label),active=o===selected||o===hovered;
+      const wet=wetRooms.get(o.label);
       const style=count?surveyPalette[count.issue?'issue':count.checked===count.total?'checked':'pending']:null;
       const text=count?roomNumber(o)+' '+style.mark+' '+count.checked+'/'+count.total:wet&&['Туалет','Санузел'].includes(wet.kind)?'WC '+o.label:roomNumber(o);
-      ctx.font=(active?'600 ':'500 ')+'12px "Segoe UI",Arial';
-      if(sceneLabels){sceneLabels.push({o,x,y,text,tone:style?.color});continue}
-      const width=count||o.sign?Math.ceil(ctx.measureText(text).width)+10:32;
-      if(boxes.some(r=>Math.abs(x-r.x)<(r.w+width)/2&&Math.abs(y-r.y)<18))continue;
-      const box=badge(x,y,text,active,false,style?.color);boxes.push(box);hits.push({...box,o});
+      sceneLabels.push({o,x,y,text,tone:style?.color});
     }
   }
   for(const o of f.targets.filter(t=>t.kind==='door')){
@@ -4153,12 +4088,8 @@ function overlays(f,cam){
   if(onscreen(lx,ly)&&!(routing&&routeLegs.length>1&&transport.value==='lift')){
     // Keep the shaft/cabin legible under magnification and preserve its clickable label.
     const side=state.zoom>1.55?Math.min(58,cam.k*1.42):0,top=state.zoom>1.55?-12:0;
-    if(sceneLabels){
-      sceneLabels.push({o:lift,x:lx,y:ly,dx:side,dy:top,text:'Лифт'});
-      hits.push({x:lx,y:ly,w:14,h:14,o:lift});return;
-    }
-    if(side)stroke([lx,ly],[lx+side,ly+top],'#285e60',1.5);
-    const r=badge(lx+side,ly+top,'Лифт',true,true);hits.push({...r,o:lift},{x:lx,y:ly,w:14,h:14,o:lift});
+    sceneLabels.push({o:lift,x:lx,y:ly,dx:side,dy:top,text:'Лифт'});
+    hits.push({x:lx,y:ly,w:14,h:14,o:lift});
   }
 }
 
@@ -5719,14 +5650,10 @@ function paintRoute(cam){
       polygon(poly,color+'a0','#fff',5);polygon(poly,null,color,3);
     }
     const [x,y]=cam.p(desk.x,desk.y,z);
-    ctx.font='600 12px "Segoe UI",sans-serif';ctx.textBaseline='middle';ctx.textAlign='center';
-    if(x<0||x>canvas.clientWidth||y<0||y>canvas.clientHeight){ctx.restore();return}
-    const text=label+' · '+(desk.kind==='room'?roomNumber(desk):mapName(routeName(desk),132)),w=ctx.measureText(text).width+16;
-    const cx=clamp(x,w/2+2,canvas.clientWidth-w/2-2),cy=clamp(y+(label==='Старт'?-30:30),14,canvas.clientHeight-14);
-    stroke([x,y],[cx,cy],color,2);
-    ctx.beginPath();ctx.roundRect(cx-w/2,cy-11,w,22,11);ctx.fillStyle=color;ctx.fill();
-    ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.stroke();ctx.fillStyle='#fff';ctx.fillText(text,cx,cy);
-    hits.push({x:cx,y:cy,w,h:22,o:desk});ctx.restore();
+    ctx.restore();
+    const name=desk.kind==='room'?roomNumber(desk):desk.kind==='seat'&&!customName(desk)?desk.id:objectTitle(desk);
+    reserveLine([x,y],[x,y]);
+    sceneLabels.push({o:desk,x,y,text:label+' · '+name,route:true,tone:color,dy:label==='Старт'?-30:30});
   }
   function endpoints(){
     endpoint(from,startColor,'Старт');
@@ -5734,6 +5661,7 @@ function paintRoute(cam){
   }
   if(!leg){endpoints();return}
   const points=leg.points.map(([x,y])=>cam.p(x,y,.035));
+  for(let i=1;i<points.length;i++)reserveLine(points[i-1],points[i]);
   ctx.save();
   ctx.lineJoin='round';ctx.lineCap='round';
   for(const [color,width] of [['#fff',8],['#075fdf',4]]){
@@ -5750,7 +5678,8 @@ function paintRoute(cam){
     [[points[0],leg.floor===routeStart.floor?'Старт':transferLabel],[points.at(-1),leg.floor===siteById.get(routeDesk)?.floor?'Цель':transferLabel]];
   for(const [point,label] of marks){
     ctx.beginPath();ctx.arc(...point,5,0,Math.PI*2);ctx.fillStyle='#075fdf';ctx.fill();
-    if(label===transferLabel||(!from&&label==='Старт'))badge(point[0],point[1]-15,label,true);
+    reserveLine(point,point);
+    if(label===transferLabel||(!from&&label==='Старт'))sceneLabels.push({x:point[0],y:point[1],text:label,route:true,dy:-22,tone:'#185ac6'});
   }
   ctx.restore();endpoints();
 }
@@ -5809,11 +5738,11 @@ function furnitureMarks(cam){
     const active=state.selection===o.id;
     if(plan||active)for(const s of o.solids){
       const points=s.corners.map(p=>cam.p(...p,plan?0:s.z+s.h));
-      if(plan&&o.label==='Стул')chairFaces.push({o,points});
+      if(plan)(o.label==='Стул'?chairFaces:fixtureFaces).push({o,points});
       polygon(points,active?'#2dd4bf45':'#54718440',active?'#2dd4bf':'#45627d',active?2:1);
     }
     const [x,y]=cam.p(o.x,o.y,plan?0:Math.max(...o.solids.map(s=>s.z+s.h))+.08);
-    if(x>0&&y>0&&x<canvas.clientWidth&&y<canvas.clientHeight)hits.push({...badge(x,y,o.label,active),o});
+    sceneLabels.push({o,x,y,text:o.label});
   }
 }
 function furnitureInRoom(o,room){
@@ -5824,18 +5753,16 @@ function furnitureInRoom(o,room){
   return !!roomContours.get(room.id)?.some(ring=>inside([o.x,o.y],ring));
 }
 function paintMapDetails(cam){
-  if(cleanView){if(routing)paintRoute(cam);return}
+  if(cleanView){if(routing){paintRoute(cam);drawSceneLabels(cam)}return}
   furnitureMarks(cam);
   if(editing)for(const face of chairFaces)if(face.o.id===state.selection)polygon(face.points,'#19dce844',glowInput.value,1.5);
   highlightDesk(cam);
   printerMarks(cam);
   paintOutlets(cam);
   paintRoute(cam);
+  if(hovered?.kind==='room'||selectedObject()?.kind==='room')outlineRoom(cam);
+  drawSceneLabels(cam);
   paintDeskPreview(cam);
-  if(sceneLabels){
-    if(hovered?.kind==='room'||selectedObject()?.kind==='room')outlineRoom(cam);
-    drawSceneLabels(cam);
-  }
 }
 // A single backing layer keeps labels, routes and hover independent of the model.
 function floorModel(f,cam,dpr){
@@ -5869,7 +5796,8 @@ function paint(){
   const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
   const dpr=Math.min(window.devicePixelRatio||1,preferences.simple?1:2);
   if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)}
-  sceneLabels=editing||routing||cleanView||deskVisit?null:[];
+  sceneLabels=deskVisit||cleanView&&!routing?null:[];
+  sceneBlocks.length=fixtureFaces.length=0;
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);hits=[];deskSurfaces=[];chairFaces.length=0;if(deskVisit){paintDeskView(w,h);return}const cam=camera();
   if(state.mode==='survey'){drawPhotoRoom(cam);paintMapDetails(cam);return}
   if(state.mode==='room'){drawRoom(cam);paintMapDetails(cam);return}
@@ -5879,26 +5807,17 @@ function paint(){
       if(cleanView)continue;
       const hull=f.boundary.map(([x,y])=>cam.p(x,y,z)),left=hull.reduce((a,b)=>a[0]<b[0]?a:b);
       const x=clamp(left[0]-15,29,w-29),y=left[1];
-      if(sceneLabels){
-        // Earlier floors can be hidden behind the next slab in the cutaway.
-        const above=plans.filter(g=>g.n>f.n).map(g=>g.boundary.map(p=>cam.p(...p,(g.n-3)*13-.36)));
-        sceneLabels.push({floor:f.n,x,y,text:f.n+' этаж'});
-        if(state.rooms)for(const o of f.targets.filter(t=>t.kind==='room')){
-          const [x,y]=cam.p(o.x,o.y,z+.2);
-          if(!above.some(r=>inside([x,y],r)))sceneLabels.push({o,x,y,text:roomNumber(o)});
-        }
-        continue;
-      }
-      hits.push({...badge(x,y,f.n+' этаж',false,true),floor:f.n});
+      // Earlier floors can be hidden behind the next slab in the cutaway.
+      const above=plans.filter(g=>g.n>f.n).map(g=>g.boundary.map(p=>cam.p(...p,(g.n-3)*13-.36)));
+      sceneLabels.push({floor:f.n,x,y,text:f.n+' этаж'});
       if(state.rooms)for(const o of f.targets.filter(t=>t.kind==='room')){
-        const [rx,ry]=cam.p(o.x,o.y,z+.2);
-        if(hits.some(h=>Math.abs(h.x-rx)<h.w/2+19&&Math.abs(h.y-ry)<20))continue;
-        hits.push({...badge(rx,ry,roomNumber(o),o===hovered),o});
+        const [x,y]=cam.p(o.x,o.y,z+.2);
+        if(!above.some(r=>inside([x,y],r)))sceneLabels.push({o,x,y,text:roomNumber(o)});
       }
     }
     if(sceneLabels)drawSceneLabels(cam);
   }else{
-    const f=floors.get(state.floor);if(state.mode==='plan')paintPlan(f,cam);else floorModel(f,cam,dpr);overlays(f,cam);if(state.mode==='model'||routing||state.rooms||state.marks||state.desks||state.computers||state.equipment||state.surveyProgress)surveyMarks(cam,false);paintMapDetails(cam);
+    const f=floors.get(state.floor);if(state.mode==='plan')paintPlan(f,cam);else floorModel(f,cam,dpr);overlays(f,cam);if(state.mode==='model'||routing||editing||state.rooms||state.marks||state.desks||state.computers||state.equipment||state.surveyProgress)surveyMarks(cam,false);paintMapDetails(cam);
   }
 }
 function deskPrinterHit(point){
@@ -5910,9 +5829,11 @@ function deskPrinterHit(point){
 }
 // Match the visible layer first. Grow only its free margin to a 24 px
 // target; a nearby label must never steal the centre of a smaller symbol.
-function sceneHit(x,y){
+function nearest(x,y){
+  const picking=routing&&(pickingStart||pickingEnd);
   let best,rank=0,distance=Infinity;
   for(const h of hits){
+    if(picking&&!h.floor&&!['room','seat','printer'].includes(h.o?.kind)&&!(pickingStart&&h.o?.kind==='lift'))continue;
     const dx=Math.abs(h.x-x),dy=Math.abs(h.y-y);
     if(dx>Math.max(12,h.w/2)||dy>Math.max(12,h.h/2))continue;
     const d=dx*dx+dy*dy,direct=dx<=h.w/2&&dy<=h.h/2;
@@ -5920,46 +5841,35 @@ function sceneHit(x,y){
     const priority=h.marker&&d<=h.marker*h.marker?3:direct?2:1;
     if(priority>rank||priority===rank&&d<distance){best=h;rank=priority;distance=d}
   }
+  if(rank===3)return best;
+  const chair=chairUnder(x,y);
+  if(chair)return {o:chair,chair:true};
   if(rank>1)return best;
   const point=[x,y],printer=deskPrinterHit(point);
-  if(printer)return printer;
-  const surface=deskSurfaces.findLast(s=>s.polys.some(p=>inside(point,p)));
-  if(surface)return {o:surface.o};
+  if(printer)return picking?{o:printer.o}:printer;
+  const fixture=editing&&fixtureFaces.findLast(f=>inside(point,f.points));
+  if(fixture)return {o:fixture.o};
+  const seat=deskUnder(x,y);
+  if(seat)return {o:seat};
   if(best)return best;
-  const room=!state.selection&&roomAtOverview(x,y);
+  const room=!editing&&(picking?pickingEnd:!state.selection)&&roomAtOverview(x,y);
   if(room)return {o:room};
-}
-function nearest(x,y){
-  if(sceneLabels&&!editing&&!routing)return sceneHit(x,y);
-  // A visible outlet can lie on the edge of a room badge (e.g. 313).
-  // Prefer the actual dot there, but keep room selection in route mode.
-  const badgeHit=h=>{
-    if(!routing&&h.marker&&Math.hypot(x-h.x,y-h.y)<=h.marker)return 3;
-    if(Math.abs(x-h.x)>h.w/2||Math.abs(y-h.y)>h.h/2)return 0;
-    return !routing&&h.outletLabel?2:h.o?.kind==='room'?1:0;
-  };
-  return hits.filter(a=>Math.abs(x-a.x)<=a.w/2+3&&Math.abs(y-a.y)<=a.h/2+3)
-    .sort((a,b)=>badgeHit(b)-badgeHit(a)||Math.hypot(x-a.x,y-a.y)-Math.hypot(x-b.x,y-b.y))[0];
 }
 function canEditDesk(o){
   return true;
 }
 function dragTarget(x,y){
   if(!editing||editLevel!=='full')return null;
-  const hit=nearest(x,y)?.o;
-  if(!movableOutlet(hit)&&chairUnder(x,y))return null;
-  const o=hit?.kind==='printer'||movableOutlet(hit)?hit:deskUnder(x,y);
-  return o&&o.id===state.selection?o:null;
+  const o=nearest(x,y)?.o;
+  return o&&o.id===state.selection&&(o.kind==='seat'||o.kind==='printer'||movableOutlet(o))?o:null;
 }
 function deskUnder(x,y){
+  const point=[x,y];
   if(routing&&!editing){
-    const surface=deskSurfaces.findLast(s=>inside([x,y],s.polys[0]));
-    if(surface)return surface.o;
+    const seat=deskSurfaces.findLast(s=>inside(point,s.polys[0]));
+    if(seat)return seat.o;
   }
-  const label=hits.filter(h=>h.o?.kind==='seat'&&Math.abs(x-h.x)<=h.w/2+3&&Math.abs(y-h.y)<=h.h/2+3)
-    .sort((a,b)=>Math.hypot(x-a.x,y-a.y)-Math.hypot(x-b.x,y-b.y))[0];
-  if(label)return label.o;
-  return deskSurfaces.findLast(s=>s.polys.some(poly=>inside([x,y],poly)))?.o;
+  return deskSurfaces.findLast(s=>s.polys.some(p=>inside(point,p)))?.o;
 }
 let drag=null;
 function local(e){const r=canvas.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]}
@@ -6066,7 +5976,7 @@ canvas.onpointerup=e=>{
   const previous=drag;drag=null;
   if(e.button===2){
     if(!previous.moved&&!routing&&!placingPrinter){
-      const xy=local(e),o=nearest(...xy)?.o||deskUnder(...xy);
+      const o=nearest(...local(e))?.o;
       if(o&&(o.kind==='room'||o.kind==='seat'||o.kind==='printer'||movableOutlet(o)))objectActions(o);
     }else if(previous.moved&&!editing)save();
     return;
@@ -6074,19 +5984,11 @@ canvas.onpointerup=e=>{
   if(!previous.moved&&!previous.orbit&&placingPrinter&&editing){
     placePrinter(...local(e));return;
   }
-  if(!previous.moved&&!previous.orbit&&!routing){
-    const hit=nearest(...local(e));
-    if(movableOutlet(hit?.o)){choose(hit.o);return}
-  }
-  if(editing&&!previous.moved&&!previous.orbit){
-    const chair=chairUnder(...local(e));
-    if(chair){state.selection=chair.id;root.classList.remove('folded');reopen.hidden=true;update();return}
-  }
   if(!previous.moved&&!previous.orbit&&routing&&!pickingStart&&!pickingEnd)routeMode(false);
   if(!previous.moved&&!previous.orbit&&!routing){
-    const hit=nearest(...local(e));
-    if(hit?.o?.kind==='printer'||editing&&hit?.o?.kind==='furniture'){choose(hit.o);return}
-    const picked=sceneLabels&&!editing?hit:deskPrinterHit(local(e));
+    const picked=nearest(...local(e));
+    if(picked?.chair){state.selection=picked.o.id;root.classList.remove('folded');reopen.hidden=true;update();return}
+    if(movableOutlet(picked?.o)||picked?.o?.kind==='printer'||editing&&picked?.o?.kind==='furniture'){choose(picked.o);return}
     if(picked?.printer){
       choose(picked.o);selectedUnit=picked.printer.id;renderInspector();
       el('.seat-printer[open],.seat-more[open]')?.scrollIntoView({block:'nearest'});
@@ -6094,16 +5996,16 @@ canvas.onpointerup=e=>{
     }
   }
   if(!previous.moved&&!previous.seat&&!previous.orbit){
-    const xy=local(e),hit=nearest(...xy),desk=deskUnder(...xy);
+    const xy=local(e),hit=nearest(...xy);
     if(lastRoomTap&&performance.now()-lastRoomFocus<360&&selectedObject()?.kind==='room'&&Math.hypot(xy[0]-lastRoomTap[0],xy[1]-lastRoomTap[1])<6)return;
     if(hit?.floor){changeFloor(hit.floor);return}
     if(routing&&(pickingStart||pickingEnd)){
-      const target=['room','seat'].includes(hit?.o?.kind)?hit.o:desk||(pickingEnd&&roomAtOverview(...xy));
-      if(target){handleRouteDesk(target);return}
+      if(pickingStart&&hit?.o?.kind==='lift'){setEndpoint(lobbyPoint(hit.o.floor),true);return}
+      if(hit?.o){handleRouteDesk(hit.o);return}
       if(pickingStart&&state.floor)handleRoutePoint(...xy);
       return;
     }
-    const o=hit?.o||desk||(!state.selection&&!editing&&roomAtOverview(...xy));
+    const o=hit?.o;
     if(!o){clearMapSelection();return}
     if(o.kind==='room'){
       if(performance.now()-lastRoomFocus<380&&o===selectedObject())return;
@@ -6710,7 +6612,7 @@ document.addEventListener('pointerdown',e=>{
 const tip=dom('span',null,'tip');tip.hidden=true;stage.append(tip);
 let hovered=null,hoverFloor=null,hoverPrinter=null;
 function hoverRoom(hit,x,y){
- const o=!editing&&(sceneLabels||hit?.o?.kind==='room')?hit?.o:null;
+ const o=!placingPrinter&&(sceneLabels||hit?.o?.kind==='room')?hit?.o:null;
  const floor=hit?.floor,printer=hit?.printer?.id;
  canvas.classList.toggle('over',!!hit);
  if(hovered!==o||hoverFloor!==floor||hoverPrinter!==printer){
@@ -7502,7 +7404,7 @@ function networkSummary(panel,s){
 }
 canvas.ondblclick=e=>{
  if(performance.now()-lastRoomFocus<480||routing||placingPrinter||e.button!==0)return;
- const xy=local(e),o=nearest(...xy)?.o||deskUnder(...xy);
+ const o=nearest(...local(e))?.o;
  if(o)choose(o,true);
 };
 function staffFields(parent,record,person){
