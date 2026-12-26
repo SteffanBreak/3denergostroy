@@ -1,22 +1,49 @@
-# PowerShell 7. Offline regression run. Never uses production credentials.
+#requires -Version 7.0
+# Offline regression run. Never uses production credentials.
 param([string]$Java='java',[string]$EmulatorJar)
 $ErrorActionPreference='Stop'
 Push-Location (Split-Path $PSScriptRoot)
 try {
   function Run-Node {
+    Write-Host "node $args"
     & node @args
     if ($LASTEXITCODE) { throw "Failed: node $args" }
   }
   Run-Node --check firebase-host/public/site.js
   Run-Node --check firebase-host/public/directory.mjs
+  Run-Node --check firebase-host/public/layout.mjs
+  Run-Node --check private-host/server.mjs
   Run-Node scripts/test-layout.mjs
+  Run-Node scripts/test-plan.cjs
+  Run-Node scripts/test-geometry.cjs
+  Run-Node scripts/test-outlets.cjs
+  Run-Node scripts/test-signs.cjs
+  Run-Node scripts/test-routes.cjs
+  Run-Node scripts/test-wayfinding.cjs
   Run-Node scripts/test-editor.cjs
+  Run-Node scripts/test-interface.cjs
+  Run-Node scripts/test-survey.cjs
+  Run-Node scripts/test-review.cjs
+  Run-Node scripts/test-offline.cjs
+  Run-Node scripts/test-private.mjs
+  & "$PSScriptRoot/test-export.ps1"
   Run-Node scripts/test-walk.cjs workplace
   Run-Node scripts/test-walk.cjs layers
   Run-Node scripts/test-walk.cjs buttons
   Run-Node scripts/test-walk.cjs route
   Run-Node scripts/test-walk.cjs route-mobile
   Run-Node scripts/test-walk.cjs ports
+  Run-Node scripts/test-walk.cjs network
+  Run-Node scripts/test-walk.cjs network-mobile
+  Run-Node scripts/test-walk.cjs survey-layer
+  Run-Node scripts/test-walk.cjs survey-room
+  Run-Node scripts/test-walk.cjs survey-room-mobile
+  Run-Node scripts/test-walk.cjs drawing
+  Run-Node scripts/test-walk.cjs drawing-mobile
+  Run-Node scripts/test-walk.cjs drawing-door
+  Run-Node scripts/test-walk.cjs drawing-outlet
+  Run-Node scripts/test-walk.cjs drawing-outlet-mobile
+  Run-Node scripts/test-walk.cjs review
   Run-Node scripts/test-walk.cjs cards
   Run-Node scripts/test-walk.cjs admin-full-mobile
   Run-Node scripts/test-walk.cjs
@@ -26,10 +53,13 @@ try {
   Run-Node scripts/test-walk.cjs registry
   Run-Node scripts/test-walk.cjs registry-mobile
   Run-Node scripts/test-host.cjs
+  Run-Node scripts/test-parallel.cjs
   if (!$EmulatorJar) { Write-Warning 'Firestore emulator skipped. Pass -EmulatorJar to test access rules.'; return }
   $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,18961)
   try { $listener.Start() } finally { $listener.Stop() }
-  $proc=Start-Process -FilePath $Java -ArgumentList @('-jar',('"'+(Resolve-Path $EmulatorJar).Path+'"'),'--host','127.0.0.1','--port','18961','--project_id','demo-atlas','--rules','firebase-host/firestore.template.rules') -WindowStyle Hidden -PassThru
+  $launch=@{FilePath=$Java;ArgumentList=@('-jar',('"'+(Resolve-Path $EmulatorJar).Path+'"'),'--host','127.0.0.1','--port','18961','--project_id','demo-atlas','--rules','firebase-host/firestore.template.rules');PassThru=$true}
+  if ($IsWindows) { $launch.WindowStyle='Hidden' }
+  $proc=Start-Process @launch
   try {
     $ready=$false
     for ($i=0;$i -lt 50;$i++) {

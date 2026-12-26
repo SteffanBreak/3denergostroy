@@ -4,7 +4,7 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $script = Join-Path $root 'Export-OfficeMap.ps1'
-$dir = Join-Path ([IO.Path]::GetTempPath()) ('atlas-export-' + [guid]::NewGuid().ToString('N'))
+$dir = Join-Path ([IO.Path]::GetFullPath([IO.Path]::GetTempPath())) ('atlas-export-' + [guid]::NewGuid().ToString('N'))
 $previous = $env:PSModulePath
 function Assert-Export($value, $message) { if (!$value) { throw $message } }
 function Read-Snapshot($html) {

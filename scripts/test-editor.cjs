@@ -178,7 +178,7 @@ const page=html.replace(anchor,()=>('window.testLayout='+JSON.stringify(fixture)
 const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/html;charset=utf-8');res.end(req.url==='/'?page:'')});
 server.listen(0,'127.0.0.1',()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'atlas-ui-'));
- const exe=process.env.ATLAS_BROWSER||path.join(process.env.ProgramFiles,'Google','Chrome','Application','chrome.exe');
+ const exe=require('./browser-path.cjs');
  const proc=spawn(exe,['--headless=new','--disable-gpu','--disable-background-networking','--no-first-run','--no-default-browser-check','--user-data-dir='+dir,'--dump-dom','http://127.0.0.1:'+server.address().port+'/'],{windowsHide:true,stdio:['ignore','pipe','ignore']});
  proc.on('error',e=>console.error(e.message));
  let out='';proc.stdout.on('data',v=>out+=v);

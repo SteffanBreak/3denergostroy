@@ -5,7 +5,7 @@ const source=fs.readFileSync('office-map.html','utf8');
 const anchor='new ResizeObserver(draw).observe(canvas);update();';
 const mode=process.argv[2]||'test';
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'atlas-walk-'));
-const exe=process.env.ATLAS_BROWSER||path.join(process.env.ProgramFiles,'Google','Chrome','Application','chrome.exe');
+const exe=require('./browser-path.cjs');
 function run(mode){
  const check=(v,m)=>{if(!v)throw Error(m)};
  update();

@@ -226,7 +226,7 @@ const server=http.createServer(async(req,res)=>{
 });
 server.listen(0,'127.0.0.1',()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'atlas-shell-'));
- const exe=process.env.ATLAS_BROWSER||path.join(process.env.ProgramFiles,'Google','Chrome','Application','chrome.exe');
+ const exe=require('./browser-path.cjs');
  const proc=spawn(exe,['--headless=new','--disable-gpu','--disable-background-networking','--no-first-run','--no-default-browser-check','--user-data-dir='+dir,'http://127.0.0.1:'+server.address().port+'/'],{windowsHide:true,stdio:'ignore'});
  const timer=setTimeout(()=>finish('Timeout'),35000);
  finish=result=>{clearTimeout(timer);console.log(result);process.exitCode=result==='PASS'?0:1;proc.kill();server.close();server.closeAllConnections()};

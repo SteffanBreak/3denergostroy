@@ -139,7 +139,7 @@ const server=http.createServer((req,res)=>{
 });
 server.listen(0,'127.0.0.1',()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'atlas-interface-')),png=path.join(dir,mode+'.png'),profile=path.join(dir,'profile');
- const exe=process.env.ATLAS_BROWSER||path.join(process.env.ProgramFiles,'Google','Chrome','Application','chrome.exe');
+ const exe=require('./browser-path.cjs');
  const args=['--headless=new','--disable-background-networking','--disable-gpu','--no-first-run','--no-default-browser-check','--user-data-dir='+profile,'--window-size='+(sizes[mode]||[1280,900]).join(','),'--virtual-time-budget=12000','--dump-dom'];
  if(capture)args.push('--screenshot='+png);
  const proc=spawn(exe,[...args,'http://127.0.0.1:'+server.address().port+'/'],{windowsHide:true,stdio:['ignore','pipe','pipe']});

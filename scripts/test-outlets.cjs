@@ -144,7 +144,7 @@ const page=html.replace(anchor,()=>('try{document.title=('+checkOutlets.toString
 const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/html;charset=utf-8');res.end(req.url==='/'?page:'')});
 server.listen(0,'127.0.0.1',()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'atlas-outlets-'));
- const exe=process.env.ATLAS_BROWSER||path.join(process.env.ProgramFiles,'Google','Chrome','Application','chrome.exe');
+ const exe=require('./browser-path.cjs');
  const proc=spawn(exe,['--headless=new','--disable-gpu','--disable-background-networking','--no-first-run','--no-default-browser-check','--user-data-dir='+dir,'--window-size=1600,1000','--dump-dom','http://127.0.0.1:'+server.address().port+'/'],{windowsHide:true,stdio:['ignore','pipe','ignore']});
  proc.on('error',e=>console.error(e.message));
  let out='';proc.stdout.on('data',v=>out+=v);

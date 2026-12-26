@@ -268,7 +268,7 @@ async function checks(){
  return report;
 }
 
-const exe=process.env.ATLAS_BROWSER||path.join(process.env.ProgramFiles||'','Google','Chrome','Application','chrome.exe');
+const exe=require('./browser-path.cjs');
 const src=fs.readFileSync('office-map.html','utf8');
 const anchor='new ResizeObserver(draw).observe(canvas);update();';
 const guard='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:">';

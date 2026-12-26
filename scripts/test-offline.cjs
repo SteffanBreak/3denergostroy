@@ -1,7 +1,7 @@
 // Run the real self-contained HTML from disk with no web server or external data.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {spawnSync}=require('node:child_process'),{pathToFileURL}=require('node:url');
-const exe=process.env.ATLAS_BROWSER||path.join(process.env.ProgramFiles||'','Google','Chrome','Application','chrome.exe');
+const exe=require('./browser-path.cjs');
 const anchor='new ResizeObserver(draw).observe(canvas);update();';
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'atlas-copy-'));
 async function testOffline(){

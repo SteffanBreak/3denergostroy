@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {pathToFileURL}=require('node:url'),{spawnSync}=require('node:child_process');
 
 module.exports=function run(checks){
-const exe=process.env.ATLAS_BROWSER||path.join(process.env.ProgramFiles||'','Google','Chrome','Application','chrome.exe');
+const exe=require('./browser-path.cjs');
 const read=name=>fs.readFileSync(name,'utf8');
 const src=read('office-map.html'),directory=read('firebase-host/public/directory.mjs').replaceAll('export function','function');
 const anchor='new ResizeObserver(draw).observe(canvas);update();';
