@@ -50,6 +50,12 @@ require('./browser-probe.cjs')(function discovery(){
  clearSearch.click();
  check(suggestions.hidden&&query.value==='','Clear hides list');
  check(JSON.stringify(snapshotLayout(1))===initial,'Search mutated the layout');
+ const existing=siteById.get('303-Ф91');
+ choose(existing,true);
+ const two=[...root.querySelectorAll('.seat-printer>summary')].map(x=>x.textContent);
+ check(two.length===2&&two[0].includes('МФУ 1')&&two[1].includes('МФУ 2'),'Printer names on the same stand');
+ const names=search('МФУ').filter(b=>b.textContent.includes(existing.id)).map(b=>b.querySelector('span').textContent);
+ check(names.length===2&&names.every(n=>two.includes(n)),'MFP search and inspector disagree');
  // Added stands share the printer collection with freestanding devices.
  const stand=addSite({id:'printer-4-1',kind:'printer',floor:4,x:0,y:0,stand:true,profile:standProfile()});
  check(search('принтеры').length===printers,'Empty stand listed as a printer');
@@ -66,6 +72,9 @@ require('./browser-probe.cjs')(function discovery(){
  stand.customName='Тумба МФУ';
  const plain=printerResult(single.name);
  check(group(plain)==='Другие принтеры'&&plain.querySelector('span').textContent.startsWith('Принтер'),'Stand name overrides explicit printer type');
+ plain.click();
+ routeToggle.click();routeToggle.click();
+ check(selectedObject()===stand&&selectedUnit===single.id&&el('.seat-printer[open] summary')?.textContent.includes(single.name),'Restore a freestanding printer card after routing');
  // Focus the physical object, even when the same detailed scene is already
  // panned away or greatly magnified. Search must not undo a manual orbit.
  const at=id=>siteById.get(id),desk=at('513-03'),jack=at('513-Б1');

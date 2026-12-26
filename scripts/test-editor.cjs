@@ -120,7 +120,25 @@ function checksUI(){
  check(people.querySelectorAll('.atlas-list button').length===1,'staff search');people.close();
  publicationEditor();const sharing=root.querySelector('dialog[open]');
  const enabled=[...sharing.querySelectorAll('input[type=checkbox]')].find(x=>x.checked&&x.getAttribute('aria-label').includes('PRIVATE_CANARY'));
- check(enabled,'explicit directory selection');enabled.click();byText(sharing,'Применить к черновику').click();
+ check(enabled,'explicit directory selection');
+ {
+  const row=enabled.closest('.share-row'),search=sharing.querySelector('input[type=search]'),only=sharing.querySelector('select');
+  const [title,phone]=row.querySelectorAll('input:not([type=checkbox])');
+  const pair=[...sharing.querySelectorAll('.share-row input[type=checkbox]')].map(x=>x.getAttribute('aria-label')).filter(s=>s.includes('303-Ф91'));
+  check(pair.length===2&&pair[0].includes('МФУ 1')&&pair[1].includes('МФУ 2'),'printers on the same stand need different names');
+  const apply=byText(sharing,'Применить к черновику');
+  search.value='absent-xx-000';search.oninput();
+  check(row.hidden&&!sharing.querySelector('.share-empty').hidden,'empty selection hints');
+  sharing.querySelector('.share-empty button').click();
+  check(!search.value&&!row.hidden,'clear directory search');
+  only.value='off';only.onchange();
+  check(row.hidden,'unselected rows filter');
+  phone.value='90q';apply.click();
+  check(sharing.open&&!row.hidden&&document.activeElement===phone&&phone.getAttribute('aria-invalid')==='true'&&!other.profile.publicPhone,'focus invalid phone, leave draft alone');
+  phone.value='99';title.value=' ';apply.click();
+  check(document.activeElement===title&&title.getAttribute('aria-invalid')==='true'&&!phone.hasAttribute('aria-invalid'),'focus missing title');
+  enabled.click();apply.click();
+ }
  check(!JSON.stringify(staffPlans()).includes('Публичное имя')&&other.profile.employee==='PRIVATE_CANARY','withdraw without touching private name');
  other.profile.publicTitle='Тестовый контакт';other.profile.publicPhone='2345';
  choose(other,true);const nameField=el('.inspector [data-record=employee]');

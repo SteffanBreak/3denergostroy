@@ -1441,7 +1441,7 @@ function standCard(panel,o){
   const printers=o.profile.devices.filter(d=>d.type==='printer');
   function refresh(){stationMeshes.delete(o);refreshTerms();renderInspector()}
   for(const d of printers){
-    const type=d.printerKind||(originalSeats.get(o.id)?.name?.includes('МФУ')?'МФУ':'Принтер');
+    const type=deviceLabel(o,d);
     const box=dom('details',null,'seat-printer');
     box.append(dom('summary',[type,d.name].filter(Boolean).join(' · ')));
     box.open=printers.length===1||selectedUnit===d.id;
@@ -2053,8 +2053,7 @@ function suggestObjects(value){
       if(o.kind==='printer'&&!isStand(o))results.push({o,print:true});
       else for(const d of o.profile?.devices||[])if(d.type==='printer')results.push({o,d,print:true});
     }
-    const label=({o,d})=>(d||o).printerKind||[customName(o),d?.name,o.model,d?.model].filter(Boolean).join(' ');
-    const priority=r=>q.startsWith('мфу')&&!/мфу|mfp/i.test(label(r))?1:0;
+    const priority=({o,d})=>q.startsWith('мфу')&&printerKind(o,d)!=='МФУ'?1:0;
     if(results.some(r=>!priority(r)))for(const r of results)r.otherPrinter=!!priority(r);
     results.sort((a,b)=>priority(a)-priority(b)||Number(b.o.floor===state.floor)-Number(a.o.floor===state.floor)||a.o.floor-b.o.floor||
       roomLabel(locationRoom(a.o)).localeCompare(roomLabel(locationRoom(b.o)),'ru',{numeric:true}));
@@ -2143,11 +2142,17 @@ function action(label,run,cls){
 function field(parent,text,input){
   const label=dom('label',null,'stack');label.append(document.createTextNode(text),input);parent.append(label);return label;
 }
-function deviceTitle(s,d){
-  const peers=s.profile.devices.filter(item=>item.type===d.type),index=peers.indexOf(d)+1;
-  const type=d.type==='printer'&&d.printerKind||catalog[d.type].name;
-  return type+(peers.length>1?' '+index:'')+(d.name?' · '+d.name:'');
+function printerKind(s,d=s){
+  // Older printer records have no explicit type, only a name or model.
+  if(d.printerKind)return d.printerKind;
+  return /мфу|mfp/i.test([customName(s),d.name,s.model,d.model].join(' '))?'МФУ':'Принтер';
 }
+function deviceLabel(s,d){
+  const peers=s.profile.devices.filter(item=>item.type===d.type),index=peers.indexOf(d)+1;
+  const type=d.type==='printer'?printerKind(s,d):catalog[d.type].name;
+  return type+(peers.length>1?' '+index:'');
+}
+function deviceTitle(s,d){return deviceLabel(s,d)+(d.name?' · '+d.name:'')}
 // Plan against a copy, so a failed placement never alters the desk.
 function arrangeEquipment(profile,items){
   const rank=['monitor','keyboard','laptop','printer','phone','mouse','mobile','headphones','tower','ups'];
@@ -5749,7 +5754,7 @@ function closeJourney(){
   if(cleanView!==view.cleanView)cleanButton.click();
   root.classList.remove('folded');reopen.hidden=true;
   update();
-  if(selectedObject()?.kind==='seat'){selectedUnit=view.unit;seatView=view.tab;renderInspector()}
+  if(view.unit||selectedObject()?.kind==='seat'){selectedUnit=view.unit;seatView=view.tab;renderInspector()}
   el('.inspector').scrollTop=view.scroll;
   if(view.folded&&selectedObject())foldPanel();
   save();
@@ -7860,47 +7865,88 @@ function peopleList(saved=lastLists.people,task=''){
 }
 function publicationEditor(){
  const dlg=toolDialog('Подготовка справочника'),q=dom('input'),list=dom('div',null,'share-list'),note=dom('p');
- dlg.classList.add('wide-tools');q.type='search';
- dlg.append(dom('p','Отметьте разрешённые записи и проверьте текст. Имя и добавочный можно сократить или заменить. Снятая отметка удалит запись при следующей публикации. Для публикации сначала сохраните карту.'));
- field(dlg,'Найти по этажу, месту, имени или принтеру',q);
+ dlg.classList.add('wide-tools','share-editor');q.type='search';q.placeholder='Кабинет, имя или принтер';
+ const filters=dom('div',null,'share-filters'),scope=dom('select'),empty=dom('div',null,'share-empty'),bar=dom('div',null,'share-bar');
  const entries=[];
+ const alert=dom('p',null,'share-error');alert.id='share-error';alert.setAttribute('role','alert');
+ dlg.append(dom('p','Отметьте разрешённые записи. Проверьте, что увидят сотрудники. Снимите отметку, чтобы убрать запись при следующей публикации. После проверки сохраните карту.'),filters);
+ field(filters,'Поиск',q);field(filters,'Показать',scope);
+ for(const [value,label] of [['all','Все записи'],['on','Выбранные'],['off','Без отметки']])scope.add(new Option(label,value));
+ empty.append(dom('p','Совпадений нет. Можно изменить запрос или показать все записи.'),action('Сбросить фильтры',()=>{reset();q.focus()}));
  function add(o,d,person){
-  const r=locationRoom(o),source=person?d.employee:(d.customName||d.name||d.model);
-  const caption=[person?'Сотрудник':'Принтер',o.floor+' этаж',roomLabel(r),objectTitle(o),source].filter(Boolean).join(' · ');
+  const r=locationRoom(o),source=person?d.employee:(d.name||d.model);
+  const kind=person?'Сотрудник':d===o?printerKind(o):deviceLabel(o,d);
+  const caption=[kind,o.floor+' этаж',roomLabel(r),objectTitle(o),source].filter(Boolean).join(' · ');
   const row=dom('div',null,'share-row'),on=dom('input'),title=dom('input'),phone=dom('input');
   on.type='checkbox';on.checked=!!d.publicTitle?.trim();on.setAttribute('aria-label','Показывать · '+caption);
   title.value=d.publicTitle||(person?source||'':'');title.placeholder=person?'Открытое имя':'Понятное название принтера';title.maxLength=90;
   phone.value=person?(on.checked?d.publicPhone||'':extensionOf(d)):'';phone.placeholder='Не показывать номер';phone.maxLength=8;
   const label=dom('label');label.append(on,document.createTextNode(caption));row.append(label);
   field(row,person?'Имя для сотрудников':'Название для сотрудников',title);
-  if(person)field(row,'Добавочный',phone);
-  const toggle=()=>{title.disabled=phone.disabled=!on.checked;count()};
-  on.onchange=toggle;title.disabled=phone.disabled=!on.checked;
+  if(person){phone.inputMode='numeric';field(row,'Добавочный',phone)}
+  on.onchange=()=>{
+   title.disabled=phone.disabled=!on.checked;clearError();refresh();
+   if(row.hidden){
+    const next=entries.slice(entries.findIndex(e=>e.on===on)+1).find(e=>!e.row.hidden);
+    (next?.on||entries.findLast(e=>!e.row.hidden)?.on||scope).focus();
+   }
+  };
+  title.disabled=phone.disabled=!on.checked;
+  title.oninput=phone.oninput=clearError;
   entries.push({row,caption,on,title,phone,d,person});list.append(row);
  }
  for(const o of [...seats(),...floorPrinters()]){
   if(o.kind==='seat'&&!isStand(o)&&(o.profile.employee||o.profile.publicTitle))add(o,o.profile,true);
   for(const d of o.profile?.devices||[o])if(d.type==='printer'||d.kind==='printer')add(o,d,false);
  }
- function count(){note.textContent='Выбрано для справочника: '+entries.filter(e=>e.on.checked).length+' из '+entries.length}
+ function refresh(){
+  const words=normalizeSearch(q.value).split(' ');
+  let shown=0,checked=0;
+  for(const e of entries){
+   const text=normalizeSearch([e.caption,e.title.value,e.phone.value].join(' '));
+   if(e.on.checked)checked++;
+   e.row.hidden=(scope.value!=='all'&&e.on.checked!==(scope.value==='on'))||!words.every(w=>text.includes(w));
+   if(!e.row.hidden)shown++;
+  }
+  note.textContent='Выбрано '+checked+' из '+entries.length+(shown!==entries.length?' · В списке '+shown:'');
+  empty.hidden=!!shown||!entries.length;
+ }
+ function reset(){q.value='';scope.value='all';refresh()}
+ function clearError(){
+  const invalid=list.querySelector('[aria-invalid=true]');
+  invalid?.removeAttribute('aria-invalid');invalid?.removeAttribute('aria-describedby');alert.remove();
+ }
  const snapshot=()=>JSON.stringify(entries.map(e=>[e.on.checked,e.title.value,e.phone.value])),initial=snapshot();
  const close=()=>{if(snapshot()===initial)dlg.close();else askAtlas('Закрыть без применения изменений справочника?',()=>dlg.close())};
  dlg.querySelector('.atlas-top button').onclick=close;dlg.oncancel=e=>{e.preventDefault();close()};
  note.setAttribute('role','status');
- q.oninput=()=>{for(const e of entries)e.row.hidden=![e.caption,e.title.value,e.phone.value].join(' ').toLowerCase().includes(q.value.toLowerCase().trim())};
- count();dlg.append(note,action('Применить к черновику',()=>{
+ q.oninput=scope.onchange=()=>{refresh();list.scrollTop=0};
+ refresh();const apply=action('Применить к черновику',()=>{
   if(!editing)return;
+  clearError();
   const bad=entries.find(e=>e.on.checked&&(!e.title.value.trim()||e.title.value.trim().length>90||e.phone.value.trim()&&!/^\d{2,8}$/.test(e.phone.value.trim())));
-  if(bad){q.value='';q.oninput();bad.row.scrollIntoView({block:'center'});note.textContent='Проверьте название и добавочный номер из 2–8 цифр. Номер можно оставить пустым.';bad.title.focus();return}
+  if(bad){
+   if(bad.row.hidden)reset();
+   const label=bad.title.value.trim(),invalid=!label||label.length>90?bad.title:bad.phone;
+   bad.row.append(alert);
+   alert.textContent=invalid===bad.phone?'Укажите от 2 до 8 цифр или оставьте поле пустым.':
+    bad.person?'Укажите имя длиной до 90 знаков.':'Укажите название принтера длиной до 90 знаков.';
+   invalid.setAttribute('aria-invalid','true');invalid.setAttribute('aria-describedby',alert.id);
+   bad.row.scrollIntoView({block:'center'});invalid.focus({preventScroll:true});return;
+  }
   for(const e of entries){
    if(!e.on.checked&&!e.d.publicTitle)continue;
    e.d.publicTitle=e.on.checked?e.title.value.trim():'';
    if(e.person)e.d.publicPhone=e.on.checked?e.phone.value.trim():'';
   }
   dlg.close();renderInspector();status('Состав подготовлен. Сохраните карту, затем откройте справочник для проверки и публикации.');
- }));const apply=dlg.lastElementChild;apply.classList.add('primary-action');dlg.applyDraft=()=>apply.click();
- if(!entries.length)list.append(dom('p','Пока нет записей. Заполните ФИО в карточке места или добавьте принтер.'));
- dlg.append(list);q.focus();
+ },'primary-action');
+ dlg.applyDraft=()=>apply.click();
+ if(!entries.length){
+  filters.hidden=bar.hidden=true;apply.disabled=true;
+  list.append(dom('p','Пока нет записей. Заполните ФИО в карточке места или добавьте принтер.'));
+ }
+ bar.append(note,apply);dlg.append(list,empty,bar);q.focus();
 }
 function publicationChanges(dlg,old,next){
  const rows=plans=>plans.flatMap(f=>f.places.map(p=>JSON.stringify([f.floor,p.roomId,p.kind,p.title,p.room,p.hint,p.department,p.phone,p.sign].map(v=>String(v||'').trim().slice(0,90)))));
@@ -8845,7 +8891,7 @@ function registry(saved=lastLists.registry){
    const text=normalizeSearch(q.value),words=text.split(' '),exact=exactNetworkQuery(text);
    function matches(row){
     if(!exact){
-     const values=normalizeSearch(row.values.join(' '));
+     const values=normalizeSearch(row.values.concat(row.d.printerKind).join(' '));
      return words.every(w=>values.includes(w));
     }
     if(row.links.some(({o,p})=>exact.blocks?.has(o)||exact.ports?.has(p)))return true;
@@ -8871,7 +8917,8 @@ function registry(saved=lastLists.registry){
     th.append(action(columns[i]+(sorted?dir.value?' ↓':' ↑':''),()=>{dir.value=sorted&&!dir.value?'desc':'';order.value=String(i);refresh();head.querySelector('[aria-sort] button')?.focus()}));h.append(th);
    }
    for(const r of shown){
-    const tr=dom('tr'),b=action(r.values[4],()=>{
+    const label=r.type==='printer'&&r.o.kind!=='stock'?(r.d===r.o?printerKind(r.o):deviceLabel(r.o,r.d)):r.values[4];
+    const tr=dom('tr'),b=action(label,()=>{
      if(r.o.kind==='stock'){
       stockCard(r.d,item=>{
        if(!dlg.open)return;
@@ -8882,7 +8929,7 @@ function registry(saved=lastLists.registry){
      }
      listJump(dlg,'registry',controls,list,b,()=>showInventoryRecord(r.o,r.d,r.legacy));
     });
-    b.setAttribute('aria-label',[r.values[4],r.values[2],r.values[5],r.values[8]].filter(Boolean).join(' · '));
+    b.setAttribute('aria-label',[label,r.values[2],r.values[5],r.values[8]].filter(Boolean).join(' · '));
     tr.onclick=e=>{if(!b.contains(e.target)&&!window.getSelection()?.toString())b.click()};
     for(const i of keys){
      const td=dom('td'),v=value(r,i);td.dataset.label=columns[i];
@@ -11171,6 +11218,29 @@ toolsStyle.textContent+=`
  & button{min-height:42px;border-radius:9px}
  & .login-submit{background:#1758b6;color:white}
  & [aria-invalid=true]{border-color:var(--error)}
+}
+#office-atlas[data-theme][data-design] dialog.share-editor{
+ scroll-padding-bottom:94px;
+ & .share-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(150px,22%);gap:10px;align-items:end}
+ & .share-filters .stack,& .share-row .stack{margin:0;min-width:0}
+ & .share-filters :is(input,select),& .share-row .stack input{width:100%;min-width:0}
+ & .share-list{max-height:none;overflow:visible;margin-top:12px}
+ & .share-row:not([hidden]){border-top:1px solid var(--line);border-bottom:none;align-items:center;padding:12px 9px;overflow-wrap:anywhere}
+ & .share-row:has(:checked){background:color-mix(in srgb,var(--accent) 7%,transparent)}
+ & .share-row>label:first-child{min-height:42px;margin:0;color:var(--ink);line-height:1.45}
+ & .share-row:has([aria-invalid=true]){outline:1px solid var(--error);outline-offset:-2px}
+ & .share-error{grid-column:1/-1;color:var(--error);font-weight:600;margin:0}
+ & .share-empty{padding:12px 10px 22px;text-align:center}
+ & .share-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;z-index:3;position:sticky;bottom:calc(-1 * var(--pad));padding:12px var(--pad);margin:0 calc(-1 * var(--pad)) calc(-1 * var(--pad));border-top:1px solid var(--line);background:var(--sheet)}
+ & .share-bar p{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+ @media(max-width:700px){
+  & .share-filters{grid-template-columns:minmax(0,1fr)}
+  & .share-bar{padding-block:8px;gap:5px}
+  & .share-bar>*{width:100%;text-align:center}
+  & .share-bar p{font-size:13px}
+  & .share-row:not([hidden]){gap:6px}
+ }
+ @media(max-height:465px){& .share-bar{position:static}}
 }
 /* A single floor selector, a short map toolbar and contextual search results. */
 #office-atlas[data-theme][data-design]{
