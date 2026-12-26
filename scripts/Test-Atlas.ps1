@@ -21,6 +21,7 @@ try {
   Run-Node scripts/test-signs.cjs
   Run-Node scripts/test-routes.cjs
   Run-Node scripts/test-wayfinding.cjs
+  Run-Node scripts/test-staff.cjs
   Run-Node scripts/test-editor.cjs
   Run-Node scripts/test-inventory.cjs
   Run-Node scripts/test-interface.cjs

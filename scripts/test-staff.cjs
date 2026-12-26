@@ -1,0 +1,96 @@
+// Run the actual employee layout, viewport and keyboard handlers without a server.
+'use strict';
+const fs=require('node:fs'),run=require('./browser-probe.cjs');
+const css=['site','directory'].map(name=>fs.readFileSync('firebase-host/public/'+name+'.css','utf8')).join('\n');
+function staff(css){
+ const errors=[],check=(v,msg)=>{if(!v)errors.push(msg)};
+ const plans=staffPlans(),floor=n=>plans.find(f=>f.floor===n);
+ const room=id=>plans.flatMap(f=>f.places).find(p=>p.roomId===id&&p.kind==='room');
+ const destination=floor(5).places.find(p=>p.room==='513'),departure=floor(3).places.find(p=>p.room==='301');
+ floor(5).places.push({...room('5-r23'),kind:'person',title:'Тестовый сотрудник',department:'Административно-хозяйственный отдел',phone:'1234'});
+ floor(3).places.push({...room('3-r17'),kind:'printer',title:'МФУ у стеклянной перегородки'});
+ const original=JSON.stringify(plans);
+ const by=(e,t)=>[...e.querySelectorAll('button')].find(b=>b.textContent===t);
+ const box=e=>e.getBoundingClientRect();
+ function open(w,h,id='',data=plans){
+  const frame=document.createElement('iframe');frame.width=w;frame.height=h;document.body.append(frame);
+  const win=frame.contentWindow,doc=win.document,s=doc.createElement('script'),style=doc.createElement('style');
+  s.textContent=[directoryData,between,showDirectory].join('\n');style.textContent=css;doc.head.append(style,s);
+  doc.body.innerHTML='<section id="workspace"><header><strong>Энергострой</strong><span>Сотрудник</span><button id="logout">Выйти</button></header><section id="staff"></section></section>';
+  const view=doc.querySelector('#staff'),origin='https://test.invalid';
+  const qr=new URL(origin+'/#room='+encodeURIComponent(id));
+  // Match the host: the login input stays focused until the directory is mounted.
+  const gate=doc.createElement('input'),mount=view.parentNode,tasks=[],defer=win.queueMicrotask;
+  view.remove();doc.body.append(gate);gate.focus();win.queueMicrotask=fn=>tasks.push(fn);
+  try{win.showDirectory(view,data,'Обновлено 01.01.2026, 12:00:00',{origin,room:new URLSearchParams(qr.hash.slice(1)).get('room')})}
+  catch(e){frame.remove();throw e}
+  mount.append(view);gate.hidden=true;win.queueMicrotask=defer;for(const fn of tasks)fn();gate.remove();
+  const get=sel=>view.querySelector(sel),q=get('input'),list=get('.way-list'),info=get('.way-info');
+  const search=value=>{q.value=value;q.dispatchEvent(new Event('input'));return list.firstElementChild};
+  const key=(key,extra={})=>doc.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true,...extra}));
+  const click=b=>{b.focus();b.click()};
+  const from=value=>{const el=info.querySelector('select');el.focus();el.value=value;el.onchange()};
+  check(doc.documentElement.scrollWidth<=w+1&&view.scrollWidth<=w+1,'wide page '+w);
+  return {view,doc,q,list,info,search,key,click,from,get,close:()=>frame.remove()};
+ }
+ for(const [w,h] of [[320,568],[390,844],[568,320],[640,360],[761,390],[768,800],[844,390],[1024,600],[1440,900]]){
+  const app=open(w,h),{view,doc,q,list,info,search,key,click,from,get}=app;
+  check(box(list).height>=66&&box(list).top+66<=h,'results unreachable '+w);
+  check(search('каб. 511').textContent.includes('512')&&search('кабинет №512').textContent.includes('511'),'door sign '+w);
+  search('313');check(list.textContent.includes('стеклянной')&&list.textContent.includes('Угловая часть'),'313 '+w);
+  search('323');check(list.textContent.includes('304')&&list.textContent.includes('310'),'323 '+w);
+  click(search('1234'));check(get('a')?.getAttribute('href')==='tel:1234','extension '+w);
+  click(by(info,'← К поиску'));check(q.value==='1234'&&doc.activeElement===q,'return to query '+w);
+  search('513');click(by(view,'5 этаж'));
+  check(doc.activeElement===by(view,'5 этаж'),'focus after floor change '+w);
+  q.focus();key('ArrowDown');check(doc.activeElement===list.firstElementChild,'arrow navigation '+w);
+  doc.activeElement.click();check(view.contains(doc.activeElement),'focus after selection '+w);
+  key('Escape');check(!get('polyline')&&view.classList.contains('has-place'),'close route '+w);
+  key('Escape');check(doc.activeElement===q&&!view.classList.contains('has-place'),'return focus '+w);
+  click(search('513'));from(departure.roomId);
+  const legs=()=>get('.way-legs'),steps=()=>info.querySelector('span:last-of-type');
+  check(legs()&&get('polyline')&&steps().textContent.includes('Поднимитесь на 5 этаж'),'departure '+w);
+  check(list.firstElementChild?.textContent.includes('513'),'route dropped floor filter '+w);
+  check(box(steps()).bottom<=box(info).bottom+1&&box(legs()).top>=box(info).top-1,'route guidance clipped '+w);
+  check(box(get('.way-map .way-buttons')).bottom<=h+1,'clipped zoom controls '+w);
+  const note=info.querySelector('textarea');note.value='Описание неточности';note.dispatchEvent(new Event('input'));
+  click(legs().lastElementChild);
+  check(info.querySelector('textarea').value===note.value,'message lost on next floor '+w);
+  check(doc.activeElement===legs().lastElementChild&&!steps().textContent.includes('Поднимитесь')&&get('polyline'),'arrival or lost focus '+w);
+  key('k',{code:'KeyK',ctrlKey:true});check(doc.activeElement===q&&q.value==='513','keyboard return '+w);
+  click(search('512'));check(!info.querySelector('textarea').value,'wrong contact feedback '+w);
+  app.close();
+ }
+ for(const [id,hint] of [['3-r17','стеклянной'],['3-r24','Угловая часть'],['3-r6','304'],['3-r21','310'],['5-r23','На двери 511']]){
+  const app=open(390,844,id);
+  check(app.info.textContent.includes(hint),'wrong deep link '+id);
+  check(app.doc.activeElement===app.info,'lost keyboard focus after QR login '+id);
+  if(id==='3-r24')check(!app.get('polyline')&&!app.info.textContent.includes('МФУ')&&app.info.textContent.includes('не подтверждён'),'unverified corner or wrong printer');
+  app.close();
+ }
+ const stale=open(320,568,'3-r999');
+ check(stale.view.querySelector('aside').textContent.includes('Ссылка устарела')&&!stale.get('polyline'),'stale link hidden below results');
+ stale.search('каб. 313');check(!stale.view.textContent.includes('Ссылка устарела'),'stale warning remained after search');
+ stale.close();
+ const legacy=structuredClone(plans);
+ for(const f of legacy){
+  delete f.links;delete f.via;
+  for(const p of f.places){delete p.roomId;delete p.hint;delete p.sign}
+ }
+ const old=open(1024,700,destination.roomId,legacy);
+ check(old.info.textContent.includes('513')&&old.get('polyline'),'legacy room link');
+ old.close();
+ const ambiguous=structuredClone(plans);
+ ambiguous.flatMap(f=>f.places).find(p=>p.roomId==='3-r24').roomId='3-r17';
+ for(const bad of [[],[{floor:3}],[...plans,plans[0]],plans.map(f=>({...f,outline:[]})),plans.map(f=>({...f,lift:[null,0]})),ambiguous]){
+  try{
+   const failed=open(390,844,'3-r17',bad);
+   check(!failed.get('svg')&&failed.view.textContent.includes('ИТ'),'invalid plan not explained');
+   failed.close();
+  }catch(e){check(e.message.includes('ИТ'),'technical exception instead of directory error')}
+ }
+ check(JSON.stringify(plans)===original,'source publication modified');
+ return {errors};
+}
+// The shared browser probe serializes the function. Embed local CSS for the isolated frames.
+run(`()=>(${staff})(${JSON.stringify(css)})`);

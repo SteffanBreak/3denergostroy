@@ -63,3 +63,37 @@
  .directory .way-map .way-buttons button{font-size:13px;padding:6px;flex:auto}
  .directory .way-info button{font-size:14px}
 }
+/* A landscape phone has room for two columns, but little vertical space. */
+@media(min-width:761px) and (max-height:590px){
+ .directory{gap:8px;padding:8px;grid-template-columns:clamp(300px,39vw,350px) minmax(0,1fr)}
+ .directory aside,.directory .way-map{padding:8px;gap:6px;overflow:auto}
+ .directory aside .way-buttons button{padding:6px}
+ .directory .way-list{flex:1 0 84px}
+ .directory .way-map svg{min-height:80px}
+ .directory .way-info select{max-width:clamp(140px,calc(100vw - 620px),165px);min-height:40px}
+ .directory .way-map .way-buttons button{font-size:13px;padding:6px;flex:auto}
+ .directory .way-info{max-height:38dvh;flex:none;gap:6px;font-size:14px}
+ .directory .way-info strong{font-size:18px}
+ .directory .way-info button{font-size:14px;padding:6px}
+}
+/* Short screens keep the search field and the map controls in view. */
+@media(max-height:460px){
+ .directory aside h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(100%)}
+}
+@media(max-width:760px) and (max-height:460px){
+ .directory{padding:4px}
+ .directory aside,.directory .way-map{padding:6px;gap:4px}
+ .directory.has-place .way-map{min-height:0;gap:4px}
+ .directory.has-place .way-info{gap:4px 6px;max-height:40dvh}
+ .directory .way-info select{max-width:min(100%,225px);min-height:40px}
+ .directory .way-map svg{min-height:60px}
+}
+@media(max-width:375px){
+ .directory aside .way-buttons button{font-size:13px;padding:6px 4px}
+ .directory .way-map .way-buttons button{padding:4px 2px;min-width:0;flex:1}
+ .directory.has-place .way-info{gap:6px;max-height:44dvh}
+}
+@media(max-width:375px),(max-width:760px) and (max-height:460px){
+ .directory.has-place .way-info strong{font-size:16px}
+ .directory.has-place .way-info button{padding:6px}
+}

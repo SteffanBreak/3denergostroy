@@ -6642,7 +6642,7 @@ function offlineDirectory(data){
  dlg.style.cssText='width:min(1400px,96vw);max-width:96vw;height:92dvh;max-height:92dvh;display:flex;flex-direction:column';
  const host=dom('div');host.style.cssText='flex:1;min-height:0;display:flex';
  const shadow=host.attachShadow({mode:'open'}),view=dom('div'),css=dom('style');
- css.textContent=':host{font:16px/1.5 "Segoe UI",sans-serif}*{box-sizing:border-box}button,input{font:inherit;border:1px solid;border-radius:12px;padding:10px}button{cursor:pointer}:focus-visible{outline:2px solid #1686de}'+"#workspace>header{background:#fff;color:#152940}\n#logout,.directory button,#preview>button{background:white;color:#1b405e;border:1px solid #c8d6e5;min-height:44px;padding:8px 14px}\n#preview{width:min(96vw,1440px);height:94dvh;border:0;border-radius:20px;background:#eff4fa;color:#152940;overflow:auto}\n#preview::backdrop{background:#0d2038aa}\n#preview[open]{display:flex;flex-direction:column;gap:12px}\n#preview>button{align-self:flex-end}\n.directory{color-scheme:light;color:#152940;background:#eff4fa;display:grid;grid-template-columns:minmax(290px,350px) minmax(0,1fr);flex:1;min-height:0;gap:18px;padding:18px}\n.directory aside,.way-map{background:white;border:1px solid #d5e0ed;border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:12px;min-height:0;min-width:0}\n.directory h2{margin:0;font-size:23px}\n.directory input{background:#f5f8fc;border-color:#94acc1;color:#172e47;width:100%}\n.way-buttons,.way-info{display:flex;flex-wrap:wrap;gap:7px;align-items:center}\n.directory button[aria-pressed=true]{background:#1058c8;color:white;border-color:#1058c8}\n.directory button:hover{border-color:#1058c8;box-shadow:0 0 0 1px #1058c8}\n.directory small{display:block;color:#50657b;letter-spacing:normal;font-weight:400}\n.directory [aria-pressed=true] small{color:white}\n.way-list{overflow:auto;min-height:0;flex:1;padding:4px;scrollbar-gutter:stable}\n.way-list button{display:block;text-align:left;width:100%;margin-bottom:6px;overflow-wrap:anywhere}\n.way-info strong{font-size:20px;overflow-wrap:anywhere}\n.way-info span{color:#405872}\n.way-info a{color:#1058c8;padding:10px}\n.way-map svg{background:#f1f6fc;flex:1;width:100%;min-height:180px;border-radius:14px;touch-action:none}\n.way-pin{cursor:pointer}\n.way-pin:hover rect{fill:#1058c8}\n.directory button:focus-visible,.directory input:focus-visible,.directory select:focus-visible,.directory summary:focus-visible{outline:3px solid #1559ba;outline-offset:2px}\n.directory .way-buttons button:disabled{opacity:.55;cursor:default}\n.directory small button{display:block;margin-top:8px}\n.directory .way-info:focus{outline:none}\n.directory .way-info textarea{font-size:16px;min-height:84px;resize:vertical}\n.directory .way-info a{font-weight:600}\n.directory .way-list button{line-height:1.4;padding:12px}\n.directory .way-list button small{margin-top:3px}\n.directory .way-map,.directory aside{border-radius:14px}\n.directory .way-map svg{border:1px solid #d5e0ed}\n@media(max-width:760px){\n .directory{display:block;overflow:auto;padding:8px}\n .directory aside,.way-map{padding:12px;gap:8px}\n .way-list{flex:none;max-height:34dvh}\n .way-map{margin-top:10px;min-height:80dvh}\n .directory button{padding:8px 10px;font-size:14px}\n #workspace>header{font-size:14px;padding:6px 10px}\n}\n.directory [hidden]{display:none!important}\n.directory .way-buttons{gap:5px}\n.directory aside .way-buttons button{padding:7px 10px;font-size:14px;flex:auto}\n.directory textarea{width:100%;padding:10px;font:inherit;border:1px solid #8a9eb2;border-radius:10px}\n.way-info{align-items:center;gap:8px 14px;max-height:34dvh;overflow:auto}\n.way-info strong{font-size:22px}\n.directory .way-info>*{min-width:0;max-width:100%;overflow-wrap:anywhere}\n.directory .way-info select{max-width:min(100%,360px);text-overflow:ellipsis}\n.way-legs{display:flex;gap:6px}\n.way-legs [aria-pressed=true]{background:#194970;color:white}\n.way-info select{font:inherit;padding:7px 10px;border:1px solid #8a9eb2;border-radius:10px;background:white;color:#18324c}\n.way-info summary{cursor:pointer;color:#114f95;padding:9px 0}\n.way-info details[open]{width:100%}\n.directory .way-map svg{min-height:145px}\n@media(max-width:760px){\n .directory.has-place aside{display:none}\n .directory.has-place .way-map{margin:0;height:100%;min-height:370px;gap:6px}\n .directory.has-place .way-info{font-size:15px;max-height:38dvh}\n .directory.has-place .way-info strong{font-size:18px}\n .directory:not(.has-place) aside{min-height:100%}\n .directory .way-list{flex:1;max-height:52dvh}\n .directory .way-map .way-buttons button{font-size:13px;padding:6px;flex:auto}\n .directory .way-info button{font-size:14px}\n}";
+ css.textContent=':host{font:16px/1.5 "Segoe UI",sans-serif}*{box-sizing:border-box}button,input{font:inherit;border:1px solid;border-radius:12px;padding:10px}button{cursor:pointer}:focus-visible{outline:2px solid #1686de}'+"#workspace>header{background:#fff;color:#152940}\n#logout,.directory button,#preview>button{background:white;color:#1b405e;border:1px solid #c8d6e5;min-height:44px;padding:8px 14px}\n#preview{width:min(96vw,1440px);height:94dvh;border:0;border-radius:20px;background:#eff4fa;color:#152940;overflow:auto}\n#preview::backdrop{background:#0d2038aa}\n#preview[open]{display:flex;flex-direction:column;gap:12px}\n#preview>button{align-self:flex-end}\n.directory{color-scheme:light;color:#152940;background:#eff4fa;display:grid;grid-template-columns:minmax(290px,350px) minmax(0,1fr);flex:1;min-height:0;gap:18px;padding:18px}\n.directory aside,.way-map{background:white;border:1px solid #d5e0ed;border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:12px;min-height:0;min-width:0}\n.directory h2{margin:0;font-size:23px}\n.directory input{background:#f5f8fc;border-color:#94acc1;color:#172e47;width:100%}\n.way-buttons,.way-info{display:flex;flex-wrap:wrap;gap:7px;align-items:center}\n.directory button[aria-pressed=true]{background:#1058c8;color:white;border-color:#1058c8}\n.directory button:hover{border-color:#1058c8;box-shadow:0 0 0 1px #1058c8}\n.directory small{display:block;color:#50657b;letter-spacing:normal;font-weight:400}\n.directory [aria-pressed=true] small{color:white}\n.way-list{overflow:auto;min-height:0;flex:1;padding:4px;scrollbar-gutter:stable}\n.way-list button{display:block;text-align:left;width:100%;margin-bottom:6px;overflow-wrap:anywhere}\n.way-info strong{font-size:20px;overflow-wrap:anywhere}\n.way-info span{color:#405872}\n.way-info a{color:#1058c8;padding:10px}\n.way-map svg{background:#f1f6fc;flex:1;width:100%;min-height:180px;border-radius:14px;touch-action:none}\n.way-pin{cursor:pointer}\n.way-pin:hover rect{fill:#1058c8}\n.directory button:focus-visible,.directory input:focus-visible,.directory select:focus-visible,.directory summary:focus-visible{outline:3px solid #1559ba;outline-offset:2px}\n.directory .way-buttons button:disabled{opacity:.55;cursor:default}\n.directory small button{display:block;margin-top:8px}\n.directory .way-info:focus{outline:none}\n.directory .way-info textarea{font-size:16px;min-height:84px;resize:vertical}\n.directory .way-info a{font-weight:600}\n.directory .way-list button{line-height:1.4;padding:12px}\n.directory .way-list button small{margin-top:3px}\n.directory .way-map,.directory aside{border-radius:14px}\n.directory .way-map svg{border:1px solid #d5e0ed}\n@media(max-width:760px){\n .directory{display:block;overflow:auto;padding:8px}\n .directory aside,.way-map{padding:12px;gap:8px}\n .way-list{flex:none;max-height:34dvh}\n .way-map{margin-top:10px;min-height:80dvh}\n .directory button{padding:8px 10px;font-size:14px}\n #workspace>header{font-size:14px;padding:6px 10px}\n}\n.directory [hidden]{display:none!important}\n.directory .way-buttons{gap:5px}\n.directory aside .way-buttons button{padding:7px 10px;font-size:14px;flex:auto}\n.directory textarea{width:100%;padding:10px;font:inherit;border:1px solid #8a9eb2;border-radius:10px}\n.way-info{align-items:center;gap:8px 14px;max-height:34dvh;overflow:auto}\n.way-info strong{font-size:22px}\n.directory .way-info>*{min-width:0;max-width:100%;overflow-wrap:anywhere}\n.directory .way-info select{max-width:min(100%,360px);text-overflow:ellipsis}\n.way-legs{display:flex;gap:6px}\n.way-legs [aria-pressed=true]{background:#194970;color:white}\n.way-info select{font:inherit;padding:7px 10px;border:1px solid #8a9eb2;border-radius:10px;background:white;color:#18324c}\n.way-info summary{cursor:pointer;color:#114f95;padding:9px 0}\n.way-info details[open]{width:100%}\n.directory .way-map svg{min-height:145px}\n@media(max-width:760px){\n .directory.has-place aside{display:none}\n .directory.has-place .way-map{margin:0;height:100%;min-height:370px;gap:6px}\n .directory.has-place .way-info{font-size:15px;max-height:38dvh}\n .directory.has-place .way-info strong{font-size:18px}\n .directory:not(.has-place) aside{min-height:100%}\n .directory .way-list{flex:1;max-height:52dvh}\n .directory .way-map .way-buttons button{font-size:13px;padding:6px;flex:auto}\n .directory .way-info button{font-size:14px}\n}\n/* A landscape phone has room for two columns, but little vertical space. */\n@media(min-width:761px) and (max-height:590px){\n .directory{gap:8px;padding:8px;grid-template-columns:clamp(300px,39vw,350px) minmax(0,1fr)}\n .directory aside,.directory .way-map{padding:8px;gap:6px;overflow:auto}\n .directory aside .way-buttons button{padding:6px}\n .directory .way-list{flex:1 0 84px}\n .directory .way-map svg{min-height:80px}\n .directory .way-info select{max-width:clamp(140px,calc(100vw - 620px),165px);min-height:40px}\n .directory .way-map .way-buttons button{font-size:13px;padding:6px;flex:auto}\n .directory .way-info{max-height:38dvh;flex:none;gap:6px;font-size:14px}\n .directory .way-info strong{font-size:18px}\n .directory .way-info button{font-size:14px;padding:6px}\n}\n/* Short screens keep the search field and the map controls in view. */\n@media(max-height:460px){\n .directory aside h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(100%)}\n}\n@media(max-width:760px) and (max-height:460px){\n .directory{padding:4px}\n .directory aside,.directory .way-map{padding:6px;gap:4px}\n .directory.has-place .way-map{min-height:0;gap:4px}\n .directory.has-place .way-info{gap:4px 6px;max-height:40dvh}\n .directory .way-info select{max-width:min(100%,225px);min-height:40px}\n .directory .way-map svg{min-height:60px}\n}\n@media(max-width:375px){\n .directory aside .way-buttons button{font-size:13px;padding:6px 4px}\n .directory .way-map .way-buttons button{padding:4px 2px;min-width:0;flex:1}\n .directory.has-place .way-info{gap:6px;max-height:44dvh}\n}\n@media(max-width:375px),(max-width:760px) and (max-height:460px){\n .directory.has-place .way-info strong{font-size:16px}\n .directory.has-place .way-info button{padding:6px}\n}";
  shadow.append(css,view);dlg.append(host);showDirectory(view,data,'Локальный предпросмотр');
  dlg.addEventListener('close',()=>dlg.style.removeProperty('display'));
  // The only projection accepted by the employee client. Never spread source objects.
@@ -6703,7 +6703,13 @@ function between(f,a,b){
  return [];
 }
 function showDirectory(root,input,stamp,options={}){
- const floors=directoryData(input);
+ let floors;
+ try{
+  floors=directoryData(input);
+  const ids=floors.flatMap(f=>f.places.filter(p=>p.kind==='room').map(p=>p.roomId));
+  if(!floors.some(f=>f.places.length)||floors.some(f=>f.outline.length<3)||
+     new Set(floors.map(f=>f.floor)).size!==floors.length||new Set(ids).size!==ids.length)throw Error();
+ }catch{throw Error('Не удалось открыть справочник. Попросите ИТ проверить публикацию.')}
  const make=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e};
  const button=(t,fn)=>{const b=make('button',t);b.onclick=fn;return b};
  const svg=(t,attrs)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',t);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n};
@@ -6721,21 +6727,27 @@ function showDirectory(root,input,stamp,options={}){
  const roomURL=p=>options.origin&&p.roomId?options.origin+'/#room='+encodeURIComponent(p.roomId):'';
  const norm=s=>s.trim().toLocaleLowerCase('ru').replaceAll('ё','е')
   .replace(/(^|\s)каб(?:инет)?\.?\s*№?\s*(?=\d)/g,'$1кабинет ').replace(/\s+/g,' ');
- let floor=floors[0],selected=null,category='',limit=false,scale=1,center=null,startFloor=null,origin=null,routing=false;
+ // Following a route on another floor must not change the search filter.
+ let floor=floors[0],selected=null,category='',limit=null,scale=1,center=null,startFloor=null,origin=null,routing=false;
+ let feedback=null;
  const sidebar=make('aside'),map=make('section',null,'way-map'),search=make('input'),tabs=make('div',null,'way-buttons'),levels=make('div',null,'way-buttons');
  const list=make('div',null,'way-list'),count=make('small'),info=make('div',null,'way-info'),controls=make('div',null,'way-buttons');
  const drawing=svg('svg',{role:'group','aria-label':'Схема этажа. Все объекты доступны также в списке.'});
- search.type='search';search.placeholder='Кабинет, отдел, имя или телефон';search.setAttribute('aria-label',search.placeholder);
+ search.type='search';search.placeholder='Кабинет, отдел, имя, телефон';
  count.setAttribute('role','status');info.setAttribute('aria-live','polite');
  if(!all.some(p=>p.kind==='person'))search.placeholder=all.some(p=>p.kind==='printer')?'Кабинет, ориентир или принтер':'Номер кабинета или ориентир';
  search.setAttribute('aria-label',search.placeholder);
  sidebar.append(make('h2','Найти в офисе'),search,tabs,count,list,make('small',stamp));
  tabs.hidden=available.length<2;
  sidebar.insertBefore(levels,tabs);map.append(info,drawing,controls);root.replaceChildren(sidebar,map);root.classList.add('directory');
+ function focusCard(){
+  info.scrollTop=0;info.tabIndex=-1;info.focus({preventScroll:true});
+ }
  function select(p,focus=false){
+  if(selected!==p)feedback=null;
   selected=p;floor=p.f;scale=focus?3:1;center=focus?p.point:null;origin=null;startFloor=null;routing=!focus;
   root.classList.add('has-place');render(!focus);
-  if(innerWidth<761){root.scrollTop=0;info.tabIndex=-1;info.focus({preventScroll:true})}
+  root.scrollTop=0;focusCard();
  }
  function clear(keepMap=false){
   if(keepMap){
@@ -6745,9 +6757,9 @@ function showDirectory(root,input,stamp,options={}){
    if(selected)floor=selected.f;
    center=null;scale=1;root.classList.remove('has-place');
   }
-  selected=origin=startFloor=null;routing=false;render();
+  selected=origin=startFloor=feedback=null;routing=false;render();
  }
- function closeRoute(){routing=false;origin=startFloor=center=null;floor=selected.f;scale=1;render()}
+ function closeRoute(){routing=false;origin=startFloor=center=null;floor=selected.f;scale=1;render();focusCard()}
  function back(){
   clear();
   root.classList.remove('has-place');search.focus({preventScroll:true});root.scrollTop=0;
@@ -6778,16 +6790,25 @@ function showDirectory(root,input,stamp,options={}){
   const query=norm(search.value),words=query.split(' ');
   const number=query.match(/^(?:кабинет )?(\d+[а-яa-z]?)(?: |$)/)?.[1];
   const rank=p=>number&&(norm(p.room)===number||p.sign===number)?(p.kind==='room'?3:1):p.phone&&p.phone===query?2:0;
-  const rows=entries.filter(({p,text})=>(!limit||p.f===floor)&&(!category||category===p.kind)&&words.every(w=>text.includes(w)))
+  const rows=entries.filter(({p,text})=>(!limit||p.f===limit)&&(!category||category===p.kind)&&words.every(w=>text.includes(w)))
    .map(entry=>entry.p).sort((a,b)=>rank(b)-rank(a)||collator.compare(a.title,b.title));
   count.textContent=rows.length?'Найдено · '+rows.length:'Ничего не найдено. Проверьте этаж или измените поиск.';
-  if(!rows.length)count.append(button('Сбросить поиск и фильтры',()=>{search.value='';category='';limit=false;selected=null;center=null;scale=1;root.classList.remove('has-place');render();search.focus()}));
+  if(!rows.length)count.append(button('Сбросить поиск и фильтры',()=>{search.value='';category='';limit=null;clear();search.focus()}));
   list.replaceChildren(...rows.map(p=>{const b=button(p.title,()=>select(p));b.append(make('small',subtitle(p)+(p.path.length?'':' · Проход не подтверждён')));b.setAttribute('aria-pressed',p===selected);return b}));
  }
  search.oninput=results;
  search.onkeydown=e=>{if(e.key==='Enter')list.firstElementChild?.click();if(e.key==='ArrowDown'){e.preventDefault();list.firstElementChild?.focus()}};
  function choices(parent,options,current,fn){
-  parent.replaceChildren(...options.map(([value,text])=>{const b=button(text,()=>fn(value));b.setAttribute('aria-pressed',current===value);return b}));
+  parent.replaceChildren(...options.map(([value,text])=>{
+   const b=button(text,()=>{
+    const active=document.activeElement===b;
+    fn(value);
+    // Rendering recreates the buttons and, for a route, the whole group.
+    const group=parent===levels||parent===tabs?parent:info.querySelector('.way-legs');
+    if(active)group?.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+   });
+   b.setAttribute('aria-pressed',current===value);return b;
+  }));
  }
  function fitLeg(path){
   const points=path.slice();
@@ -6835,15 +6856,17 @@ function showDirectory(root,input,stamp,options={}){
  for(const [text,factor] of [['− Уменьшить',.5],['+ Приблизить',2],['Весь этаж',0]])controls.append(button(text,()=>{scale=factor?Math.max(1,Math.min(8,scale*factor)):1;if(scale===1)center=null;frame()}));
  function render(fit=false){
   choices(tabs,[['','Все'],...available],category,k=>{category=k;render()});
-  choices(levels,[[null,'Все этажи'],...floors.map(f=>[f,f.floor+' этаж'])],limit?floor:null,f=>{limit=!!f;floor=f||floor;selected=null;center=null;scale=1;root.classList.remove('has-place');render()});
+  choices(levels,[[null,'Все этажи'],...floors.map(f=>[f,f.floor+' этаж'])],limit,f=>{limit=f;selected=null;floor=f||floor;clear()});
   results();info.replaceChildren(make('strong',selected?.title||floor.floor+' этаж'));
   let path=[];
   if(selected){
    info.append(make('span',subtitle(selected)));
    if(selected.phone){const a=make('a','Набрать '+selected.phone);a.href='tel:'+selected.phone;info.append(a)}
-   if(!routing)info.append(button('Маршрут · Бета',()=>{routing=true;scale=1;center=null;render(true)}));
+   if(!routing)info.append(button('Маршрут · Бета',()=>{
+    routing=true;scale=1;center=null;render(true);info.querySelector('select').focus();
+   }));
    else{
-    const from=make('select'),steps=make('span'),dest=selected.f.floor;
+    const from=make('select'),steps=make('span',null,'way-steps'),dest=selected.f.floor;
     from.setAttribute('aria-label','Откуда идти');
     for(const f of floors)from.add(new Option('От лифта '+f.floor+' этажа',f.floor));
     for(const p of all.filter(p=>p.kind==='room'&&p!==selected).sort((a,b)=>a.title.localeCompare(b.title,'ru',{numeric:true}))){
@@ -6881,11 +6904,15 @@ function showDirectory(root,input,stamp,options={}){
    const url=roomURL(selected);
    info.prepend(button('← К поиску',back));
    if(url)info.append(copy('Ссылка на кабинет',url));
-   const feedback=make('details');feedback.append(make('summary','Сообщить об ошибке'));
-   const note=make('textarea');note.placeholder='Что нужно исправить?';note.setAttribute('aria-label',note.placeholder);
-   const output=make('div');
-   const refresh=()=>output.replaceChildren(copy('Скопировать для ИТ',[selected.title,subtitle(selected),url,note.value].filter(Boolean).join('\n')));
-   note.oninput=refresh;refresh();feedback.append(make('small','Скопируйте описание и отправьте его в вашу службу поддержки. Автоматической отправки нет.'),note,output);info.append(feedback);
+   // A change of route redraws this card. Keep its unsent note on the same destination only.
+   if(!feedback){
+    feedback=make('details');feedback.append(make('summary','Сообщить об ошибке'));
+    const note=make('textarea');note.placeholder='Что нужно исправить?';note.setAttribute('aria-label',note.placeholder);
+    const output=make('div');
+    const refresh=()=>output.replaceChildren(copy('Скопировать для ИТ',[selected.title,subtitle(selected),url,note.value].filter(Boolean).join('\n')));
+    note.oninput=refresh;refresh();feedback.append(make('small','Скопируйте описание и отправьте его в вашу службу поддержки. Автоматической отправки нет.'),note,output);
+   }
+   info.append(feedback);
   }else{
    if(root.classList.contains('has-place'))info.prepend(button('← К поиску',back));
    info.append(make('span','Выберите кабинет на схеме или найдите его в списке.'));
@@ -6924,9 +6951,29 @@ function showDirectory(root,input,stamp,options={}){
   pin([lx,ly+1.9],'Лифт','#00755f');
   if(selected?.f===floor)pin(selected.point,roomNumber(selected)||'Здесь','#1058c8',()=>select(selected,true));
   frame();
+  if(fit&&startFloor){
+   // Keep the latest instructions visible without moving the map or the page.
+   const steps=info.querySelector('.way-steps');
+   info.scrollTop+=steps.getBoundingClientRect().bottom-info.getBoundingClientRect().bottom;
+  }
  }
  const target=all.find(p=>p.kind==='room'&&p.roomId===options.room);
- if(target)select(target);else{render();if(options.room)info.append(make('span','Ссылка устарела. Найдите кабинет по номеру.'))}
+ // The host mounts the employee view after this function returns.
+ if(!root.isConnected)queueMicrotask(()=>{
+  const focused=document.activeElement;
+  if(!root.isConnected||(focused!==document.body&&!focused?.closest('[hidden]')))return;
+  if(target)focusCard();
+  else if(innerWidth>760)search.focus({preventScroll:true});
+ });
+ if(target)select(target);
+ else{
+  render();
+  if(options.room){
+   const warning=make('small','Ссылка устарела. Найдите кабинет по номеру.');
+   warning.setAttribute('role','status');search.after(warning);
+   search.addEventListener('input',()=>warning.remove(),{once:true});
+  }
+ }
 }
 }
 // END standalone directory
