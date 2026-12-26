@@ -25,6 +25,19 @@ require('./browser-probe.cjs')(function discovery(){
  }
  const fifth=search('принтеры на 5 этаже');
  check(fifth.length&&fifth.length<printers&&fifth.every(b=>b.textContent.includes('5 этаж')),'Printers on requested floor');
+ for(const [q,labels] of [['5 этаж кабинет 503','503'],['этаж 5, 511','512'],['3 этаж 313','313,313'],['на 3-м этаже 323','323,323'],['3 этаж 513','']]){
+  const found=search(q);
+  check(found.filter(b=>b.dataset.room).map(b=>b.dataset.room).join()===labels,'Wrong map results for '+q);
+  const buttons=narrow(q);
+  check(buttons.filter(b=>b.dataset.roomKey).length===(labels?labels.split(',').length:0),'Wrong sidebar results for '+q);
+  if(!labels){
+   check(!found.length&&buttons.length===1&&buttons[0].textContent==='Сбросить поиск','Other floors leaked into '+q);
+   buttons[0].click();check(!filter.value,'Clear unmatched floor search');
+  }
+ }
+ check(search('лифт на 4 этаже').length===1&&search('4 этаж лифт')[0]?.textContent.includes('4 этаж'),'lift by floor');
+ check(search('5 этаж').length===roomSites.filter(r=>r.floor===5).length,'floor search should offer rooms');
+ narrow('');
  const wc=roomSites.filter(r=>wetRooms.has(r.label)&&wetRooms.get(r.label).kind!=='Душевая').length;
  for(const word of ['туалет','WC','санузел']){
   check(search(word).filter(b=>b.dataset.room).length===wc,'Map facilities '+word);

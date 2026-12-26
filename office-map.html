@@ -2023,8 +2023,15 @@ function roomDepartment(o){
  const title=roomZones.get(o.id)?.title.split(' · ').slice(1).join(' · ');
  return checks[o.id]?.department?.trim()||(title!==roomHint(o)&&title)||'';
 }
+function floorSearch(value){
+ const phrase=normalizeSearch(value);
+ const level=phrase.match(/(?:^|[ ,]+)(?:(?:на )?(\d{1,2})(?:[-‑][йм])? этаже?|этаж (\d{1,2}))(?:$|[ ,]+)/);
+ return level?{floor:Number(level[1]||level[2]),text:phrase.replace(level[0],' ').trim()}:{floor:null,text:phrase};
+}
 function matchesRoom(o,text){
- const q=normalizeSearch(text).replace(/^(?:каб(?:инет)?\.?|помещение)\s*(?=№?\s*\d)/,'').replace(/^№\s*/,'');
+ const search=floorSearch(text);
+ if(search.floor!==null&&search.floor!==o.floor)return false;
+ const q=search.text.replace(/^(?:каб(?:инет)?\.?|помещение)\s*(?=№?\s*\d)/,'').replace(/^№\s*/,'');
  if(!q)return true;
  if(/^\d+[а-яa-z]?$/.test(q))return [o.label,o.sign].some(n=>n&&normalizeSearch(n).includes(q));
  const kind=wetRooms.get(o.label)?.kind;
@@ -2036,7 +2043,12 @@ function showRoomOnMap(o,pc=null){
  choose(o,true,pc,true);
 }
 function suggestObjects(value){
-  const normalize=normalizeSearch,q=normalize(value);if(!q)return;
+  const normalize=normalizeSearch,{floor:requested,text:q}=floorSearch(value);
+  const show=rows=>showResults(requested===null?rows:rows.filter(r=>r.o.floor===requested),openResult,q);
+  if(!q){
+    if(requested!==null)show(roomSites.map(o=>({o})));
+    return;
+  }
   const network=exactNetworkQuery(q);
   const eq=(value)=>typeof value==='string'&&normalize(value)===q;
   const results=[];
@@ -2044,10 +2056,10 @@ function suggestObjects(value){
   if(/^(лифт[ы]?|шахта)$/.test(q)){
     for(const f of plans)results.push({o:f.liftTarget});
     results.sort((a,b)=>Number(b.o.floor===state.floor)-Number(a.o.floor===state.floor));
-    showResults(results,openResult,q);return;
+    show(results);return;
   }
   if(/^(принтер[ы]?|мфу|печать)(?: (?:на )?([345])(?:[ -]?м)?(?: этаж[е]?)?)?$/.test(q)){
-    const floor=Number(q.match(/[345]/)?.[0]);
+    const floor=requested??Number(q.match(/[345]/)?.[0]);
     for(const o of [...floorPrinters(),...seats()]){
       if(floor&&floor!==o.floor)continue;
       if(o.kind==='printer'&&!isStand(o))results.push({o,print:true});
@@ -2057,7 +2069,7 @@ function suggestObjects(value){
     if(results.some(r=>!priority(r)))for(const r of results)r.otherPrinter=!!priority(r);
     results.sort((a,b)=>priority(a)-priority(b)||Number(b.o.floor===state.floor)-Number(a.o.floor===state.floor)||a.o.floor-b.o.floor||
       roomLabel(locationRoom(a.o)).localeCompare(roomLabel(locationRoom(b.o)),'ru',{numeric:true}));
-    showResults(results,openResult,q);return;
+    show(results);return;
   }
   for(const o of sites){
     if(removedOutlets.has(o.id))continue;
@@ -2081,7 +2093,7 @@ function suggestObjects(value){
   // Keep exact names too, since a custom port can have the same name as a PC.
   if(network||results.some(r=>r.nearby)){
     const exact=network?.line&&network.ports.size?results.filter(r=>r.port):results;
-    showResults(exact,openResult,q);return;
+    show(exact);return;
   }
   if(!results.length){
     const words=q.split(' ');
@@ -2132,7 +2144,7 @@ function suggestObjects(value){
       panelTab=device?surfaceOf(device.type):'links';selectedUnit=device?.id||0;renderInspector();
     }
   }
-  showResults(results,openResult,q);
+  show(results);
 }
 let panelTab='equipment',lastObject='',selectedUnit=0;
 const selectedObject=()=>removedOutlets.has(state.selection)?undefined:siteById.get(state.selection);
@@ -6535,7 +6547,8 @@ function listRooms(){
  const across=!!filter.value.trim()||!state.floor;
  const items=roomSites.filter(o=>(across||o.floor===state.floor)&&matchesRoom(o,filter.value))
    .sort((a,b)=>a.floor-b.floor||a.label.localeCompare(b.label,'ru',{numeric:true}));
- roomCount.textContent=(across?'Все этажи · ':'')+items.length;
+ const requested=floorSearch(filter.value).floor;
+ roomCount.textContent=(requested!==null?requested+' этаж · ':across?'Все этажи · ':'')+items.length;
  const target=selectedObject(),here=target?.kind==='room'?target:target&&locationRoom(target);
  for(const o of items){
   const peers=roomSites.filter(r=>r.floor===o.floor&&r.label===o.label);
