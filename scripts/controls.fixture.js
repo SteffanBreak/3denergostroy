@@ -351,7 +351,15 @@ function exerciseDrawing(mode){
  check(local&&!JSON.stringify(snapshotLayout(0)).includes('6365'),'local photo must not be stored in layout');
  const fake=new DataTransfer();fake.items.add(new File(['ignored'],'test.txt',{type:'text/plain'}));local.files=fake.files;
  local.dispatchEvent(new Event('change'));check(active().querySelector('[role=status]').textContent.includes('JPEG'),'reject non-image');
+ const before=JSON.stringify(snapshotLayout(0)),wasDirty=dirty,blob=new DataTransfer();
+ const bytes=Uint8Array.from(atob(floors.get(5).img.split(',')[1]),c=>c.charCodeAt(0));
+ blob.items.add(new File([bytes],'private-example.webp',{type:'image/webp'}));local.files=blob.files;
+ local.dispatchEvent(new Event('change',{bubbles:true}));
+ const image=active().querySelector('.drawing-photo img');
+ check(!image.hidden&&image.src.startsWith('blob:')&&!local.value,'valid local image preview');
+ check(before===JSON.stringify(snapshotLayout(0))&&dirty===wasDirty,'photo must not alter or dirty the saved layout');
  change(kind,'door');pick('5-d35');fit();
+ check(image.hidden&&!image.hasAttribute('src'),'previous photo cleared when selecting a new object');
  active().querySelector('[data-check=plan]').click();
  check(state.floor===5&&state.selection==='5-d35'&&state.mode==='plan'&&state.compare,'open selected door on drawing');
  check(!el('.inspector').hidden&&el('.inspector').textContent.includes('см'),'door inspector with estimated size');

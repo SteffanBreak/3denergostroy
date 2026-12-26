@@ -127,6 +127,17 @@ function checksUI(){
  nameField.value='Другой сотрудник';nameField.dispatchEvent(new Event('input',{bubbles:true}));
  check(!other.profile.publicTitle&&!other.profile.publicPhone&&!other.profile.employeeCode,'manual replacement clears prior identity');
  check(!JSON.stringify(staffPlans()).includes('Тестовый контакт'),'old contact excluded from next publication');
+ // On an empty seat the operator can enter the personnel ID before the name.
+ choose(origin,true);
+ const firstCode=el('.inspector [data-record=employeeCode]'),firstName=el('.inspector [data-record=employee]');
+ const typeValue=(field,value)=>{field.value=value;field.dispatchEvent(new Event('input',{bubbles:true}))};
+ typeValue(firstCode,'ID-FIRST');
+ for(const name of ['Т','Те','Тест'])typeValue(firstName,name);
+ check(origin.profile.employeeCode==='ID-FIRST'&&firstCode.value==='ID-FIRST','keep ID entered before first name');
+ firstName.dispatchEvent(new Event('change',{bubbles:true}));
+ typeValue(firstName,'Другой');
+ check(!origin.profile.employeeCode&&!firstCode.value,'later name change clears assigned ID');
+ typeValue(firstName,'');
  other.profile.employeeCode='STAFF-TEST';
  const pc=device('tower',9001);pc.uid=newId();pc.number='DIFFERENT';pc.checkedOn='2026-01-02';
  other.profile.devices.push(pc);other.profile.computerNumber='PC-SAMPLE';other.profile.ip='192.0.2.1';

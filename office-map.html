@@ -1503,6 +1503,7 @@ function adoptLayout(data){
   if(editing||!validLayout(data)||data.rev<=committed.rev)return;
   committed=data;applyLayout(data);incompatibleLayout=missingLayoutObjects(data);refreshTerms();
   el('.room-survey[open]')?.refreshLayout();
+  el('.survey-issues[open]')?.refreshLayout();
   if(routing){if(tour.open)tour.close();refreshRoute()}
 }
 applyLayout(committed);
@@ -2328,7 +2329,7 @@ function compactSeat(panel,seat,network){
   employee.addEventListener('input',()=>{
     const next=portKey(employee.value);
     move.disabled=!next;
-    if(next!==named&&(profile.publicTitle||profile.publicPhone||profile.employeeCode)){
+    if(next!==named&&(profile.publicTitle||profile.publicPhone||(named&&profile.employeeCode))){
       for(const key of ['employeeCode','publicTitle','publicPhone']){
         profile[key]='';form.querySelector('[data-record='+key+']').value='';
       }
@@ -2337,8 +2338,9 @@ function compactSeat(panel,seat,network){
       resetNote.hidden=false;
       resetNote.textContent='Имя изменено. Проверьте табельный номер и заново выберите сведения для справочника. Ранее опубликованная запись останется до обновления справочника.';
     }
-    named=next;
   });
+  // Entering an ID before typing a new name is one edit. Subsequent replacements clear the ID.
+  employee.addEventListener('change',()=>{named=portKey(employee.value)});
   pcGroup.append(resetNote);
   pcGroup.append(move);
   if(legacyComputer(seat)){
@@ -7691,6 +7693,38 @@ function openDrawingCheck(initial=selectedObject()){
  object.onchange=render;kind.onchange=floor.onchange=()=>fill();
  fill(origin?.id);
 }
+function unresolvedSurveys(){
+ return [...seats(),...floorPrinters()].filter(o=>surveyStatus(o)==='issue');
+}
+function surveyIssues(){
+ const dlg=toolDialog('Расхождения обхода'),q=dom('input'),list=dom('div',null,'atlas-list'),count=dom('p');
+ dlg.classList.add('survey-issues');q.type='search';count.setAttribute('role','status');
+ field(dlg,'Кабинет, место, примечание или проверяющий',q);dlg.append(count,list);
+ function refresh(){
+  const words=q.value.trim().toLowerCase().replaceAll('ё','е').split(/\s+/);
+  const items=unresolvedSurveys().map(o=>{
+   const room=locationRoom(o),result=(o.profile||o).survey;
+   const title=[o.floor+' этаж',roomLabel(room)||'Кабинет не указан',objectTitle(o)].join(' · ');
+   const meta=[result.date,result.by].filter(Boolean).join(' · ');
+   return {o,room,title,meta,note:result.note};
+  }).sort((a,b)=>a.title.localeCompare(b.title,'ru',{numeric:true}));
+  list.replaceChildren();
+  for(const {o,room,title,meta,note} of items){
+   const text=[title,meta,note].join(' ').toLowerCase().replaceAll('ё','е');
+   if(!words.every(w=>text.includes(w)))continue;
+   const b=action('',()=>{
+    if(siteById.get(o.id)!==o||surveyStatus(o)!=='issue'){refresh();return}
+    dlg.close();
+    if(room)openRoomSurvey(room,o.id,'','issue',surveyUid(o));
+    else choose(o,true);
+   });
+   b.append(dom('b',title),dom('span',note),dom('small',meta));list.append(b);
+  }
+  count.textContent=!items.length?'Открытых расхождений нет.':list.childElementCount?
+   'Показано '+list.childElementCount+' из '+items.length+'. Выберите место, чтобы повторить проверку.':'По запросу ничего не найдено.';
+ }
+ q.oninput=dlg.refreshLayout=refresh;refresh();
+}
 function reviewQueue(){
  const dlg=toolDialog('Проверка данных'),rows=inventoryList();dlg.classList.add('review-dialog');
  const compare=action('Сверка с чертежом',()=>{dlg.close();openDrawingCheck()},'drawing-start');
@@ -7711,11 +7745,15 @@ function reviewQueue(){
  for(const [key,title,match] of [['conflict','Повтор порта коммутатора',switchConflict],['unknown','Порты без даты проверки',p=>!p.verified],['occupied','Занятые порты без устройства',p=>!p.to&&p.availability==='Занят, устройство неизвестно']]){
   item(portGroup,title,ports.filter(match).length,()=>networkList({values:['',key]}));
  }
+ item(places,'Расхождения обхода',unresolvedSurveys().length,surveyIssues);
  item(places,'Места без имени сотрудника',seats().filter(s=>!isStand(s)&&!s.profile.employee?.trim()).length,()=>peopleList({values:['','empty']}));
  const rooms=roomSites.filter(r=>checks[r.id]?.stage!=='Проверен');
  item(places,'Кабинеты без отметки об обследовании',rooms.length,()=>roomReview(rooms,'Обследование кабинетов'));
  const routes=action('Проверить маршруты от лифта',()=>{
-  const missing=staffPlans().flatMap(f=>f.places.filter(p=>p.kind==='room'&&!p.path.length).map(p=>siteById.get(p.roomId)));
+  const missing=plans.flatMap(f=>{
+   const lift=liftLobby(f),grid=routeGrid(f),trees=new Map();
+   return roomSites.filter(r=>r.floor===f.n&&!floorRoute(f,lift,r,grid,trees)?.points.length);
+  });
   dlg.close();roomReview(missing,'Кабинеты без маршрута от лифта');
  });
  places.append(routes);
