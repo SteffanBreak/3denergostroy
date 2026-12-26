@@ -2134,7 +2134,23 @@ function compactSeat(panel,seat,network){
   const move=action('Переселить сотрудника',()=>moveEmployee(seat),'wide');
   const employee=pcGroup.querySelector('[data-record=employee]');
   move.disabled=!employee.value.trim();
-  employee.addEventListener('input',()=>{move.disabled=!employee.value.trim()});
+  let named=portKey(employee.value);
+  const resetNote=dom('small','','wide');resetNote.setAttribute('role','status');resetNote.hidden=true;
+  employee.addEventListener('input',()=>{
+    const next=portKey(employee.value);
+    move.disabled=!next;
+    if(next!==named&&(profile.publicTitle||profile.publicPhone||profile.employeeCode)){
+      for(const key of ['employeeCode','publicTitle','publicPhone']){
+        profile[key]='';form.querySelector('[data-record='+key+']').value='';
+      }
+      const publication=form.querySelector('[data-record=publicTitle]').closest('details');
+      publication.firstChild.textContent='Справочник сотрудников';
+      resetNote.hidden=false;
+      resetNote.textContent='Имя изменено. Проверьте табельный номер и заново выберите сведения для справочника. Ранее опубликованная запись останется до обновления справочника.';
+    }
+    named=next;
+  });
+  pcGroup.append(resetNote);
   pcGroup.append(move);
   if(legacyComputer(seat)){
     const legacy=row('ПК без привязки к устройству');input(legacy,'Имя ПК',profile,'computerNumber');input(legacy,'IP',profile,'ip');
@@ -5948,12 +5964,23 @@ function publicationChanges(dlg,old,next){
  const rows=plans=>plans.flatMap(f=>f.places.map(p=>JSON.stringify([f.floor,p.roomId,p.kind,p.title,p.room,p.hint,p.department,p.phone].map(v=>String(v||'').trim().slice(0,90)))));
  const diff=(a,b)=>{const rest=b.slice();return a.filter(x=>{const i=rest.indexOf(x);if(i<0)return true;rest.splice(i,1);return false})};
  const a=rows(old),b=rows(next),added=diff(b,a),removed=diff(a,b);
- const box=detailsBox(dlg,'Изменения записей · добавится '+added.length+' · исчезнет '+removed.length,!!removed.length);
- box.append(dom('small','Исправление показано как удаление старой и добавление новой записи. Геометрию и маршруты проверьте в предпросмотре.'));
- for(const [sign,items] of [['−',removed],['+',added]])for(const item of items){
-  const [floor,,kind,title,room,hint,department,phone]=JSON.parse(item);
-  box.append(dom('p',sign+' '+[floor+' этаж',title,kind!=='room'&&room,hint,department,phone].filter(Boolean).join(' · ')));
+ const changed=[];
+ for(let i=added.length-1;i>=0;i--){
+  const [floor,id,kind]=JSON.parse(added[i]);
+  if(kind!=='room'||!id)continue;
+  const j=removed.findIndex(item=>{
+   const [f,key,k]=JSON.parse(item);
+   return k==='room'&&key===id&&floor===f;
+  });
+  if(j>=0)changed.push([removed.splice(j,1)[0],added.splice(i,1)[0]]);
  }
+ const box=detailsBox(dlg,'Изменения записей · добавится '+added.length+' · изменится '+changed.length+' · исчезнет '+removed.length,!!(removed.length||changed.length));
+ const description=item=>{
+  const [floor,,kind,title,room,hint,department,phone]=JSON.parse(item);
+  return [floor+' этаж',title,kind!=='room'&&room,hint,department,phone].filter(Boolean).join(' · ');
+ };
+ for(const [before,after] of changed.reverse())box.append(dom('p',description(before)+' → '+description(after)));
+ for(const [sign,items] of [['−',removed],['+',added]])for(const item of items)box.append(dom('p',sign+' '+description(item)));
 }
 function staffPlans(){
  return plans.map(f=>{
@@ -6245,42 +6272,55 @@ function showDirectory(root,input,stamp,options={}){
 // END standalone directory
 async function staffDialog(){
  if(editing)return publicationEditor();
- let stamp='';
  const dlg=toolDialog('Справочник сотрудников'),note=dom('p'),rev=committed.rev;
- dlg.append(dom('p','Сотрудники видят последнюю опубликованную схему. Изменения и удаление контактов вступят в силу после повторной публикации. Уже открытые страницы нужно обновить.'),note);
- dlg.append(dom('p','Чтобы выбрать сотрудников и принтеры, откройте этот раздел в режиме редактирования.'));
+ note.setAttribute('role','status');
+ dlg.append(dom('p','Сотрудники видят только опубликованную схему. Чтобы выбрать контакты и принтеры, откройте этот раздел в режиме редактирования.'),note);
+ let data,current,preview,publish,withdraw;
  try{
-  const data=staffPlans(),places=data.flatMap(f=>f.places);
-  dlg.append(dom('p','Карта · '+rev+'   /   Кабинеты · '+places.filter(p=>p.kind==='room').length+'   /   Контакты · '+places.filter(p=>p.kind==='person').length+'   /   Принтеры · '+places.filter(p=>p.kind==='printer').length));
-  dlg.append(dom('p','Доступны от лифта · '+places.filter(p=>p.kind==='room'&&p.path.length).length+' из '+places.filter(p=>p.kind==='room').length));
+  data=staffPlans();
+  const places=data.flatMap(f=>f.places),rooms=places.filter(p=>p.kind==='room');
+  dlg.append(dom('p','Карта · '+rev+'   /   Кабинеты · '+rooms.length+'   /   Контакты · '+places.filter(p=>p.kind==='person').length+'   /   Принтеры · '+places.filter(p=>p.kind==='printer').length));
+  dlg.append(dom('p','Доступны от лифта · '+rooms.filter(p=>p.path.length).length+' из '+rooms.length));
   const list=detailsBox(dlg,'Проверить открытые сведения и маршруты');
   for(const f of data)for(const p of f.places)list.append(dom('p',[f.floor+' этаж',p.title,p.kind!=='room'&&p.room,p.hint,p.department,p.phone,!p.path.length&&'Нет маршрута'].filter(Boolean).join(' · ')));
-  if(!hosted){
-   note.textContent='Локальный предпросмотр. Для публикации войдите администратором на сайте.';
-   dlg.append(action('Посмотреть глазами сотрудника',()=>offlineDirectory(data)));return;
+ }catch(e){
+  // A bad phone number in a draft must not prevent withdrawal of the previous publication.
+  dlg.append(dom('p','Подготовка остановлена. '+e.message,'link-error'));data=undefined;
+ }
+ if(!hosted){
+  note.textContent='Локальный предпросмотр. Для публикации войдите администратором на сайте.';
+  if(data)dlg.append(action('Посмотреть глазами сотрудника',()=>offlineDirectory(data)));
+  return;
+ }
+ const request=mode=>hostRequest('atlas-directory',{mode,rev,stamp:current?.stamp,plans:mode==='withdraw'?undefined:data});
+ async function send(mode){
+  for(const b of [preview,publish,withdraw])if(b)b.disabled=true;
+  try{await request(mode);if(dlg.open){dlg.close();staffDialog()}}
+  catch(e){note.textContent=e.message;withdraw.disabled=!current.rev;if(preview)preview.disabled=false}
+ }
+ note.textContent='Проверяем опубликованный справочник…';
+ try{current=await request('status')}catch(e){note.textContent=e.message;return}
+ if(!dlg.open)return;
+ note.textContent=current.rev?'Опубликована версия '+current.rev+'.':'Пока не опубликовано.';
+ if(data){
+  if(current.rev){
+   note.textContent+=current.changed===false?' Содержимое совпадает.':' Есть изменения для сотрудников.';
+   if(current.routeFloors?.length)dlg.append(dom('p','Изменились схема или маршруты на этажах — '+current.routeFloors.join(', ')+'. Проверьте их в предпросмотре.'));
   }
-  const request=mode=>hostRequest('atlas-directory',{mode,rev,stamp,plans:['preview','publish'].includes(mode)?data:undefined});
-  const current=await request('status');
-  stamp=current.stamp||'';publicationChanges(dlg,current.plans||[],data);
-  note.textContent=current.rev?'Опубликована версия '+current.rev+(current.rev!==rev?' · нужно обновить':''):'Пока не опубликовано.';
-  const publish=action('Опубликовать для сотрудников',()=>askAtlas('Заменить справочник для всех сотрудников проверенной версией '+rev+'?',()=>send('publish')));
+  publicationChanges(dlg,current.plans||[],data);
+  publish=action('Опубликовать для сотрудников',()=>askAtlas('Заменить справочник для всех сотрудников проверенной версией '+rev+'?',()=>send('publish')));
   publish.disabled=true;publish.classList.add('primary-action');
-  const hint=dom('p','Сначала откройте предпросмотр. После проверки вернитесь сюда и нажмите «Опубликовать для сотрудников».');dlg.append(hint);
-  const preview=action('Посмотреть глазами сотрудника',async()=>{
+  const hint=dom('p','Проверьте предпросмотр перед публикацией. Уже открытые страницы нужно обновить.');dlg.append(hint);
+  preview=action('Посмотреть глазами сотрудника',async()=>{
    preview.disabled=true;
-   try{await request('preview');publish.disabled=false;hint.textContent='Предпросмотр открыт. Если всё верно, подтвердите публикацию.'}
+   try{await request('preview');publish.disabled=false;hint.textContent='Если всё верно, подтвердите публикацию.'}
    catch(e){note.textContent=e.message}
    finally{preview.disabled=false}
   });
-  const withdraw=action('Снять с публикации',()=>askAtlas('Закрыть доступ к справочнику до следующей публикации?',()=>send('withdraw')));
-  async function send(mode){
-   publish.disabled=withdraw.disabled=preview.disabled=true;
-   try{await request(mode);if(dlg.open){dlg.close();staffDialog()}}
-   catch(e){note.textContent=e.message}
-   finally{withdraw.disabled=!current.rev;preview.disabled=false}
-  }
-  withdraw.disabled=!current.rev;dlg.append(preview,publish,withdraw);
- }catch(e){note.textContent=e.message}
+  dlg.append(preview,publish);
+ }
+ withdraw=action('Снять с публикации',()=>askAtlas('Закрыть доступ к справочнику до следующей публикации?',()=>send('withdraw')));
+ withdraw.disabled=!current.rev;dlg.append(withdraw);
 }
 function toolDialog(title){
  const dialog=dom('dialog',null,'atlas-tools'),top=dom('div',null,'atlas-top');

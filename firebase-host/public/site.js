@@ -163,7 +163,22 @@ window.addEventListener('message',async e=>{
       const {mode,rev,plans}=e.data;
       const doc=await read(s,'directory');
       if(session!==s)throw Error('Сеанс завершён.');
-      if(mode==='status'){port.postMessage({rev:Number(doc?.fields.rev.integerValue)||0,stamp:doc?.updateTime||'',plans:doc?directoryData(JSON.parse(doc.fields.json.stringValue)):[]});return}
+      if(mode==='status'){
+        // Compare the exact employee projection, including rounded paths and links.
+        // A model-only release can change routes without incrementing layout.rev.
+        const previous=doc?directoryData(JSON.parse(doc.fields.json.stringValue)):[];
+        const result={rev:Number(doc?.fields.rev.integerValue)||0,stamp:doc?.updateTime||'',plans:previous};
+        if(plans){
+          const next=directoryData(plans);
+          const geometry=items=>new Map(items.map(({floor,places,...plan})=>[floor,JSON.stringify([
+            plan,places.map(({kind,roomId,point,path,toRoom})=>[kind,roomId,point,path,toRoom])
+          ])]));
+          const a=geometry(previous),b=geometry(next);
+          result.changed=JSON.stringify(previous)!==JSON.stringify(next);
+          result.routeFloors=[...new Set([...a.keys(),...b.keys()])].filter(n=>a.get(n)!==b.get(n));
+        }
+        port.postMessage(result);return;
+      }
       if(mode==='preview'){
         const dlg=document.createElement('dialog'),close=document.createElement('button'),view=document.createElement('section');
         dlg.id='preview';close.textContent='Закрыть предпросмотр';close.onclick=()=>dlg.close();dlg.onclose=()=>dlg.remove();

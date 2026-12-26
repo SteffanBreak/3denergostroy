@@ -122,6 +122,12 @@ function checksUI(){
  const enabled=[...sharing.querySelectorAll('input[type=checkbox]')].find(x=>x.checked&&x.getAttribute('aria-label').includes('PRIVATE_CANARY'));
  check(enabled,'explicit directory selection');enabled.click();byText(sharing,'Применить к черновику').click();
  check(!JSON.stringify(staffPlans()).includes('Публичное имя')&&other.profile.employee==='PRIVATE_CANARY','withdraw without touching private name');
+ other.profile.publicTitle='Тестовый контакт';other.profile.publicPhone='2345';
+ choose(other,true);const nameField=el('.inspector [data-record=employee]');
+ nameField.value='Другой сотрудник';nameField.dispatchEvent(new Event('input',{bubbles:true}));
+ check(!other.profile.publicTitle&&!other.profile.publicPhone&&!other.profile.employeeCode,'manual replacement clears prior identity');
+ check(!JSON.stringify(staffPlans()).includes('Тестовый контакт'),'old contact excluded from next publication');
+ other.profile.employeeCode='STAFF-TEST';
  const pc=device('tower',9001);pc.uid=newId();pc.number='DIFFERENT';pc.checkedOn='2026-01-02';
  other.profile.devices.push(pc);other.profile.computerNumber='PC-SAMPLE';other.profile.ip='192.0.2.1';
  const outlet=siteById.get(o.id),wire=outlet.ports[0];
