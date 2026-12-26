@@ -707,6 +707,42 @@ tracePartition(5,.08,[25.965,14.2],[25.62,14.2],[25.62,14.71],[25.965,14.71]);
 tracePartition(5,.08,[21.9,23.06],[21.9,22.615],[22.67,22.615],[22.67,23.06]);
 tracePartition(5,.08,[22.54,23.65],[22.89,23.65],[22.89,23.06]);
 tracePartition(5,.07,[24.49,23.06],[24.49,23.90],[25.24,23.90],[25.24,23.06]);
+// Column outlines traced from the hatch on each sheet. The fifth sheet
+// already includes the full grid. Keep existing column and wall IDs stable.
+function traceColumns(n,boxes){
+ const f=floors.get(n);
+ for(const [l,t,r,b] of boxes){
+  const [x,y]=drawingPixel(f,[l,t]),[u,v]=drawingPixel(f,[r,b]);
+  f.arch.columns.push([(x+u)/2,(y+v)/2,u-x,v-y]);
+ }
+}
+traceColumns(3,[
+ [397,1097,427,1128],[707,1097,738,1128],[396,1302,427,1333],[707,1302,738,1333],
+ [1822,242,1852,273],[2193,242,2224,273],[2193,558,2224,589],[1821,558,1852,589],
+ [1825,933,1849,958],[1821,1302,1852,1333],[2193,1305,2224,1333]
+]);
+traceColumns(4,[
+ [397,1097,427,1128],[707,1097,738,1128],[396,1302,427,1333],[707,1302,738,1333],
+ [1822,243,1853,273],[2193,241,2224,273],[2193,559,2224,589],[1822,559,1853,590],
+ [1825,934,1849,958],[1822,1302,1853,1332],[2193,1305,2224,1332],
+ [1081,1677,1106,1702],[1081,1770,1106,1795]
+]);
+// At the west stair the solid partition starts at the column, not at the
+// window. Match both edges of the facade and keep its glazed span intact.
+for(const [n,first,inner] of [[3,114,173],[4,130,183],[5,113,149]]){
+ const f=floors.get(n),{lines}=f.arch;
+ const pixel=(x,y)=>drawingPixel(f,[x,y]);
+ const [end,axis]=pixel(396,1144.5),width=pixel(0,1159)[1]-pixel(0,1130)[1];
+ for(const l of lines.slice(first,first+3)){l[1]=l[3]=axis;l[4]=width}
+ lines[first][0]=end;
+ const side=lines[first-1];
+ side[0]=side[2]=pixel(381.5,0)[0];side[3]=axis;side[4]=width;
+ if(n===3)lines[174]=[...pixel(396,1124),end,axis,.055,'wall'];
+ else{
+  const l=lines[inner];
+  l[0]=end;l[1]=l[3]=pixel(396,n===4?1125:1122)[1];l[4]=n===4?.125:.16;
+ }
+}
 for(const f of plans)f.arch.lines=joinWallEnds(f.arch);
 // Plan coordinates measured from the labelled structural axes.
 const wetRooms=new Map();
@@ -763,6 +799,7 @@ const surveyedZones=plans.flatMap(f=>(f.photoSurvey?.zones||[]).map(zone=>({...z
 // Correct only the schematic defaults. Explicit placements and removals win in applyLayout.
 const fixtureAdjustments=[
   // room, index, type, centre x/y, optional rotation
+  ['301-302',4,'binder',27.92,-.1], // beside the column on the curved facade
   ['301-302',5,'binder',null,8.13],
   ['304',3,'cabinet',14.19,7.65,270], // 6294–6295, outside the archive on the office side
   ['312',0,'cabinet',22.99,24.85], // behind the column enclosure, beside the entrance
@@ -2592,8 +2629,9 @@ function caption(){
   let info=pc?[pc.name,pc.status==='ok'?pc.os:'Запись AD недоступна',pc.dns,pc.status==='ok'?(pc.enabled?'Учётная запись включена':'Учётная запись отключена'):''].filter(Boolean).join(' · '):'';
   if(!pc&&o?.kind==='room')info=hosts.filter(h=>hostRoom(h)===o).map(h=>h.seat+' '+h.name).join(', ');
   if(state.connections&&o?.kind==='seat'&&!linksTo(o).length)info='Розетка не привязана';
-  el('.caption').textContent=[base,target,info].filter(Boolean).join('  /  ');
-  el('.caption').hidden=!(target||info||roomView||state.mode==='survey');
+  const sheet=state.mode==='model'&&state.floor===4&&planFurniture(floors.get(4)).length?'Светлая мебель по чертежу':'';
+  el('.caption').textContent=[base,target,info,sheet].filter(Boolean).join('  /  ');
+  el('.caption').hidden=!(target||info||roomView||state.mode==='survey'||sheet);
 }
 function inside([x,y],ring){
   let yes=false;
@@ -3229,6 +3267,147 @@ function facadeX(y){
 Object.assign(palette,{walnut:['#72574b','#503c35','#674d40'],redFile:['#b86b64','#924b44','#aa5c51'],blueFile:['#727da3','#515d86','#667197'],greenFile:['#78977e','#4c755b','#658870']});
 const photoFurniture=new Map(surveyedZones.map(z=>[z.key,roomFixtures(z)]));
 const floorFurniture=new Map(plans.map(f=>[f.n,surveyedZones.filter(z=>z.floor===f.n).flatMap(z=>photoFurniture.get(z.key))]));
+// The orange 4th-floor outlines are a planning reference, not audited
+// workstations. The older 39 bounding boxes miss L-shaped tops and chairs.
+// Each item stores room, type, rectangles in source pixels and an optional
+// chair centre and back rotation. Furniture behind 415 stays on paper.
+Object.assign(palette,{
+ planTop:['#f1e6ce','#a19580','#c9bda4'],
+ planBody:['#e5e8e9','#97a7ae','#b7c4c8']
+});
+const planFurniture4=[
+ ['407','desk',[[60,272,159,309],[122,309,159,347]],[89,331,180]],
+ ['407','desk',[[225,260,299,297],[262,297,299,359]],[239,331,270]],
+ ['407','desk',[[299,260,373,297],[299,297,336,359]],[359,331,90]],
+ ['407','desk',[[61,427,160,464],[61,389,98,427]],[131,403,0]],
+ ['407','desk',[[61,464,160,501],[122,501,160,538]],[89,523,180]],
+ ['407','desk',[[319,474,394,511],[319,412,357,474]],[379,440,90]],
+ ['406','desk',[[509,245,583,282],[546,182,583,245]],[524,212,270]],
+ ['406','desk',[[583,245,657,282],[583,182,620,245]],[641,212,90]],
+ ['406','desk',[[425,360,523,398],[486,323,523,360]],[453,337,0]],
+ ['406','desk',[[425,398,523,435],[486,435,523,447]],[453,457,180]],
+ ['406','desk',[[691,315,766,352],[691,352,729,414]],[751,385,90]],
+ ['406','desk',[[523,489,622,526],[584,526,622,564]],[551,548,180]],
+ ['405','desk',[[868,188,942,226],[905,226,942,288]],[880,261,235]],
+ ['405','desk',[[994,233,1081,277]],[1033,209,0]],
+ ['405','desk',[[1189,234,1276,278]],[1228,209,0]],
+ ['405','desk',[[796,348,896,386],[796,311,834,348]],[868,323,35]],
+ ['405','desk',[[796,386,896,423],[796,423,834,460]],[868,448,145]],
+ ['405','desk',[[1181,330,1274,367],[1181,367,1225,417]],[1249,393,90]],
+ ['405','desk',[[956,471,1000,558]],[933,520,270]],
+ ['405','desk',[[1000,471,1044,558]],[1067,519,90]],
+ ['404','desk',[[1545,316,1696,372],[1545,242,1582,316]],[1636,297,0]],
+ ['408','desk',[[110,595,154,682],[110,682,147,707]],[96,635,270]],
+ ['408','desk',[[154,595,197,682],[160,682,197,707]],[211,635,90]],
+ ['409','desk',[[107,816,185,854],[147,755,185,816]],[109,784,328]],
+ ['409','desk',[[228,816,306,854],[268,755,306,816]],[241,784,328]],
+ ['409','desk',[[461,816,538,854],[461,755,498,816]],[530,780,30]],
+ ['409','desk',[[300,900,400,937],[362,937,400,977]],[342,973,231]],
+ ['409','desk',[[425,897,511,934],[474,934,511,975]],[443,968,231]],
+ ['409','desk',[[65,959,165,996],[127,996,165,1036]],[95,1024,231]],
+ ['409','desk',[[207,1043,284,1080],[247,1080,284,1130]],[213,1105,215]],
+ ['409','desk',[[284,1031,387,1068],[284,1068,321,1130]],[367,1104,130]],
+ ['409','desk',[[451,1018,551,1056],[451,1056,488,1121]],[521,1082,130]],
+ ['410','desk',[[593,900,667,938],[593,838,629,900]],[654,866,55]],
+ ['410','desk',[[610,958,710,996],[672,996,710,1033]],[638,1020,215]],
+ ['412','desk',[[403,1535,533,1573],[403,1523,440,1535]],[474,1510,35]],
+ ['412','desk',[[403,1573,533,1610],[403,1610,440,1623]],[474,1635,145]],
+ ['412','desk',[[692,1591,791,1629],[692,1629,729,1691]],[764,1654,145]],
+ ['412','desk',[[403,1683,502,1720],[403,1720,440,1758]],[474,1745,145]],
+ ['412','desk',[[552,1683,651,1720],[552,1720,589,1782]],[623,1745,145]],
+ ['414','desk',[[1241,1758,1340,1796],[1241,1694,1278,1758]],[1308,1737,0]],
+ ['414','desk',[[1371,1766,1470,1804],[1433,1702,1470,1766]],[1399,1739,0]],
+ ['414','desk',[[1077,1810,1176,1844],[1077,1844,1114,1887]],[1145,1867,180]],
+ ['414','desk',[[1367,1894,1470,1931],[1367,1850,1404,1894]],[1434,1868,90]],
+ ['414','desk',[[1371,1931,1470,1968],[1433,1968,1470,2012]],[1410,1994,180]],
+ ['414','desk',[[1093,1909,1193,1947],[1093,1947,1130,2012]],[1157,1973,180]],
+ ['414','desk',[[1232,1910,1331,1947],[1294,1947,1331,2012]],[1272,1968,180]],
+ ['415','desk',[[1933,1769,2009,1801],[1933,1706,1965,1769]],[1987,1747,90]],
+ ['415','desk',[[2109,1754,2204,1786],[2172,1710,2204,1754]],[2144,1726,0]],
+ ['415','desk',[[2109,1786,2204,1817],[2109,1817,2141,1862]],[2163,1837,180]],
+ ['415','desk',[[1589,1800,1665,1832],[1633,1832,1665,1895]],[1610,1852,180]],
+ ['415','desk',[[1665,1800,1741,1832],[1665,1832,1697,1895]],[1720,1852,180]],
+ ['415','desk',[[2012,1924,2107,1956],[2075,1956,2107,2000]],[2055,1975,180]],
+ ['415','desk',[[2107,1987,2183,2019],[2107,1924,2139,1987]],[2159,1965,90]],
+ ['415','desk',[[1554,1943,1649,1975],[1617,1975,1649,2019]],[1590,1999,180]],
+ ['415','desk',[[1649,1943,1743,1975],[1649,1975,1680,2019]],[1701,1992,180]],
+ ['415','desk',[[1858,1945,1953,1976],[1858,1976,1890,2020]],[1913,1996,180]],
+ ['429','plotter',[[422,688,550,744]]],
+ ['429','plotter',[[562,689,648,745]]],
+ ['429','scanner',[[879,707,960,747]]],
+ ['415','printer',[[2060,1814,2108,1870]]],
+ ['415','table',[[1780,1973,1843,2005],[1788,1937,1838,1973],[1794,1918,1832,1937],[1802,1910,1824,1918]]],
+ ['415','table',[[1851,1696,1927,1726]]],
+ ['414','table',[[1245,1866,1319,1910]]],
+ ['409','table',[[91,915,177,958],[177,915,202,952]]],
+ ['404','cabinet',[[1753,241,1774,347]]],
+ ['404','cabinet',[[1659,241,1696,267]]],
+ ['405','cabinet',[[791,551,842,577]]],
+ ['405','cabinet',[[1238,478,1275,577]]],
+ ['406','cabinet',[[744,467,781,517]]],
+ ['406','cabinet',[[683,519,709,569]]],
+ ['407','cabinet',[[373,511,411,561]]],
+ ['407','cabinet',[[230,553,281,579]]],
+ ['408','cabinet',[[255,588,279,687]]],
+ ['409','cabinet',[[306,755,343,804]]],
+ ['409','cabinet',[[423,755,461,804]]],
+ ['409','cabinet',[[563,900,587,974]]],
+ ['409','cabinet',[[538,1096,587,1121]]],
+ ['409','cabinet',[[65,1051,97,1100]]],
+ ['409','cabinet',[[400,909,424,933]]],
+ ['410','cabinet',[[759,755,796,804]]],
+ ['410','cabinet',[[772,804,796,854]]],
+ ['412','cabinet',[[645,1473,744,1498]]],
+ ['412','cabinet',[[744,1473,794,1511]]],
+ ['414','cabinet',[[1117,1694,1163,1807]]],
+ ['414','cabinet',[[1200,1999,1250,2024]]],
+ ['415','cabinet',[[2040,1696,2085,1724]]]
+].map(([label,kind,rects,chair])=>{
+ const f=floors.get(4),solids=[],paths=[];
+ const room=roomSites.find(r=>r.floor===4&&r.label===label).id;
+ for(const [i,[l,t,r,b]] of rects.entries()){
+  const [a,v]=drawingPixel(f,[l,t]),[u,d]=drawingPixel(f,[r,b]);
+  const x=(a+u)/2,y=(v+d)/2,w=u-a,h=d-v;
+  paths.push([[a,v],[u,v],[u,d],[a,d]]);
+  if(kind==='desk'||kind==='table'){
+   centredBox(solids,x,y,w,h,.705,.055,0,'planTop');
+   if(i&&kind==='table')continue;
+   const deck=solids.at(-1);
+   for(const sign of [-1,1]){
+    centredBox(solids,x+(w>=h?sign*(w/2-.08):0),y+(w<h?sign*(h/2-.08):0),
+     w>=h?.05:w*.72,w<h?.05:h*.72,0,.705,0,'leg');
+    Object.assign(solids.at(-1),{below:true,deck});
+   }
+  }else if(kind==='cabinet'){
+   centredBox(solids,x,y,w,h,0,1.58,0,'planBody');
+   centredBox(solids,x,y,w,h,1.58,.04,0,'planTop');
+  }else{
+   centredBox(solids,x,y,w*.88,h*.76,0,.71,0,'leg');
+   centredBox(solids,x,y,w,h,.71,.28,0,'planBody');
+   centredBox(solids,x,y,w*.78,h*.58,.99,.04,0,'graphite');
+  }
+ }
+ if(chair){
+  const [cx,cy,angle]=chair,[x,y]=drawingPixel(f,[cx,cy]);
+  paths.push(corners(x,y,angle,-.226,-.226,.226,.226));
+  solids.push(...makeRoomFixture(['visitor',x,y,.43,angle+180]));
+ }
+ return {kind,room,x:solids[0].x,y:solids[0].y,solids,paths};
+});
+function drawnDeskCount(room){
+ return room?.floor===4?planFurniture4.filter(p=>p.room===room.id&&p.kind==='desk').length:0;
+}
+function planFurniture(f){
+ if(f.n!==4)return [];
+ // Inventory and a completed room check both take priority over the sheet.
+ const occupied=new Set();
+ for(const o of [...seats(),...floorPrinters()]){
+  if(o.floor!==4)continue;
+  const room=locationRoom(o)||roomSites.find(r=>r.floor===4&&containsRoomPoint(r,[o.x,o.y]));
+  if(room)occupied.add(room.id);
+ }
+ return planFurniture4.filter(o=>!occupied.has(o.room)&&checks[o.room]?.stage!=='Проверен');
+}
 const furniture513=makeFurniture(survey);
 const stationMeshes=new WeakMap();
 function stationMesh(s){
@@ -3607,7 +3786,7 @@ function model(f,cam,z){
   const [x,y,u,v]=f.arch.lift.shaft;
   polygon([[x,y],[u,y],[u,v],[x,v]].map(pt=>p(...pt,z-.34)),'#50676c');
   ctx.restore();
-  paintSolids([...g.solids,...floorFurniture.get(f.n),...(f.n===5?blockMesh():[]),...floorPrinters().filter(o=>o.floor===f.n).flatMap(printerMesh),...seats().filter(s=>s!==previewedDesk()&&s.floor===f.n).flatMap(stationMesh)],cam,z);
+  paintSolids([...g.solids,...floorFurniture.get(f.n),...planFurniture(f).flatMap(o=>o.solids),...(f.n===5?blockMesh():[]),...floorPrinters().filter(o=>o.floor===f.n).flatMap(printerMesh),...seats().filter(s=>s!==previewedDesk()&&s.floor===f.n).flatMap(stationMesh)],cam,z);
 }
 
 function paintPlan(f,cam){
@@ -3737,6 +3916,7 @@ function routeGrid(f){
     const [w,d]=printerHalfSize(o);
     rectangle(o.x-w-.1,o.y-d-.1,o.x+w+.1,o.y+d+.1);
   }
+  for(const o of planFurniture(f))o.paths.forEach(obstacle);
   // Use the same footprints as the map for cupboards, meeting tables and seats.
   for(const zone of surveyedZones.filter(z=>z.floor===f.n)){
     for(const [i,[kind,x,y,w,angle]] of zone.fixtures.entries()){
@@ -4079,6 +4259,7 @@ function walkScene(f){
     }
   }
   if(f.n===5)for(const m of [...furniture513.filter(s=>!s.furnitureId),...blockMesh()])addGroup(m.x,m.y,[m]);
+  for(const o of planFurniture(f))addGroup(o.x,o.y,o.solids);
   for(const o of floorPrinters())if(o.floor===f.n)addGroup(o.x,o.y,printerMesh(o));
   for(const seat of seats())if(seat.floor===f.n)addGroup(seat.x,seat.y,stationMesh(seat),seat);
   for(const o of furnitureObjects.values())if(o.floor===f.n&&!removedFurniture.has(o.id))addGroup(o.x,o.y,o.solids);
@@ -5814,7 +5995,9 @@ function roomInfo(panel,o){
  const add=(label,value)=>facts.append(dom('dt',label),dom('dd',value||'Не указано'));
  add('Этаж',String(o.floor));add('Название',wetRooms.get(o.label)?.kind||roomZones.get(o.id)?.title||(o.label==='500'?'Отдел кадров':''));
  add('Сотрудники',[...new Set(desks.map(s=>s.profile.employee).filter(Boolean))].join(', '));
- add('Места',String(desks.length));add('ПК',[...new Set([...pcs.map(p=>p.name),...desks.flatMap(s=>[s.profile.computerNumber,...s.profile.devices.filter(isComputer).map(d=>d.number)])].filter(Boolean))].join(', '));
+ add(o.floor===4?'Места в учёте':'Места',String(desks.length));add('ПК',[...new Set([...pcs.map(p=>p.name),...desks.flatMap(s=>[s.profile.computerNumber,...s.profile.devices.filter(isComputer).map(d=>d.number)])].filter(Boolean))].join(', '));
+ const drawn=drawnDeskCount(o);
+ if(drawn)add('Столы по чертежу',String(drawn));
  panel.append(facts);
  if(o.sign)panel.append(dom('p','На плане кабинет '+o.label+'. На двери рядом с 510 видна табличка '+o.sign+'. Для учёта сохранён номер с чертежа.','panelnote'));
  if(state.mode==='model'||state.mode==='plan'){
@@ -6188,7 +6371,10 @@ function roomCheck(panel,o){
  if(hosted)panel.append(action('QR-код и ссылка на кабинет',()=>showCode('room',o.id)));
  dataField(box,entry,'stage','Статус',['Не обследован','Частично заполнен','Проверен']);
  dataField(box,entry,'date','Дата обхода','date');dataField(box,entry,'notes','Что осталось проверить');
- box.oninput=()=>{checks[o.id]=entry;box.firstChild.textContent='Обследование · '+(entry.stage||'Не обследован')};
+ box.oninput=e=>{
+  checks[o.id]=entry;box.firstChild.textContent='Обследование · '+(entry.stage||'Не обследован');
+  if(o.floor===4&&e.target.dataset.record==='stage'){invalidateFloor();caption();draw()}
+ };
 }
 function deskDiagram(parent,s){
  const p=s.profile,box=detailsBox(parent,'Расстановка на столе',true);box.classList.add('desk-arranger');
@@ -7776,12 +7962,15 @@ function openRoomSurvey(room,chosenId='',reviewer='',initialScope='',returnUid){
  picker.dataset.survey='room';picker.setAttribute('aria-label','Выбрать кабинет');
  function fillRooms(id){
   const occupied=new Set([...seats(),...floorPrinters()].map(locationRoom));
-  const rooms=roomSites.filter(r=>r.id===id||occupied.has(r))
+  const rooms=roomSites.filter(r=>r.id===id||occupied.has(r)||drawnDeskCount(r))
    .sort((a,b)=>a.floor-b.floor||roomLabel(a).localeCompare(roomLabel(b),'ru',{numeric:true}));
   picker.replaceChildren();
-  const first=rooms.find(r=>!state.floor||r.floor===state.floor);
+  const first=rooms.find(r=>occupied.has(r)&&(!state.floor||r.floor===state.floor));
   if(!id&&!first&&state.floor)picker.add(new Option(state.floor+' этаж · пока нет мест',''));
-  for(const r of rooms)picker.add(new Option(r.floor+' этаж · '+roomLabel(r),r.id));
+  for(const r of rooms){
+   const source=!occupied.has(r)&&drawnDeskCount(r)?' · по чертежу':'';
+   picker.add(new Option(r.floor+' этаж · '+roomLabel(r)+source,r.id));
+  }
   picker.value=id||first?.id||'';
  }
  fillRooms(current?.id);
@@ -7819,7 +8008,11 @@ function openRoomSurvey(room,chosenId='',reviewer='',initialScope='',returnUid){
    }
   }
   if(!list.childElementCount){
-   list.append(dom('p',entries.length?'Нет объектов с таким результатом.':'Здесь пока нет рабочих мест или принтеров. Выберите другой кабинет.'));
+   const selectedRoom=siteById.get(picker.value),count=drawnDeskCount(selectedRoom);
+   if(!entries.length&&count){
+    list.append(dom('p','В учёте пока нет рабочих мест или принтеров. Столов на чертеже — '+count+'.'),
+     action('Сверить кабинет с чертежом',()=>{dlg.close();openDrawingCheck(selectedRoom)},'survey-drawing'));
+   }else list.append(dom('p',entries.length?'Нет объектов с таким результатом.':'Здесь пока нет рабочих мест или принтеров. Выберите другой кабинет.'));
    const question=!picker.value&&drawingIssues.find(q=>Number(q.id[0])===state.floor);
    if(question)list.append(action('Проверить этаж по чертежу',()=>{
     dlg.close();openDrawingCheck(null,question.id);
@@ -8166,13 +8359,19 @@ function drawComparison(canvas,f,room,door,overlay,mark,moved,question,wide=fals
  for(const [x,y,u,v,d,kind] of architecturalSegments(f))line([x,y],[u,v],kind==='window'?'#0960b578':'#00837187',Math.max(3,d*k));
  ctx.fillStyle='#00837187';
  for(const [x,y,w,h] of f.arch.columns)ctx.fillRect(...p([x-w/2,y-h/2]),w*k,h*k);
- if(room){
-  for(const desk of seats())if(rooms.some(r=>desk.room===r.id)){
-   for(const ring of deskFootprint(desk)){
+ if(rooms.length){
+  const inRoom=o=>rooms.some(r=>o.room===r.id);
+  const rings=seats().filter(inRoom).flatMap(desk=>deskFootprint(desk));
+  const reference=planFurniture(f).filter(inRoom).flatMap(o=>o.paths);
+  ctx.save();
+  for(const paths of [rings,reference]){
+   if(paths===reference)ctx.setLineDash([8,4]);
+   for(const ring of paths){
     ctx.beginPath();ring.forEach((pt,i)=>i?ctx.lineTo(...p(pt)):ctx.moveTo(...p(pt)));ctx.closePath();
     ctx.fillStyle='#214eaa21';ctx.fill();ctx.strokeStyle='#1e50adbb';ctx.lineWidth=2.4;ctx.stroke();
    }
   }
+  ctx.restore();
  }
  for(const leaf of f.visibleDoors){
   const a=leaf[0],c=openDoorTip(leaf);
@@ -8346,6 +8545,8 @@ function openDrawingCheck(initial=selectedObject(),questionId=''){
   preview.setAttribute('aria-label','Чертёж · '+heading+' · этаж '+f.n);
   reference.textContent=mark?infoMark.reference:note?'Фото '+note[0]:'Только чертёж';
   facts.textContent=mark?infoMark.detail:[door&&doorState(f,door),note?.[1]||'В этой подборке снимков нет. Положение можно проверить на месте.'].filter(Boolean).join(' ');
+  const referenceVisible=room&&planFurniture(f).some(o=>o.room===room.id);
+  if(referenceVisible&&!question)facts.textContent+=' Столов на чертеже — '+drawnDeskCount(room)+'. Пунктиром показана мебель для сверки.';
   dialog.classList.toggle('on-site',!!question);
   if(question&&mark)facts.textContent=infoMark.removed?'Точка удалена из расстановки. На чертеже показано исходное место.':infoMark.shifted?infoMark.warning:'';
   if(question?.pixel&&!mark)facts.textContent='';
@@ -8380,7 +8581,8 @@ function openDrawingCheck(initial=selectedObject(),questionId=''){
   const paint=()=>{
    if(stamp!==generation||!dialog.open)return;
    legend.hidden=!overlay.checked;
-   legend.children[3].hidden=!room||!seats().some(s=>s.room===room.id);
+   legend.children[3].hidden=!room||!referenceVisible&&!seats().some(s=>s.room===room.id);
+   legend.children[3].textContent=referenceVisible?'Мебель по чертежу':'Столы и тумбы';
    legend.children[4].hidden=!door;
    legend.children[5].hidden=!mark&&!question?.pixel&&question?.id!=='5-r5';
    legend.children[5].textContent=question?.id==='5-r5'?'Блоки обследования':mark?.kind==='block'?'Блок обследования':'Отметка на плане';

@@ -17,6 +17,7 @@ try {
   & "$PSScriptRoot/test-publication.ps1"
   Run-Node scripts/test-layout.mjs
   Run-Node scripts/test-plan.cjs
+  Run-Node scripts/test-floor4.cjs
   Run-Node scripts/test-geometry.cjs
   Run-Node scripts/test-outlets.cjs
   Run-Node scripts/test-signs.cjs

@@ -114,8 +114,20 @@ async function checks(){
    for(let j=0;j<=steps;j++)if(!pass(at(a,b,j/steps)))return false;
    return true;
   }
+  // Window at the west stair. The thin grid extension on sheet 3 and
+  // the long duplicate wall on sheets 4 and 5 are not building partitions.
+  const west=new Map(),sheet=(x,y)=>drawingPixel(f,[x,y]);
+  const facade={3:114,4:130,5:113}[n],partition={3:173,4:183,5:149}[n];
+  const facadeEnd=raw.arch.lines[facade].slice(2,4);
+  west.set(facade-1,[...raw.arch.lines[facade-1].slice(0,2),...sheet(381.5,1144.5)]);
+  west.set(facade,[...sheet(396,1144.5),...facadeEnd]);
+  if(n===3)west.set(174,[...sheet(396,1124),...sheet(396,1144)]);
+  else west.set(partition,[...sheet(396,n===4?1125:1122),...raw.arch.lines[partition].slice(2,4)]);
+  const wallsAt=(x,y)=>f.arch.lines.filter(([a,b,c,d,w])=>distanceToSegment(...sheet(x,y),a,b,c,d)<w/2);
+  check(!wallsAt(130,1126).length&&wallsAt(130,1145).some(l=>l[5]==='window'),'Wall in front of window '+n);
+  check(wallsAt(550,n===4?1125:1122).some(l=>l[5]==='wall')&&wallsAt(392,1144).length,'Missing stair return '+n);
   for(const [i,line] of f.arch.lines.entries()){
-   const [x,y,u,v,w]=line,a=[x,y],b=[u,v],src=raw.arch.lines[i]||line;
+   const [x,y,u,v,w]=line,a=[x,y],b=[u,v],src=west.get(i)||raw.arch.lines[i]||line;
    check(distance(a,src)<=.181&&distance(b,src.slice(2))<=.181,'Unexpected seam '+n+'/'+i);
    check(ink(src,src.slice(2),w/2),'Drawing partition '+n+'/'+i);
    check(w>0&&sample(a,b,p=>!free(p)),'Walkable wall '+n+'/'+i);
@@ -142,7 +154,16 @@ async function checks(){
    check(sample([x,y],[u,v],p=>glazed(p)||opening(p)),'Unmapped glass '+n+'/'+i);
    N.surveyGlass++;
   }
-  for(const [x,y,w,d] of f.arch.columns){
+  for(const ref of source.find(p=>p.n===5).arch.columns){
+   // Allow three pixels between sheets, including asymmetric wall hatching.
+   const found=f.arch.columns.filter(p=>distance(p,ref)<.05);
+   check(found.length===1,'Column grid '+n+' at '+ref.slice(0,2).join(','));
+  }
+  for(const [i,[x,y,w,d]] of f.arch.columns.entries()){
+   if(i>=raw.arch.columns.length){
+    const ring=corners(x,y,0,-w/2,-d/2,w/2,d/2);
+    check(ring.every((p,j)=>ink(p,ring[(j+1)%4],.015)),'Missing support on drawing '+n+'/'+i);
+   }
    check(!free([x,y])&&solids.some(s=>s.mat===palette.column&&inside([x,y],s.corners)),'Column '+n);
    N.columns++;
   }
@@ -356,7 +377,7 @@ async function checks(){
  check(report.floors.reduce((n,f)=>n+f.furnitureStarts,0)===123,'Incomplete furniture starts');
  check(report.clipped===0,'Third-person camera through leaves');
  check(report.stairs===8&&report.camera>700,'Missing movement cases');
- check(report.floors.map(f=>[f.lines,f.columns,f.doors,f.hidden,f.chairs,f.rooms].join('/')).join(' ')==='279/30/43/7/59/26 293/28/49/4/0/30 274/41/45/6/44/27','Geometry coverage');
+ check(report.floors.map(f=>[f.lines,f.columns,f.doors,f.hidden,f.chairs,f.rooms].join('/')).join(' ')==='279/41/43/7/59/26 293/41/49/4/0/30 274/41/45/6/44/27','Geometry coverage');
  // A low foreground desk hides the shoes, never the head. Moving the
  // same desk behind or beside the player must restore the whole figure.
  player={x:0,y:0,angle:0,height:0,crouch:0,air:0,phase:0,stride:0,scene:{groups:[]}};
