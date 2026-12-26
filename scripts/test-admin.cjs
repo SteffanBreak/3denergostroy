@@ -17,6 +17,13 @@ async function checkEditor(dark){
  const noOverflow=e=>e.scrollWidth<=e.clientWidth+1;
  const by=(parent,label)=>[...parent.querySelectorAll('button')].find(b=>b.textContent.trim()===label);
  const panel=el('.inspector'),level=el('.edit-level');
+ const press=(target,key)=>target.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+ const place=async key=>{
+  if(phoneScreen.matches&&!editingBar.classList.contains('show-edit-tools'))await click(expandTools);
+  await click(edit(key));
+  check(placingPrinter===key&&edit(key).getAttribute('aria-pressed')==='true','could not start placing '+key);
+ };
+ const idle=()=>!placingPrinter&&canvas.style.cursor!=='crosshair'&&['printer','stand'].every(key=>edit(key).getAttribute('aria-pressed')==='false');
  root.classList.add('still');
  if(dark){themeChoice.value='dark';savePreferences()}
  startEditing();choose(at('513-01'),true);
@@ -34,6 +41,19 @@ async function checkEditor(dark){
  }
  if(!visible(ghostButton))ghostButton.scrollIntoView({block:'center'});
  check(visible(ghostButton),'movement toggle not reachable');
+ await place('printer');await click(el('.floors [data-floor="4"]'));
+ check(state.floor===4&&idle(),'printer placement survived a floor change');
+ await place('stand');await click(el('[data-mode=plan]'));
+ check(state.mode==='plan'&&idle(),'stand placement survived a view change');
+ await place('printer');choose(at('513-01'),true);
+ check(state.floor===5&&idle(),'placement survived selecting a desk on another floor');
+ await click(el('[data-mode=model]'));choose(at('513-01'),true);
+ await place('stand');
+ const here=visitIndex;
+ check(!press(canvas,'Escape')&&idle(),'Escape did not consume placement');
+ await tick();
+ check(visitIndex===here&&selectedObject()?.id==='513-01'&&!dirty,'Escape also navigated away or modified the layout');
+ if(phoneScreen.matches)await click(expandTools);
  await click(ghostButton);await change(level,'basic');check(!ghostMove,'ghost movement carried over into locked mode');
  const room=roomSites.find(o=>o.label==='400');
  const create=el('.new-workplace');
@@ -47,9 +67,15 @@ async function checkEditor(dark){
  check(ready.querySelector('[data-create]').disabled,'creation allowed without a room');
  await change(ready.querySelector('[data-new-room]'),room.id);await click(ready.querySelector('[data-create]'));
  check(selectedObject()?.room===room.id&&state.floor===4&&selectedObject()?.profile.devices.length===5,'ready workplace on a different floor failed');
- await click(edit('undo'));
- check(state.floor===5&&selectedObject()?.id==='513-01'&&!dirty,'undo did not return to the source location');
- await change(level,'basic');choose(room,true);
+ const readyId=selectedObject().id;
+ await place('printer');await click(edit('undo'));
+ check(state.floor===5&&selectedObject()?.id==='513-01'&&!dirty&&idle(),'undo did not return to the source location and stop placement');
+ check(editLevel==='basic'&&level.value==='basic'&&visible(create)&&edit('delete').hidden,'undo of new workplace left desks unlocked');
+ await click(edit('redo'));
+ check(state.floor===4&&selectedObject()?.id===readyId&&editLevel==='full'&&level.value==='full'&&idle(),'redo did not restore the new workplace in layout mode');
+ await change(level,'basic');await click(edit('undo'));await click(edit('redo'));
+ check(editLevel==='basic'&&level.value==='basic'&&edit('delete').hidden,'redo overrode a manual mode choice');
+ await click(edit('undo'));choose(room,true);
  await click(create);
  const dialog=newDialog();
  check(dialog.querySelector('[data-new-room]').value===room.id&&noOverflow(dialog),'new seat destination is not the selected room');
@@ -73,9 +99,11 @@ async function checkEditor(dark){
  check(confirmBox.open&&question.textContent.includes(seatId)&&question.textContent.includes(destId),'move lacks source or destination');
  await click(accept);
  check(selectedObject().id===destId&&at(destId).profile.devices.some(d=>d.uid===uid),'device not moved to destination');
- await click(edit('undo'));
+ await change(level,'basic');await click(edit('undo'));
+ check(editLevel==='basic'&&level.value==='basic'&&edit('delete').hidden,'undo of transfer unlocked the layout');
  check(selectedObject()?.id===seatId&&state.floor===4&&selectRoom()?.id===room.id&&at(seatId).profile.devices.some(d=>d.uid===uid),'undo left the camera or selection on a different floor');
- await click(edit('redo'));check(selectedObject()?.id===destId&&state.floor===5,'redo lost the target floor');
+ await click(edit('redo'));check(selectedObject()?.id===destId&&state.floor===5&&editLevel==='basic','redo lost the target floor or unlocked the layout');
+ await change(level,'full');
  await click(el('.seat-tabs').children[0]);await change(panel.querySelector('[data-record=employee]'),'Тестовый сотрудник');
  await click(by(panel,'Переселить сотрудника'));
  const move=el('dialog.employee-move[open]'),target=[...move.querySelectorAll('select')].at(-1);
@@ -140,7 +168,6 @@ async function checkEditor(dark){
  await change(level,'full');await click(el('.seat-tabs').children[1]);
  const details=panel.querySelector('[data-equipment-card]'),summary=details.querySelector('summary');
  details.open=true;summary.focus();
- const press=(target,key)=>target.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
  for(const key of ['Delete','Backspace']){
   press(summary,key);
   check(!confirmBox.open,'device keyboard action targeted the whole desk: '+key);

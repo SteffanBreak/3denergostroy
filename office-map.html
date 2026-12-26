@@ -1367,9 +1367,7 @@ function printerMode(active){
 }
 placeButton.onclick=()=>printerMode(editing&&state.floor&&placingPrinter!=='printer'?'printer':false);
 standButton.onclick=()=>printerMode(editing&&state.floor&&placingPrinter!=='stand'?'stand':false);
-document.addEventListener('keydown',e=>{
-  if(placingPrinter&&e.key==='Escape')printerMode(false);
-});
+function cancelPlacement(){if(placingPrinter)printerMode(false)}
 function printerFits(x,y,stand=false,moving=null){
   const floor=floors.get(state.floor);
   if(!floor)return false;
@@ -1535,11 +1533,11 @@ const layoutKey='office-atlas.workstations.v1'+(embedded?':copy:'+(embedded.data
 let committed={rev:0,rows:[]},editing=false,editLevel='basic',activeRoom='',foundPC=null;
 let stock=[],seatView={},surveyReturn=null,lastDrawingEdit='';
 const editUndo=[],editRedo=[];
-let editActionBefore=null,restoringEditState=false;
+let editActionBefore=null,restoringEditState=false,editLevelRevision=0;
 const HISTORY_LIMIT=100;
 function captureEditState(){
   const {floor,mode,zone,zoom,angle,elevation,overhead,panX,panY}=state;
-  return {layout:structuredClone(snapshotLayout(committed.rev)),selection:state.selection,activeRoom,originalDraft,
+  return {layout:structuredClone(snapshotLayout(committed.rev)),selection:state.selection,activeRoom,originalDraft,editLevel,editLevelRevision,
     view:{floor,mode,zone,zoom,angle,elevation,overhead,panX,panY},unit:selectedUnit,tab:{...seatView}};
 }
 function historyKey(snapshot){return JSON.stringify(snapshot.layout)}
@@ -1578,7 +1576,10 @@ function restoreEditState(snapshot){
       if(desk?.profile.chair)deskChair(desk);
     }
     // A transfer can switch floors or detailed room views. Undo the context with the selection.
+    cancelPlacement();
     if(snapshot.view)Object.assign(state,snapshot.view);
+    // Undo the wizard's automatic switch only until the user picks a mode.
+    if(snapshot.editLevelRevision===editLevelRevision&&snapshot.editLevel!==editLevel)setEditLevel(snapshot.editLevel);
     state.selection=siteById.has(snapshot.selection)?snapshot.selection:null;
     selectedUnit=snapshot.unit||0;seatView=snapshot.tab||{};lastObject=state.selection;
     foundPC=null;invalidateFloor();refreshTerms();update();
@@ -1703,7 +1704,7 @@ function save(){if(!editing&&host?.setWidgetState)persistHost(committed).catch((
 function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
 function dom(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
 function recenter(){state.panX=0;state.panY=0;state.zoom=1}
-function changeFloor(n){if(n!==state.floor)rememberVisit();transitionScene();leaveDesk();state.overhead=false;foundPC=null;activeRoom='';if(state.mode==='room'||state.mode==='survey'){state.mode='model';state.angle=-.25}const wasLift=siteById.get(state.selection)?.kind==='lift';state.floor=n;state.selection=n&&wasLift?floors.get(n).liftTarget.id:null;if(!n)state.mode='model';recenter();el('.status').textContent='';update();save()}
+function changeFloor(n){cancelPlacement();if(n!==state.floor)rememberVisit();transitionScene();leaveDesk();state.overhead=false;foundPC=null;activeRoom='';if(state.mode==='room'||state.mode==='survey'){state.mode='model';state.angle=-.25}const wasLift=siteById.get(state.selection)?.kind==='lift';state.floor=n;state.selection=n&&wasLift?floors.get(n).liftTarget.id:null;if(!n)state.mode='model';recenter();el('.status').textContent='';update();save()}
 let deskVisit=null,flightFrame=0;
 function leaveDesk(restoreView=true){
   if(!deskVisit)return;
@@ -1814,6 +1815,7 @@ function focusMapObject(o){
 }
 let lastRoomFocus=-Infinity,lastRoomTap=null;
 function choose(o,focus=false,pc=null,onFloor=false){
+  cancelPlacement();
   if(routing&&!editing){
     if(!nextList&&(pickingStart||pickingEnd)&&['room','seat'].includes(o?.kind)){handleRouteDesk(o);return}
     routeMode(false);
@@ -1849,6 +1851,7 @@ function choose(o,focus=false,pc=null,onFloor=false){
   save();
 }
 function showDetailedRoom(o){
+  cancelPlacement();
   if(routing)routeMode(false);
   leaveDesk();
   // Capture the drawing, camera and card before changing the mode.
@@ -1864,7 +1867,7 @@ function showDetailedRoom(o){
 }
 function setMode(mode,focus=false){
   if(mode==='room'){showDetailedRoom(fieldRoom);return}
-  leaveDesk();foundPC=null;
+  cancelPlacement();leaveDesk();foundPC=null;
   if(!state.floor)return;
   const leavingRoom=state.mode==='room'||state.mode==='survey';
   state.mode=mode;state.overhead=false;recenter();if(leavingRoom){state.zone=null;state.angle=innerWidth<701?-1.42:-.25;focus=true}
@@ -2789,7 +2792,6 @@ function editUI(){
   el('[data-edit=delete]').hidden=!editing||!deletable;
   el('[data-edit=rotate-left]').disabled=el('[data-edit=rotate]').disabled=selected?.kind!=='seat';
   placeButton.disabled=standButton.disabled=!state.floor;
-  if(placingPrinter&&(!editing||!state.floor))printerMode(false);
   el('.hint').textContent='Нажмите на объект, чтобы открыть карточку. Двойной щелчок приблизит его.';
   const locked=editLevel!=='full';
   el('.placement-tools').hidden=locked;
@@ -2804,7 +2806,7 @@ function editUI(){
    const b=el('[data-edit='+key+']');if(locked)b.hidden=true;else if(key!=='delete')b.hidden=false;
   }
   gridLabel.hidden=locked;
-  if(locked&&placingPrinter)printerMode(false);
+  if(locked||!editing||!state.floor)cancelPlacement();
   if(editing)el('.hint').textContent=locked?'Столы закреплены. Чтобы переместить стол, выберите «Расстановка».':'Выберите объект и перетащите его. Для отмены нажмите Ctrl+Z.';
   canvas.classList.toggle('editing',editing&&!locked);
 }
@@ -3009,7 +3011,10 @@ el('.edit-room').onchange=e=>{
   if(!editing)return;activeRoom=e.target.value;
   if(activeRoom)choose(siteById.get(activeRoom),true);else{state.selection=null;update()}
 };
-el('.edit-level').onchange=e=>{editLevel=e.target.value;showLayoutTools(false);update()};
+function setEditLevel(level){
+  editLevel=level;el('.edit-level').value=level;showLayoutTools(false);
+}
+el('.edit-level').onchange=e=>{editLevelRevision++;setEditLevel(e.target.value);update()};
 function workplaceRooms(select,floor){
  select.replaceChildren(new Option('Выберите кабинет',''));
  const options=roomSites.filter(r=>r.floor===floor).sort((a,b)=>a.label.localeCompare(b.label,'ru',{numeric:true}));
@@ -3042,7 +3047,7 @@ function newWorkplace(){
   if(!editing||!target||target.kind!=='room'||target.floor!==Number(floor.value))return;
   const place=addDesk(choices.querySelector(':checked').value,null,target);
   if(!place){feedback.textContent=el('.status').textContent;feedback.scrollIntoView({block:'nearest'});return}
-  dlg.close();editLevel='full';el('.edit-level').value=editLevel;update();
+  dlg.close();setEditLevel('full');update();
   el('.inspector [data-record=employee]')?.focus({preventScroll:true});
  },'editor-primary');
  add.dataset.create='';footer.append(action('Отмена',()=>dlg.close()),add);
@@ -3105,7 +3110,7 @@ function editFromDialog(dialog,resume){
 function startEditing(){
   suggestions.hidden=true;
   if(deskVisit){const desk=deskVisit.desk;leaveDesk();state.floor=desk.floor;state.selection=desk.id;if((state.mode==='survey'&&zoneFor(desk)?.key!==state.zone)||(state.mode==='room'&&!belongsToSurvey(desk)))state.mode='model'}
-  root.classList.remove('folded');reopen.hidden=true;adoptLayout(readLocal());editUndo.length=0;editRedo.length=0;editActionBefore=null;editLevel='basic';el('.edit-level').value=editLevel;editing=true;state.rooms=true;state.marks=true;
+  root.classList.remove('folded');reopen.hidden=true;adoptLayout(readLocal());editUndo.length=0;editRedo.length=0;editActionBefore=null;setEditLevel('basic');editing=true;state.rooms=true;state.marks=true;
   if(!state.floor)changeFloor(5);
   baseline=JSON.stringify(snapshotLayout(committed.rev));
   state.quietPorts=true;state.marks=false;status('');update();updateEditHistoryUI();
@@ -6813,6 +6818,7 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&!suggestions.hidden){e.preventDefault();suggestions.hidden=true;query.focus();suggestions.hidden=true;return}
  if(e.key==='Escape'&&routing){e.preventDefault();routeToggle.click();routeToggle.focus();return}
  if(e.key==='Escape'&&smallScreen.matches&&!root.classList.contains('compact')){e.preventDefault();compact();navToggle.focus();return}
+ if(e.key==='Escape'&&placingPrinter&&!e.defaultPrevented&&!root.querySelector('dialog[open]')){e.preventDefault();cancelPlacement();return}
  const field=e.target.closest?.('input,textarea,select,[contenteditable=true]');
  if(editing&&(e.ctrlKey||e.metaKey)&&e.code==='KeyS'&&!root.querySelector('dialog[open]')){
   e.preventDefault();if(!e.repeat){document.activeElement?.blur();el('[data-edit=commit]').click()}return;
@@ -7611,7 +7617,7 @@ function restoreVisit(index){
  visits[visitIndex]=captureVisit();visitIndex=index;restoringVisit=true;
  try{
   root.querySelectorAll('dialog.atlas-tools[open]').forEach(d=>d.close());
-  transitionScene();leaveDesk(false);Object.assign(state,v.camera);
+  cancelPlacement();transitionScene();leaveDesk(false);Object.assign(state,v.camera);
   if(cleanView!==v.cleanView)cleanButton.click();
   if(!siteById.has(state.selection)||removedOutlets.has(state.selection))state.selection=null;
   activeRoom=v.room;foundPC=v.pc;filter.value=v.filter;query.value=v.query;clearSearch.hidden=!v.query;suggestions.hidden=true;
