@@ -1386,7 +1386,10 @@ function printerRoom(panel,o){
  if(!editing){if(room)panel.append(action('Кабинет '+roomLabel(room),()=>choose(room,true)));return}
  const pick=dom('select');pick.add(new Option('Кабинет не указан',''));
  for(const r of roomSites.filter(r=>r.floor===o.floor))pick.add(new Option(roomLabel(r),r.id));
- pick.value=room?.id||'';pick.oninput=()=>{o.publicRoom=pick.value};
+ pick.value=room?.id||'';pick.oninput=()=>{
+  o.publicRoom=pick.value;
+  if(o.floor===4){invalidateFloor();draw()}
+ };
  field(panel,'Кабинет принтера',pick);
 }
 function standFull(o){return o.profile.devices.filter(d=>d.type==='printer').length>=Math.floor(o.profile.width/.42)}
@@ -3407,13 +3410,19 @@ const planFurniture4=[
 function drawnDeskCount(room){
  return room?.floor===4?planFurniture4.filter(p=>p.room===room.id&&p.kind==='desk').length:0;
 }
+function unambiguousRoomAt(floor,x,y){
+ const found=roomSites.filter(r=>r.floor===floor&&containsRoomPoint(r,[x,y]));
+ return found.length===1?found[0]:null;
+}
 function planFurniture(f){
  if(f.n!==4)return [];
  // Inventory and a completed room check both take priority over the sheet.
  const occupied=new Set();
  for(const o of [...seats(),...floorPrinters()]){
   if(o.floor!==4)continue;
-  const room=locationRoom(o)||roomSites.find(r=>r.floor===4&&containsRoomPoint(r,[o.x,o.y]));
+  // A directory label can refer to a different office than the physical object.
+  const listed=locationRoom(o);
+  const room=listed&&containsRoomPoint(listed,[o.x,o.y])?listed:unambiguousRoomAt(o.floor,o.x,o.y)||listed;
   if(room)occupied.add(room.id);
  }
  return planFurniture4.filter(o=>!occupied.has(o.room)&&checks[o.room]?.stage!=='Проверен');
@@ -5724,6 +5733,16 @@ canvas.onpointerup=e=>{
   }else if(previous.moved&&previous.seat){
     if(previous.preview?.valid)Object.assign(previous.seat,{x:previous.preview.x,y:previous.preview.y});
     if(previous.preview)draw();
+    // Update a matching room only on a completed move. Preserve an empty
+    // or deliberately different assignment, and never guess on a boundary.
+    const o=previous.seat;
+    if(o.kind==='printer'&&o.publicRoom&&unambiguousRoomAt(o.floor,previous.sx,previous.sy)?.id===o.publicRoom){
+      const room=unambiguousRoomAt(o.floor,o.x,o.y);
+      if(room&&room.id!==o.publicRoom){
+        o.publicRoom=room.id;renderInspector();
+        status('Кабинет принтера изменён на '+roomLabel(room)+'.');
+      }
+    }
     for(const input of root.querySelectorAll('[data-coordinate]'))input.value=previous.seat[input.dataset.coordinate];
   }else if(previous.moved&&!editing)save();
 };
