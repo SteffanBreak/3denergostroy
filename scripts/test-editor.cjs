@@ -70,6 +70,16 @@ function checksUI(){
  const restored=root.querySelector('dialog[open]');
  check(restored.querySelector('input').value==='SN-01'&&restored.querySelectorAll('.atlas-list button').length===1,'back to filtered registry');
  const byText=(parent,text)=>Array.from(parent.querySelectorAll('button')).find(b=>b.textContent.startsWith(text));
+ const download=exportFile;let csv='';
+ exportFile=payload=>{csv=payload.csv};
+ for(const toggle of restored.querySelectorAll('.col-options input:checked'))toggle.click();
+ byText(restored,'Скачать выборку CSV').click();
+ check(csv.trim().split(/\r?\n/).length===2&&csv.trim().split(/\r?\n/)[0]==='"Тип"','CSV follows visible columns and filtered rows');
+ check(!csv.includes('SN-01')&&!csv.includes('PRIVATE_CANARY'),'hidden fields excluded');
+ byText(restored,'Все столбцы').click();
+ check(confirmBox.open&&!csv.includes('SN-01'),'full CSV explicit opt-in');accept.click();
+ check(csv.includes('SN-01')&&csv.includes('PRIVATE_CANARY')&&csv.trim().split(/\r?\n/)[0].split(';').length===26,'full CSV includes all fields');
+ exportFile=download;
  byText(restored,'Назначить ответственного').click();
  const batch=Array.from(root.querySelectorAll('dialog[open]')).at(-1);batch.querySelector('input').value='TEST OWNER';
  byText(batch,'Применить к выборке').click();
@@ -124,6 +134,8 @@ function checksUI(){
  pc.number='';byText(merge,'Сверить и перенести').click();
  check(confirmBox.open&&!pc.number,'confirmation before reconciliation');accept.click();
  check(pc.number==='PC-SAMPLE'&&pc.ip==='192.0.2.1'&&!legacyComputer(other)&&wire.to.unit===diskUnit(pc),'reconcile without losing cable');
+ const [unknown]=compareDirectory({computers:[{seat:other.id,name:pc.number,status:'unavailable'}]});
+ check(!unknown.host&&unknown.reason,'unavailable AD record still needs verification');
  const printerId='printer-'+other.floor+'-99999';
  restorePrinters({printers:[{id:printerId,x:other.x,y:other.y,floor:other.floor,publicRoom:other.room,checkedOn:'2026-01-02'}]});
  const printer=siteById.get(printerId);

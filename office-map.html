@@ -6372,10 +6372,19 @@ function registry(saved=lastLists.registry){
  filters.append(action('Сбросить фильтры',()=>{for(const c of controls)c.value=c===order?'1':'';refresh();q.focus()}));
  const value=(r,i)=>String(+i===columns.length-1?r.issues.join(', '):r.values[i]??'');
  const actions=detailsBox(dlg,'Выгрузка и групповые действия');actions.hidden=!!hosted&&hosted.role!=='admin';
- if(!hosted||hosted.role==='admin')actions.append(action('Скачать выборку CSV для Excel',()=>{
-  const header=columns;
-  exportFile({csv:'\ufeff'+[header,...shown.map(r=>[...r.values,r.issues.join(', ')])].map(row=>row.map(csvCell).join(';')).join('\r\n')});
- }));
+ const visibleColumns=()=>[4,...columns.map((_,i)=>i).filter(i=>active.has(i))];
+ if(!hosted||hosted.role==='admin'){
+  const download=keys=>{
+   const data=[keys.map(i=>columns[i]),...shown.map(r=>keys.map(i=>value(r,i)))];
+   exportFile({csv:'\ufeff'+data.map(row=>row.map(csvCell).join(';')).join('\r\n')});
+  };
+  actions.append(action('Скачать выборку CSV · видимые столбцы',()=>download(visibleColumns())));
+  actions.append(action('Все столбцы CSV…',()=>{
+   const hidden=columns.filter((_,i)=>!visibleColumns().includes(i));
+   const warning=hidden.length?' Включая скрытые поля — '+hidden.join(', ')+'.':'';
+   askAtlas('Скачать '+columns.length+' столбцов по текущей выборке ('+shown.length+' строк)?'+warning,()=>download(columns.map((_,i)=>i)));
+  }));
+ }
  if(editing)actions.append(action('Назначить ответственного для выборки…',()=>{
   const targets=shown.filter(r=>!r.legacy);
   if(!targets.length){count.textContent='Нет устройств для изменения.';return}
@@ -6404,7 +6413,7 @@ function registry(saved=lastLists.registry){
    count.textContent='Устройств в выборке · '+(shown.length-pending)+'   /   Записей ПК для сверки · '+pending+'   /   Строк с замечаниями · '+shown.filter(r=>r.issues.length).length;
    if(!shown.length)count.textContent='Устройств по этим условиям нет. Очистите поиск или сбросьте фильтры.';
    if(pending)count.textContent+='   ·   Записи ПК не увеличивают число устройств. Откройте место в режиме редактирования для сверки.';
-   const keys=[4,...columns.map((_,i)=>i).filter(i=>active.has(i))],h=dom('tr');
+   const keys=visibleColumns(),h=dom('tr');
    head.replaceChildren(h);list.replaceChildren();
    for(const i of keys){
     const th=dom('th'),sorted=i===+order.value;th.scope='col';
@@ -6514,7 +6523,7 @@ function compareDirectory(data){
  for(const h of data.computers){
   const k=portKey(h.name),matches=local.get(k)||[],s=siteById.get(h.seat.trim());
   const known=s?.kind==='seat'&&!isStand(s);
-  const reason=external.get(k).length>1?'Повтор имени в выгрузке':matches.length>1?'Повтор имени на карте':!known?'Нет такого места на карте':!matches.length?'Имя не внесено на карту':matches[0]!==s?'Указаны разные места':'';
+  const reason=external.get(k).length>1?'Повтор имени в выгрузке':matches.length>1?'Повтор имени на карте':!known?'Нет такого места на карте':!matches.length?'Имя не внесено на карту':matches[0]!==s?'Указаны разные места':h.status==='unavailable'?'AD не подтвердил запись ПК':'';
   rows.push({name:h.name,reason,detail:'AD · '+(h.seat||'место не указано')+' / Карта · '+(matches.map(o=>o.id).join(', ')||'нет совпадения'),seat:matches[0]||(known?s:null),host:reason?null:{...h,name:h.name.trim(),seat:s.id}});
  }
  for(const [name,places] of local)if(!external.has(name))for(const s of places)rows.push({name,reason:'Нет в этой выгрузке',detail:'Карта · '+s.id,seat:s});
