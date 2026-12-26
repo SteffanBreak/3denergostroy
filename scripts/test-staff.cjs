@@ -61,6 +61,9 @@ function staff(css){
   check(doc.activeElement===legs().lastElementChild&&!steps().textContent.includes('Поднимитесь')&&get('polyline'),'arrival or lost focus '+w);
   key('k',{code:'KeyK',ctrlKey:true});check(doc.activeElement===q&&q.value==='513','keyboard return '+w);
   click(search('512'));check(!info.querySelector('textarea').value,'wrong contact feedback '+w);
+  click(by(info,'← К поиску'));click(by(view,'3 этаж'));click(search('315'));
+  const lift=box(get('.way-tag-lift')),target=box(get('.way-tag-target'));
+  check(lift.width&&target.width&&(lift.bottom<=target.top||lift.top>=target.bottom||lift.right<=target.left||lift.left>=target.right),'lift hidden near 315 '+w);
   app.close();
  }
  for(const [w,h] of [[320,568],[1280,800]]){
@@ -74,6 +77,23 @@ function staff(css){
   }
   click(by(view,'Все этажи'));search('WC');
   check(list.textContent.includes('Туалет')&&list.textContent.includes('Санузел')&&!list.textContent.includes('Душевая'),'WC search');
+  for(const query of ['туалет','санузел','туалеты','санузлы']){
+   search(query);
+   check(list.textContent.includes('Туалет')&&list.textContent.includes('Санузел')&&!list.textContent.includes('Душевая'),'facility synonym '+query);
+  }
+  check(search('душ')?.textContent.includes('Душевая')&&!list.textContent.includes('Туалет'),'shower search');
+  for(const query of ['принтер','принтеры','МФУ']){
+   search(query);
+   check(list.children.length===1&&list.firstChild.firstChild.textContent==='МФУ у стеклянной перегородки','print category '+query);
+  }
+  for(const query of ['кабинет № 511','каб. 512','511/512','512 / 511','№ 512']){
+   check(search(query)?.textContent.includes('На двери 511'),'door alias '+query);
+  }
+  click(by(view,'3 этаж'));search('513');
+  const expand=by(view,'Показать все совпадения');
+  check(expand&&!list.children.length,'other floor suggestion');
+  if(expand)click(expand);
+  check(q.value==='513'&&list.textContent.includes('513')&&doc.activeElement===q,'recover search without losing query');
   check(search('319')?.textContent.includes('Туалет'),'exact facilities search');
   q.focus();key('Escape');
   check(!q.value&&doc.activeElement===q&&titles()[0]==='Кабинет 301','Escape clears search '+w);
@@ -138,12 +158,87 @@ function staff(css){
    verify('pan at '+zoom+'x',zoom,zoom===1?0:dx);
    send('pointerup',1,-25+dx);send('pointerup',2,25+dx);
   }
-  const pin=app.get('.way-pin'),tap=()=>pin.dispatchEvent(new MouseEvent('click',{bubbles:true}));
+  // At 8× the view may only contain a corridor. Tap a visible, different target.
+  app.click(by(app.view,'Весь этаж'));
+  const pin=[...map.querySelectorAll('.way-pin')].find(p=>box(p).width&&p.querySelector('text').textContent!==departure.room);
+  const tap=()=>pin.dispatchEvent(new MouseEvent('click',{bubbles:true}));
   const title=()=>app.info.querySelector('strong').textContent,prior=title();
   tap();check(title()===prior,'accidental tap after drag '+w);
   send('pointerdown',4,0,0,pin);send('pointerup',4,0,0,pin);tap();
   check(title()!==prior,'pin blocked after gesture '+w);app.close();
  }
+ // Browsing, route and search should work without tabbing through the whole building.
+ for(const [w,h] of [[360,740],[768,800],[1440,900]]){
+  const app=open(w,h),{view,doc,get,list,q,click,search,key,info}=app;
+  const tabStops=()=>[...list.children].filter(b=>b.tabIndex===0);
+  q.focus();key('ArrowDown');key('ArrowDown');
+  check(tabStops().length===1&&tabStops()[0]===doc.activeElement,'long tab loop '+w);
+  key('Home');key('ArrowUp');check(doc.activeElement===q,'back to input '+w);
+  check(Math.abs(box(by(view,'Все')).top-box(by(view,'Принтеры')).top)<3,'category wraps '+w);
+  const map=get('svg'),entry=get('.way-show-map');
+  if(w===360){
+   check(entry&&box(entry).height>=40&&box(entry).bottom<h,'open plan from first screen');
+   if(!entry){app.close();continue}
+   click(entry);
+   check(box(map).height>300&&doc.activeElement===info,'no direct map focus');
+  }
+  function legible(f){
+   const pins=[...map.querySelectorAll('g')].filter(p=>box(p).width>0);
+   const minimum=f==='route'?2:5;
+   check(pins.length>=minimum&&pins.every(p=>box(p.querySelector('text')).height>=10),'tiny floor labels '+w+' '+f);
+   check(!pins.some((a,i)=>pins.slice(i+1).some(b=>{
+    const x=box(a),y=box(b);
+    return x.left<y.right&&x.right>y.left&&x.top<y.bottom&&x.bottom>y.top;
+   })),'overlapping labels '+w+' '+f);
+  }
+  legible(3);
+  map.focus();const fit=map.getAttribute('viewBox');
+  key('+');const zoom=map.getAttribute('viewBox');key('ArrowRight');
+  check(zoom!==fit&&map.getAttribute('viewBox')!==zoom,'keyboard zoom and pan '+w);
+  key('0');check(map.getAttribute('viewBox')===fit,'keyboard reset '+w);
+  const toggles=()=>[...map.querySelectorAll('[role=button][tabindex="0"]')];
+  check(toggles().length===1,'keyboard access to plan '+w);
+  if(toggles().length){
+   const first=toggles()[0];
+   first.focus();key('ArrowRight');
+   check(doc.activeElement!==first&&box(doc.activeElement).left>box(first).left,'directional pin focus '+w);
+   key('End');
+   check(toggles().length===1&&doc.activeElement!==first&&doc.activeElement===toggles()[0],'pin focus '+w);
+   const choice=doc.activeElement.getAttribute('aria-label');
+   key('Enter');
+   check(doc.activeElement===info&&choice?.includes(info.querySelector('strong').textContent),'pin Enter '+w);
+   click(by(info,'← К поиску'));
+   if(w===360)click(entry);
+  }
+  const fifth=by(w===360?info:view,'5 этаж');
+  check(fifth&&box(fifth).width>0,'floor switch on map '+w);
+  if(fifth){click(fifth);legible(5);check(doc.activeElement.textContent==='5 этаж','floor focus '+w)}
+  if(w===360){
+   click(by(info,'← К поиску'));
+   check(doc.activeElement===q&&!view.classList.contains('has-place'),'direct map return');
+  }
+  click(by(view,'Все этажи'));click(search('1234'));app.from(departure.roomId);
+  check(info.scrollHeight<=info.clientHeight+1&&info.scrollWidth<=info.clientWidth+1,'hidden route content '+w);
+  check(box(map).height>=280&&box(map).bottom<=h,'route map size '+w);
+  legible('route');
+  function direction(label){
+   const line=map.querySelector('polyline'),arrow=get('.way-direction');
+   if(!arrow||!box(arrow).width){check(false,'missing direction '+label+' '+w);return}
+   const m=arrow.transform.baseVal.consolidate().matrix;
+   const valid=[...line.points].some((p,i)=>{
+    if(!i)return false;
+    const a=line.points[i-1],dx=p.x-a.x,dy=p.y-a.y;
+    return Math.hypot((p.x+a.x)/2-m.e,(p.y+a.y)/2-m.f)<.01&&m.a*dx+m.b*dy>0;
+   });
+   check(valid,'wrong direction '+label+' '+w);
+  }
+  direction('departure');click(get('.way-legs').lastElementChild);direction('arrival');
+  app.close();
+ }
+ const linked=open(1440,900,destination.roomId);
+ const item=box(linked.get('.way-list button[aria-pressed=true]')),bounds=box(linked.list);
+ check(item.top>=bounds.top&&item.bottom<=bounds.bottom,'selected item invisible after QR login');
+ linked.close();
  const stale=open(320,568,'3-r999');
  check(stale.view.querySelector('aside').textContent.includes('Ссылка устарела')&&!stale.get('polyline'),'stale link hidden below results');
  stale.search('каб. 313');check(!stale.view.textContent.includes('Ссылка устарела'),'stale warning remained after search');

@@ -7514,7 +7514,7 @@ function offlineDirectory(data){
  dlg.style.cssText='width:min(1400px,96vw);max-width:96vw;height:92dvh;max-height:92dvh;display:flex;flex-direction:column';
  const host=dom('div');host.style.cssText='flex:1;min-height:0;display:flex';
  const shadow=host.attachShadow({mode:'open'}),view=dom('div'),css=dom('style');
- css.textContent=':host{font:16px/1.5 "Segoe UI",sans-serif}*{box-sizing:border-box}button,input{font:inherit;border:1px solid;border-radius:12px;padding:10px}button{cursor:pointer}:focus-visible{outline:2px solid #1686de}'+"#workspace>header{background:#fff;color:#152940}\n#logout,.directory button,#preview>button{background:white;color:#1b405e;border:1px solid #c8d6e5;min-height:44px;padding:8px 14px}\n#preview{width:min(96vw,1440px);height:94dvh;border:0;border-radius:20px;background:#eff4fa;color:#152940;overflow:auto}\n#preview::backdrop{background:#0d2038aa}\n#preview[open]{display:flex;flex-direction:column;gap:12px}\n#preview>button{align-self:flex-end}\n.directory{color-scheme:light;color:#152940;background:#eff4fa;display:grid;grid-template-columns:minmax(290px,350px) minmax(0,1fr);flex:1;min-height:0;gap:18px;padding:18px}\n.directory aside,.way-map{background:white;border:1px solid #d5e0ed;border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:12px;min-height:0;min-width:0}\n.directory h2{margin:0;font-size:23px}\n.directory input{background:#f5f8fc;border-color:#94acc1;color:#172e47;width:100%}\n.way-buttons,.way-info{display:flex;flex-wrap:wrap;gap:7px;align-items:center}\n.directory button[aria-pressed=true]{background:#1058c8;color:white;border-color:#1058c8}\n.directory button:hover{border-color:#1058c8;box-shadow:0 0 0 1px #1058c8}\n.directory small{display:block;color:#50657b;letter-spacing:normal;font-weight:400}\n.directory [aria-pressed=true] small{color:white}\n.way-list{overflow:auto;min-height:0;flex:1;padding:4px;scrollbar-gutter:stable}\n.way-list button{display:block;text-align:left;width:100%;margin-bottom:6px;overflow-wrap:anywhere}\n.way-info strong{font-size:20px;overflow-wrap:anywhere}\n.way-info span{color:#405872}\n.way-info a{color:#1058c8;padding:10px}\n.way-map svg{background:#f1f6fc;flex:1;width:100%;min-height:180px;border-radius:14px;touch-action:none}\n.way-pin{cursor:pointer}\n.way-pin:hover rect{fill:#1058c8}\n.directory button:focus-visible,.directory input:focus-visible,.directory select:focus-visible,.directory summary:focus-visible{outline:3px solid #1559ba;outline-offset:2px}\n.directory .way-buttons button:disabled{opacity:.55;cursor:default}\n.directory small button{display:block;margin-top:8px}\n.directory .way-info:focus{outline:none}\n.directory .way-info textarea{font-size:16px;min-height:84px;resize:vertical}\n.directory .way-info a{font-weight:600}\n.directory .way-list button{line-height:1.4;padding:12px}\n.directory .way-list button small{margin-top:3px}\n.directory .way-map,.directory aside{border-radius:14px}\n.directory .way-map svg{border:1px solid #d5e0ed}\n@media(max-width:760px){\n .directory{display:block;overflow:auto;padding:8px}\n .directory aside,.way-map{padding:12px;gap:8px}\n .way-list{flex:none;max-height:34dvh}\n .way-map{margin-top:10px;min-height:80dvh}\n .directory button{padding:8px 10px;font-size:14px}\n #workspace>header{font-size:14px;padding:6px 10px}\n}\n.directory [hidden]{display:none!important}\n.directory .way-buttons{gap:5px}\n.directory aside .way-buttons button{padding:7px 10px;font-size:14px;flex:auto}\n.directory textarea{width:100%;padding:10px;font:inherit;border:1px solid #8a9eb2;border-radius:10px}\n.way-info{align-items:center;gap:8px 14px;max-height:34dvh;overflow:auto}\n.way-info strong{font-size:22px}\n.directory .way-info>*{min-width:0;max-width:100%;overflow-wrap:anywhere}\n.directory .way-info select{max-width:min(100%,360px);text-overflow:ellipsis}\n.way-legs{display:flex;gap:6px}\n.way-legs [aria-pressed=true]{background:#194970;color:white}\n.way-info select{font:inherit;padding:7px 10px;border:1px solid #8a9eb2;border-radius:10px;background:white;color:#18324c}\n.way-info summary{cursor:pointer;color:#114f95;padding:9px 0}\n.way-info details[open]{width:100%}\n.directory .way-map svg{min-height:145px}\n@media(max-width:760px){\n .directory.has-place aside{display:none}\n .directory.has-place .way-map{margin:0;height:100%;min-height:370px;gap:6px}\n .directory.has-place .way-info{font-size:15px;max-height:38dvh}\n .directory.has-place .way-info strong{font-size:18px}\n .directory:not(.has-place) aside{min-height:100%}\n .directory .way-list{flex:1;max-height:52dvh}\n .directory .way-map .way-buttons button{font-size:13px;padding:6px;flex:auto}\n .directory .way-info button{font-size:14px}\n}\n/* A landscape phone has room for two columns, but little vertical space. */\n@media(min-width:761px) and (max-height:590px){\n .directory{gap:8px;padding:8px;grid-template-columns:clamp(300px,39vw,350px) minmax(0,1fr)}\n .directory aside,.directory .way-map{padding:8px;gap:6px;overflow:auto}\n .directory aside .way-buttons button{padding:6px}\n .directory .way-list{flex:1 0 84px}\n .directory .way-map svg{min-height:80px}\n .directory .way-info select{max-width:clamp(140px,calc(100vw - 620px),165px);min-height:40px}\n .directory .way-map .way-buttons button{font-size:13px;padding:6px;flex:auto}\n .directory .way-info{max-height:38dvh;flex:none;gap:6px;font-size:14px}\n .directory .way-info strong{font-size:18px}\n .directory .way-info button{font-size:14px;padding:6px}\n}\n/* Short screens keep the search field and the map controls in view. */\n@media(max-height:460px){\n .directory aside h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(100%)}\n}\n@media(max-width:760px) and (max-height:460px){\n .directory{padding:4px}\n .directory aside,.directory .way-map{padding:6px;gap:4px}\n .directory.has-place .way-map{min-height:0;gap:4px}\n .directory.has-place .way-info{gap:4px 6px;max-height:40dvh}\n .directory .way-info select{max-width:min(100%,225px);min-height:40px}\n .directory .way-map svg{min-height:60px}\n}\n@media(max-width:375px){\n .directory aside .way-buttons button{font-size:13px;padding:6px 4px}\n .directory .way-map .way-buttons button{padding:4px 2px;min-width:0;flex:1}\n .directory.has-place .way-info{gap:6px;max-height:44dvh}\n}\n@media(max-width:375px),(max-width:760px) and (max-height:460px){\n .directory.has-place .way-info strong{font-size:16px}\n .directory.has-place .way-info button{padding:6px}\n}";
+ css.textContent=':host{font:16px/1.5 "Segoe UI",sans-serif}*{box-sizing:border-box}button,input{font:inherit;border:1px solid;border-radius:12px;padding:10px}button{cursor:pointer}:focus-visible{outline:2px solid #1686de}'+"/* The published directory and the local staff preview use the same layout. */\n#workspace:has(>.directory)>header{background:#fff;color:#172e49;padding:8px 20px;border-color:#d9e3ef}\n#workspace:has(>.directory)>header strong{display:flex;align-items:center;gap:10px;font-size:18px}\n#workspace:has(>.directory)>header strong:before{content:\"\";width:30px;height:32px;background:center/contain no-repeat url(\"data:image/webp;base64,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\")}\n#workspace:has(>.directory)>header span{color:#536780;font-size:14px}\n#logout,#preview>button{color:#254663;background:#fff;border:1px solid #c7d5e5;min-height:40px;padding:6px 14px;font-size:14px}\n#preview{width:min(96vw,1440px);height:94dvh;border:0;border-radius:14px;background:#eff4fa;color:#152940;overflow:auto}\n#preview::backdrop{background:#0d2038aa}\n#preview[open]{display:flex;flex-direction:column;gap:12px}\n#preview>button{align-self:flex-end}\n.directory{\n --ink:#172e49;--muted:#556c85;--line:#d5e1ee;--blue:#185ac6;--active:#1153bb;--tint:#ebf3ff;\n color-scheme:light;color:var(--ink);background:#f0f5fa;\n display:grid;grid-template-columns:clamp(306px,28vw,368px) minmax(0,1fr);flex:1;min-height:0;min-width:0;gap:16px;padding:16px;\n font:16px/1.4 \"Segoe UI\",Arial,sans-serif;\n}\n.directory [hidden]{display:none!important}\n.directory aside,.way-map{\n display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:14px;\n padding:16px;gap:12px;min-height:0;min-width:0;box-shadow:0 2px 5px #14376304;\n}\n.directory button,.directory select,.directory summary,.way-info a{\n font:600 14px/1.35 \"Segoe UI\",Arial,sans-serif;cursor:pointer;min-height:40px;padding:8px 12px;\n border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);\n}\n.directory :is(button,input,select,a,summary,textarea,svg):focus-visible{outline:3px solid var(--blue);outline-offset:2px;z-index:1}\n.directory :is(button,a,summary):hover{color:var(--active);border-color:#91b4ea;background:#f3f8ff}\n.directory small{display:block;color:var(--muted);letter-spacing:normal;font-size:13px;font-weight:400}\n.directory :is(.way-info,.way-list,.way-more){scrollbar-width:thin;scrollbar-color:#bfd0e3 transparent;overscroll-behavior:contain}\n.directory :is(.way-search,.way-list button,.way-back,.way-close,.way-show-map,.way-buttons button,.way-steps,.way-info a,.way-go):before,\n.directory .way-list button:after{\n content:\"\";display:block;flex:none;width:20px;height:20px;background:currentColor;\n mask:var(--symbol) center/contain no-repeat;\n}\n.way-heading,.way-place,.way-actions,.way-levels,.way-kinds,.way-map-levels,.way-caption,.way-legs,.way-buttons,.way-route{\n display:flex;align-items:center;min-width:0;\n}\n.way-heading{justify-content:space-between;gap:8px}\n.directory h2{margin:0;font-size:23px;line-height:1.3;letter-spacing:-.02em}\n.directory .way-show-map{display:none;--symbol:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2ZM9 3v16m6-14v16'/%3E%3C/svg%3E\")}\n.directory :is(.way-show-map,.way-go){color:white;background:var(--blue);border-color:transparent;align-items:center;gap:6px}\n.directory :is(.way-show-map,.way-go):hover{background:var(--active);color:#fff}\n.way-go{display:flex;align-self:start;--symbol:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M6 13a4 4 0 1 1 0 8 4 4 0 1 1 0-8M10 17h7a4 4 0 1 0 0-8H7a3 3 0 1 1 0-6h10m0 0-2-2m2 2-2 2'/%3E%3C/svg%3E\")}\n.way-search{position:relative;--symbol:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0zm-2 5 6 6'/%3E%3C/svg%3E\")}\n.way-search:before{position:absolute;top:50%;left:13px;transform:translateY(-50%);pointer-events:none;color:var(--muted)}\n.directory input{display:block;width:100%;padding:10px 10px 10px 40px;min-height:46px;background:#f8fafc;border:1px solid #b3c6dc;border-radius:10px;color:var(--ink);font:inherit}\n.directory input::placeholder{color:#5d728b;opacity:1}\n.directory input:focus{background:#fff;border-color:var(--blue)}\n.directory input:focus-visible{outline:3px solid #185ac623;outline-offset:0}\n.way-levels,.way-map-levels{background:#eef3f9;padding:3px;border-radius:11px;gap:2px}\n.directory :is(.way-levels,.way-map-levels,.way-kinds) button{flex:auto;white-space:nowrap;min-width:0;border:0;padding:6px 4px;min-height:36px;font-size:13px;background:transparent;color:#415973;border-radius:8px}\n.directory :is(.way-levels,.way-map-levels) button[aria-pressed=true]{background:#fff;color:var(--active);box-shadow:0 1px 4px #19385224}\n.directory :is(.way-levels,.way-map-levels,.way-kinds) button:hover{color:var(--active);background:#ffffffb3}\n.way-kinds{gap:3px;border-bottom:1px solid var(--line);margin-top:-6px}\n.directory .way-kinds button{min-height:40px;border-bottom:3px solid transparent;border-radius:0;margin-bottom:-1px}\n.directory .way-kinds button[aria-pressed=true]{border-bottom-color:var(--blue);color:var(--active)}\n.directory .way-kinds button:hover{background:#f6f9fe}\n.directory .way-count{line-height:1.4}\n.directory .way-count button{display:block;margin-top:6px;color:var(--active)}\n.way-list{overflow:auto;min-height:0;flex:1;margin:-6px -8px 0;padding:3px}\n.directory .way-list button{\n display:grid;grid-template-columns:30px minmax(0,1fr) 17px;align-items:center;column-gap:8px;row-gap:2px;\n width:100%;padding:10px 8px;text-align:left;overflow-wrap:anywhere;\n font-size:15px;line-height:1.35;border:1px solid transparent;border-radius:10px;\n}\n.directory .way-list button:before{\n --symbol:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M4 21h16M6 21V3h12v18M14 12h1'/%3E%3C/svg%3E\");grid-row:1/3;justify-self:center;color:#66819e;\n}\n.directory .way-list button[data-kind=person]:before{--symbol:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0'/%3E%3C/svg%3E\")}\n.directory .way-list button[data-kind=printer]:before{--symbol:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M7 9V3h10v6M7 17H3V9h18v8h-4M7 14h10v7H7z'/%3E%3C/svg%3E\")}\n.directory .way-list button:after{--symbol:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='m9 6 6 6-6 6'/%3E%3C/svg%3E\");grid-column:3;grid-row:1/3;color:#7089a4;width:16px;height:16px}\n.directory .way-list small{grid-column:2}\n.directory .way-list button:hover{background:#f3f7fc}\n.directory .way-list button[aria-pressed=true]{background:var(--tint);color:var(--active)}\n.directory .way-list button:is(:hover,[aria-pressed=true]):before,.directory .way-list button[aria-pressed=true]:after{color:var(--blue)}\n.directory .way-list button:focus-visible{outline-offset:-3px}\n.directory .way-stamp{padding-top:10px;border-top:1px solid #e4ebf4;font-size:12px}\n.way-info{container:way-info / inline-size}\n.way-map>svg{display:block;flex:1;width:100%;min-height:0;touch-action:none;background:#f0f5fa;border:1px solid #e0e9f3;border-radius:12px}\n.way-map>svg:focus-visible{outline-offset:-3px}\n.way-tag{fill:var(--ink)}\n.way-tag rect{stroke:#c4d4e5;fill:#fff}\n.way-tag text{pointer-events:none}\n.way-tag-match rect{stroke:#3074de;fill:var(--tint)}\n.way-tag-match{fill:var(--active)}\n.way-tag-target,.way-tag-start,.way-tag-lift,.way-tag-printer,.way-pin:hover{fill:white}\n.way-tag-target rect,.way-tag-printer rect,.way-pin:hover rect{fill:var(--blue);stroke:white}\n.way-tag-start rect,.way-tag-lift rect{fill:#00745e;stroke:white}\n.way-pin{cursor:pointer}\n.way-pin:focus-visible{outline:none}\n.way-pin:focus-visible rect{stroke:#0f2845;stroke-width:3;fill:var(--blue)}\n.way-pin:focus-visible text{fill:white}\n@media(forced-colors:active){\n .way-pin:focus-visible rect{stroke:Highlight}\n .directory .way-kinds button[aria-pressed=true]{border-bottom-color:Highlight}\n .directory button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-2px}\n}\n.way-buttons{justify-content:end;gap:6px}\n.way-buttons:before{content:attr(data-zoom);font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;margin-right:4px}\n.directory .way-buttons button,.directory .way-back,.directory .way-close,.way-info a{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none}\n.directory :is(.way-buttons button:nth-child(-n+2),.way-back,.way-close){font-size:0;gap:0;padding:8px;width:42px;min-height:42px}\n.way-buttons button:first-child{--symbol:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M5 12h14'/%3E%3C/svg%3E\")}\n.way-buttons button:nth-child(2){--symbol:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M5 12h14M12 5v14'/%3E%3C/svg%3E\")}\n.way-buttons button:last-child{--symbol:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6M8 8h8v8H8z'/%3E%3C/svg%3E\")}\n.way-back{--symbol:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M20 12H4m7-7-7 7 7 7'/%3E%3C/svg%3E\")}\n.way-close{--symbol:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M6 6l12 12M18 6 6 18'/%3E%3C/svg%3E\")}\n.way-info a{--symbol:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M3 5q-1 9 10 15l4 1 4-4-5-3-3 2q-4-2-6-6l2-2-3-5z'/%3E%3C/svg%3E\");color:var(--active);text-decoration:none}\n.way-info{display:flex;flex-direction:column;gap:10px;min-height:0;max-height:52%;overflow:auto;overflow-wrap:anywhere;padding:3px;margin:-3px}\n.way-info:focus{outline:none}\n.way-info>*{flex:none}\n.way-place{gap:12px;flex-wrap:wrap}\n.way-place>small{font-size:14px}\n.way-title{min-width:0;flex:1 1 128px}\n.way-title strong{font-size:21px;line-height:1.25;letter-spacing:-.015em}\n.way-title small{font-size:14px;margin-top:2px}\n.way-title:not(:has(small)){flex:none}\n.way-actions,.way-legs{gap:6px}\n.way-actions{flex-wrap:wrap}\n.way-map-levels{display:none}\n.way-info summary{color:#335370;display:flex;align-items:center;gap:10px;list-style:none}\n.way-info summary::-webkit-details-marker{display:none}\n.way-info summary:after{content:\"\";width:6px;height:6px;border-right:2px solid;border-bottom:2px solid;transform:rotate(45deg);margin-top:-3px}\n.way-info details[open]>summary:after{transform:rotate(225deg);margin-top:3px}\n.way-place:has(.way-more[open]) .way-actions{flex-basis:100%}\n.way-more[open]{flex:1 1 100%;display:flex;gap:6px;flex-wrap:wrap;align-items:start}\n.way-more[open]>button{overflow-wrap:anywhere;max-width:100%}\n.way-more details[open]{width:100%;display:grid;gap:8px}\n.way-info textarea{width:100%;padding:10px;font:inherit;min-height:84px;border:1px solid #8a9eb2;border-radius:10px;background:#fff;color:var(--ink);resize:vertical}\n.way-route{gap:12px;padding-top:10px;border-top:1px solid #e3ebf3}\n.way-caption{gap:6px;font-weight:600;font-size:15px}\n.way-caption small{font-weight:600;color:#315379;background:#edf3fa;padding:2px 6px;font-size:12px;border-radius:6px}\n.way-route label{display:flex;align-items:center;gap:8px;min-width:0;flex:1;margin:0;color:var(--muted);font-size:14px;white-space:nowrap}\n.directory .way-route select{font-size:16px;font-weight:400;text-overflow:ellipsis;min-width:0;flex:1;max-width:360px;padding:6px 10px;border-color:#bdcfe3}\n.directory .way-close{border-color:transparent;color:var(--muted)}\n.directory .way-close:hover{color:var(--active)}\n.way-legs{gap:28px}\n.way-legs button{position:relative;flex:1;min-width:88px}\n.way-legs button[aria-pressed=true]{background:var(--blue);color:white;border-color:var(--blue)}\n.way-legs button:first-child:after{content:\"\";position:absolute;right:-24px;width:18px;height:18px;top:calc(50% - 9px);background:#5a718c;mask:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M4 12h16m-7-7 7 7-7 7'/%3E%3C/svg%3E\") center/contain no-repeat}\n.way-steps{display:flex;align-items:center;gap:8px;line-height:1.4;padding:9px 12px;font-size:15px;color:#065d4a;background:#e9f7f2;border-radius:9px;--symbol:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M6 13a4 4 0 1 1 0 8 4 4 0 1 1 0-8M10 17h7a4 4 0 1 0 0-8H7a3 3 0 1 1 0-6h10m0 0-2-2m2 2-2 2'/%3E%3C/svg%3E\")}\n.directory .way-warning{color:#7c4c15;background:#fff4df;--symbol:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M12 2 2 21h20zM12 9v5m0 3v.2'/%3E%3C/svg%3E\")}\n@container way-info (max-width:690px){\n .way-route{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px}\n .way-route label{font-size:0;gap:0}\n .directory .way-route select{max-width:none}\n .way-caption{flex-direction:column;align-items:start;gap:1px;font-size:13px}\n .way-caption small{font-size:11px}\n .way-legs{grid-column:1/-1;grid-row:2;width:100%}\n .directory .way-close{grid-column:3;grid-row:1;width:36px;min-height:40px;padding:4px}\n .way-title strong{font-size:18px}\n .way-place{gap:6px}\n .way-place:has(.way-actions a) .way-actions{flex-basis:100%}\n .way-actions{justify-content:space-between}\n .way-steps{font-size:14px;padding:8px}\n}\n@media(max-width:1160px){\n .way-info{gap:6px;max-height:58%}\n}\n@media(max-width:1050px){\n .directory{padding:10px;gap:10px}\n .directory aside,.way-map{padding:12px;gap:10px}\n}\n@media(max-width:760px),(max-width:940px) and (max-height:530px){\n #workspace:has(>.directory)>header{font-size:14px;padding:5px 12px;gap:8px}\n #workspace:has(>.directory)>header strong{font-size:16px;gap:6px}\n #workspace:has(>.directory)>header strong:before{width:23px;height:25px}\n #workspace:has(>.directory)>header span{font-size:13px}\n #workspace:has(>.directory)>header #logout{font-size:13px;padding:5px 10px}\n .directory{display:flex;padding:8px}\n .directory aside,.way-map{flex:1;padding:12px;gap:9px}\n .directory h2{font-size:20px}\n .directory :is(.way-show-map,.way-map-levels){display:flex}\n .directory.has-place aside,.directory:not(.has-place) .way-map{display:none}\n .directory:not(:has(.way-title small)) .way-place>small{width:100%;font-size:13px}\n .way-map-levels{flex:1}\n .way-place:has(.way-map-levels) .way-title{display:none}\n .way-info{max-height:55%}\n .way-buttons{justify-content:center}\n .directory .way-buttons button:not(:last-child){min-width:44px}\n .way-stamp{text-align:center}\n}\n@media(min-width:460px) and (max-width:940px) and (max-height:530px){\n .directory.has-place .way-map{display:grid;grid-template-columns:clamp(235px,39vw,330px) minmax(0,1fr);grid-template-rows:1fr auto}\n .way-info{grid-row:1/3;max-height:none}\n .way-map>svg{height:100%}\n .way-map .way-info{gap:5px}\n .way-info .way-caption,.way-info .way-steps{font-size:13px}\n .way-info .way-route{gap:4px;padding-top:4px}\n .way-info .way-title strong{font-size:16px}\n .way-info .way-title small{font-size:13px;line-height:1.2}\n .way-info .way-actions :is(a,summary){min-height:36px}\n .way-info .way-legs button{min-height:36px}\n .way-info .way-close{width:32px}\n .way-info .way-legs{gap:24px}\n .way-info .way-steps{padding:6px}\n .way-info .way-route select{padding:5px 4px}\n .way-info .way-actions:has(a){gap:3px}\n .way-info .way-actions :is(a,summary){padding:5px 7px}\n .way-map .way-buttons{gap:3px}\n .way-map .way-buttons:before{display:none}\n}\n@media(max-height:530px){\n .directory{padding:4px;gap:6px}\n .directory aside,.way-map{padding:6px;gap:5px}\n .directory aside{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto auto auto minmax(68px,1fr);overflow:auto}\n .directory aside h2,.directory .way-stamp{display:none}\n .directory .way-search{grid-row:1;grid-column:1}\n .directory .way-heading{grid-row:1;grid-column:2}\n .directory input{min-height:40px;padding-block:6px}\n .directory :is(.way-levels,.way-kinds,.way-count,.way-list,aside>small){grid-column:1/-1}\n .directory .way-levels{padding:2px}\n .directory .way-kinds{margin-top:-3px}\n .directory .way-kinds button{min-height:36px}\n .directory .way-list{margin:-3px 0 0}\n .directory .way-count{font-size:12px}\n .directory .way-map>svg{min-height:54px}\n}\n@media(max-width:375px){\n .directory{padding:6px}\n .directory aside,.way-map{padding:10px;gap:8px}\n .directory .way-levels button,.directory .way-kinds button{font-size:13px;padding-inline:2px}\n .directory .way-search input::placeholder{font-size:14px}\n .way-map .way-info{max-height:62%}\n .directory .way-title small{font-size:13px}\n .directory .way-route{padding-top:5px;gap:5px}\n .directory .way-map .way-buttons button{padding:6px}\n .directory .way-map .way-buttons button:before{width:18px;height:18px}\n .directory .way-steps{font-size:14px}\n}\n/* On short screens, \"Ещё\" expands long contact details without pushing the route off screen. */\n@media(max-height:650px){\n .way-place:has(.way-actions a):not(:has(.way-more[open])) .way-title :is(strong,small){\n  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;\n }\n}\n@media(max-height:350px){\n .way-place:has(.way-actions a):not(:has(.way-more[open])) .way-title small{-webkit-line-clamp:1}\n}";
  shadow.append(css,view);dlg.append(host);showDirectory(view,data,'Локальный предпросмотр');
  dlg.addEventListener('close',()=>dlg.style.removeProperty('display'));
  // The only projection accepted by the employee client. Never spread source objects.
@@ -7598,22 +7598,38 @@ function showDirectory(root,input,stamp,options={}){
  const available=Object.entries(kinds).filter(([k])=>all.some(p=>p.kind===k));
  const roomURL=p=>options.origin&&p.roomId?options.origin+'/#room='+encodeURIComponent(p.roomId):'';
  const norm=s=>s.trim().toLocaleLowerCase('ru').replaceAll('ё','е')
-  .replace(/(^|\s)каб(?:инет)?\.?\s*№?\s*(?=\d)/g,'$1кабинет ').replace(/\s+/g,' ');
+  .replace(/(^|\s)каб(?:инет)?\.?\s*№?\s*(?=\d)/g,'$1кабинет ')
+  .replace(/№\s*(?=\d)/g,' ').replace(/(\d)\s*\/\s*(?=\d)/g,'$1 ').replace(/\s+/g,' ').trim();
  // Following a route on another floor must not change the search filter.
  let floor=floors[0],selected=null,category='',limit=null,scale=1,center=null,startFloor=null,origin=null,routing=false;
  let feedback=null;
- const sidebar=make('aside'),map=make('section',null,'way-map'),search=make('input'),tabs=make('div',null,'way-buttons'),levels=make('div',null,'way-buttons');
+ const sidebar=make('aside'),map=make('section',null,'way-map'),search=make('input'),tabs=make('div',null,'way-kinds'),levels=make('div',null,'way-levels');
  const list=make('div',null,'way-list'),count=make('small'),info=make('div',null,'way-info'),controls=make('div',null,'way-buttons');
- const drawing=svg('svg',{role:'group','aria-label':'Схема этажа. Все объекты доступны также в списке.'});
+ const drawing=svg('svg',{role:'group',tabindex:0,'aria-label':'Схема этажа. Стрелки перемещают увеличенную схему. Все объекты доступны в списке.'});
+ const heading=make('div',null,'way-heading'),field=make('div',null,'way-search');
+ const showMap=button('Схема',()=>{
+  root.classList.add('has-place');render();focusCard();
+ });
+ showMap.className='way-show-map';heading.append(make('h2','Найти в офисе'),showMap);
  search.type='search';search.placeholder='Кабинет, отдел, имя, телефон';
- count.setAttribute('role','status');info.setAttribute('aria-live','polite');
+ search.enterKeyHint='search';search.setAttribute('aria-keyshortcuts','Control+K Meta+K');
+ for(const [el,label] of [[levels,'Фильтр по этажу'],[tabs,'Что искать'],[list,'Результаты поиска. Для выбора используйте стрелки вверх и вниз.'],[controls,'Масштаб схемы']]){
+  el.setAttribute('role','group');el.setAttribute('aria-label',label);
+ }
+ count.setAttribute('role','status');info.setAttribute('role','region');
  if(!all.some(p=>p.kind==='person'))search.placeholder=all.some(p=>p.kind==='printer')?'Кабинет, ориентир или принтер':'Номер кабинета или ориентир';
  search.setAttribute('aria-label',search.placeholder);
- sidebar.append(make('h2','Найти в офисе'),search,tabs,count,list,make('small',stamp));
+ field.append(search);count.className='way-count';
+ sidebar.append(heading,field,levels,tabs,count,list,make('small',stamp,'way-stamp'));
  tabs.hidden=available.length<2;
- sidebar.insertBefore(levels,tabs);map.append(info,drawing,controls);root.replaceChildren(sidebar,map);root.classList.add('directory');
+ map.append(info,drawing,controls);root.replaceChildren(sidebar,map);root.classList.add('directory');
  function focusCard(){
   info.scrollTop=0;info.tabIndex=-1;info.focus({preventScroll:true});
+  // A QR link or pin can select a result far below the first visible row.
+  const active=list.querySelector('[aria-pressed=true]');
+  if(!active||!list.clientHeight)return;
+  const row=active.getBoundingClientRect(),bounds=list.getBoundingClientRect();
+  if(row.top<bounds.top||row.bottom>bounds.bottom)list.scrollTop+=row.top-bounds.top-(bounds.height-row.height)/2;
  }
  function select(p,focus=false){
   if(selected!==p)feedback=null;
@@ -7635,18 +7651,19 @@ function showDirectory(root,input,stamp,options={}){
  function back(){
   clear();
   root.classList.remove('has-place');search.focus({preventScroll:true});root.scrollTop=0;
-  list.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
  }
  const roomNumber=p=>p.sign?p.room+' / '+p.sign:p.room;
- const subtitle=p=>[p.f.floor+' этаж',p.kind!=='room'&&p.room&&'каб. '+p.room,p.sign&&'На двери '+p.sign,p.hint,p.department,p.phone&&'доб. '+p.phone].filter(Boolean).join(' · ');
+ const subtitle=(p,phone=true)=>[p.f.floor+' этаж',p.kind!=='room'&&p.room&&'каб. '+p.room,p.sign&&'На двери '+p.sign,p.hint,p.department,phone&&p.phone&&'доб. '+p.phone].filter(Boolean).join(' · ');
  const collator=new Intl.Collator('ru',{numeric:true});
  // Browse by floor and number before shared facilities. Explicit searches use relevance.
  const browseGroup=p=>p.kind!=='room'?2:/^кабинет\s/i.test(p.title)?0:1;
  const entries=all.slice().sort((a,b)=>browseGroup(a)-browseGroup(b)||
   (a.kind==='room'?a.f.floor-b.f.floor||collator.compare(a.room,b.room):collator.compare(a.title,b.title))
  ).map(p=>{
-  const wc=p.kind==='room'&&/(?:туалет|санузел)/i.test(p.title);
-  return {p,text:norm([p.title,p.room,subtitle(p),wc?'WC туалет санузел':''].join(' '))};
+  // Category aliases are search terms only. Never change a published title or description.
+  const aliases=p.kind==='printer'?'принтеры МФУ':p.kind!=='room'?'':/душев/i.test(p.title)?'душевые':
+   /туалет|санузел/i.test(p.title)?'WC туалеты санузел санузлы':'';
+  return {p,text:norm([p.title,p.room,subtitle(p),aliases].join(' '))};
  });
  let chooseZone=false;
  function copy(label,value){
@@ -7670,21 +7687,44 @@ function showDirectory(root,input,stamp,options={}){
   const b=e.target.closest('button');
   (e.key==='Home'?list.firstElementChild:e.key==='End'?list.lastElementChild:e.key==='ArrowDown'?b?.nextElementSibling:b?.previousElementSibling||search)?.focus();
  };
+ list.addEventListener('focusin',e=>{
+  const b=e.target.closest('button');
+  if(!b)return;
+  const old=list.querySelector('[tabindex="0"]');
+  if(old)old.tabIndex=-1;
+  b.tabIndex=0;
+ });
+ let arrangePins=()=>{},matches=new Set(),printers=new Set();
  function results(){
   const query=norm(search.value),words=query.split(' ');
   const number=query.match(/^(?:(?:кабинет|коридор) )?(\d+[а-яa-z]?)(?: |$)/)?.[1];
   const exact=p=>number&&(norm(p.room)===number||p.sign===number);
   const rank=p=>exact(p)?(p.kind==='room'?3:1):p.phone&&p.phone===query?2:0;
-  const rows=entries.filter(({p,text})=>(!limit||p.f===limit)&&(!category||category===p.kind)&&words.every(w=>text.includes(w)))
-   .map(entry=>entry.p);
+  const found=entries.filter(({text})=>words.every(w=>text.includes(w))).map(entry=>entry.p);
+  const rows=found.filter(p=>(!limit||p.f===limit)&&(!category||category===p.kind));
   if(query)rows.sort((a,b)=>rank(b)-rank(a)||collator.compare(a.title,b.title));
+  matches=new Set(query?rows.map(p=>p.roomId).filter(Boolean):[]);
+  printers=new Set(category==='printer'||query&&rows.every(p=>p.kind==='printer')?rows:[]);
   chooseZone=!!number&&rows.filter(p=>p.kind==='room'&&exact(p)).length>1;
-  count.textContent=rows.length?'Найдено · '+rows.length:'Ничего не найдено. Проверьте этаж или измените поиск.';
+  count.textContent=rows.length?'Найдено · '+rows.length:found.length?'Есть совпадения за пределами фильтров.':'Ничего не найдено. Измените запрос.';
   if(chooseZone)count.textContent+=' · Выберите зону по ориентиру';
-  if(!rows.length)count.append(button('Сбросить поиск и фильтры',()=>{search.value='';category='';limit=null;clear();search.focus()}));
-  list.replaceChildren(...rows.map(p=>{const b=button(p.title,()=>select(p));b.append(make('small',subtitle(p)+(p.path.length?'':' · Проход не подтверждён')));b.setAttribute('aria-pressed',p===selected);return b}));
+  if(!rows.length)count.append(button(found.length?'Показать все совпадения':'Сбросить поиск и фильтры',()=>{
+   if(!found.length)search.value='';
+   category='';limit=null;clear();search.focus();
+  }));
+  const active=rows.includes(selected)?selected:rows[0];
+  list.replaceChildren(...rows.map(p=>{
+   const b=button(p.title,()=>select(p));b.dataset.kind=p.kind;b.tabIndex=p===active?0:-1;
+   b.append(make('small',subtitle(p)+(p.path.length?'':' · Проход не подтверждён')));
+   b.setAttribute('aria-pressed',p===selected);return b;
+  }));
+  if(!selected&&query&&rows.length&&!root.classList.contains('has-place'))floor=rows[0].f;
  }
- search.oninput=()=>{list.scrollTop=0;results()};
+ search.oninput=()=>{
+  list.scrollTop=0;
+  if(selected)results();
+  else{scale=1;center=null;render()}
+ };
  search.onkeydown=e=>{
   if(e.isComposing||!['Enter','ArrowDown'].includes(e.key))return;
   e.preventDefault();
@@ -7694,10 +7734,10 @@ function showDirectory(root,input,stamp,options={}){
  function choices(parent,options,current,fn){
   parent.replaceChildren(...options.map(([value,text])=>{
    const b=button(text,()=>{
-    const active=document.activeElement===b;
+    const active=b.matches(':focus');
     fn(value);
     // Rendering recreates the buttons and, for a route, the whole group.
-    const group=parent===levels||parent===tabs?parent:info.querySelector('.way-legs');
+    const group=parent===levels||parent===tabs?parent:info.querySelector('.'+parent.className);
     if(active)group?.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
    });
    b.setAttribute('aria-pressed',current===value);return b;
@@ -7720,7 +7760,9 @@ function showDirectory(root,input,stamp,options={}){
   const w=(Math.max(...xs)-Math.min(...xs)+4)/scale,h=(Math.max(...ys)-Math.min(...ys)+4)/scale;
   const [x,y]=center||(pts.length===1?pts[0]:[(Math.max(...xs)+Math.min(...xs))/2,(Math.max(...ys)+Math.min(...ys))/2]);
   drawing.setAttribute('viewBox',[x-w/2,y-h/2,w,h].join(' '));
+  controls.dataset.zoom=Math.round(scale*100)+' %';
   drawing.style.touchAction='none';
+  arrangePins();
  }
  const contacts=new Map();
  let drag=null,moved=false,zoomPerPixel=1;
@@ -7757,20 +7799,78 @@ function showDirectory(root,input,stamp,options={}){
   if(e.type==='lostpointercapture'&&drawing.hasPointerCapture(e.pointerId))return;
   if(contacts.delete(e.pointerId))beginGesture();
  };
- for(const [text,factor] of [['− Уменьшить',.5],['+ Приблизить',2],['Весь этаж',0]])controls.append(button(text,()=>{scale=factor?Math.max(1,Math.min(8,scale*factor)):1;if(scale===1)center=null;frame()}));
+ function zoom(factor){
+  scale=factor?Math.max(1,Math.min(8,scale*factor)):1;
+  if(scale===1)center=null;
+  frame();
+ }
+ function movePin(e){
+  const pin=e.target,items=[...drawing.querySelectorAll('.way-pin[tabindex]')];
+  if(e.key==='Enter'||e.key===' '){pin.onclick();return true}
+  let next=e.key==='Home'?items[0]:e.key==='End'?items.at(-1):null;
+  if(!next){
+   const direction={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+   if(!direction)return false;
+   const [dx,dy]=direction,{e:x,f:y}=pin.getScreenCTM();
+   let best=Infinity;
+   for(const item of items){
+    const m=item.getScreenCTM(),u=m.e-x,v=m.f-y,along=u*dx+v*dy;
+    // Prefer the next label in the same row or column over a diagonal jump.
+    const cost=along+2*Math.abs(u*dy-v*dx);
+    if(along>1&&cost<best){next=item;best=cost}
+   }
+  }
+  next?.focus({preventScroll:true});return true;
+ }
+ drawing.addEventListener('focusin',e=>{
+  if(!e.target.matches('.way-pin'))return;
+  const old=drawing.querySelector('.way-pin[tabindex="0"]');
+  if(old)old.tabIndex=-1;
+  e.target.tabIndex=0;
+ });
+ for(const [text,factor] of [['− Уменьшить',.5],['+ Приблизить',2],['Весь этаж',0]]){
+  const b=button(text,()=>zoom(factor));b.title=text;controls.append(b);
+ }
+ drawing.onkeydown=e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.target.matches('.way-pin')&&movePin(e)){e.preventDefault();return}
+  const {x,y,width:w,height:h}=drawing.viewBox.baseVal;
+  if(['+','=','-','0'].includes(e.key))zoom(e.key==='0'?0:e.key==='-'?0.5:2);
+  else if(scale>1&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){
+   center=[x+w/2+w*((e.key==='ArrowRight')-(e.key==='ArrowLeft'))/5,y+h/2+h*((e.key==='ArrowDown')-(e.key==='ArrowUp'))/5];frame();
+  }else return;
+  e.preventDefault();
+ };
+ const floorOptions=floors.map(f=>[f,f.floor+' этаж']);
  function render(fit=false){
-  choices(tabs,[['','Все'],...available],category,k=>{category=k;render()});
-  choices(levels,[[null,'Все этажи'],...floors.map(f=>[f,f.floor+' этаж'])],limit,f=>{limit=f;selected=null;floor=f||floor;clear()});
-  results();info.replaceChildren(make('strong',selected?.title||floor.floor+' этаж'));
+  choices(tabs,[['','Все'],...available],category,k=>{category=k;list.scrollTop=0;render()});
+  choices(levels,[[null,'Все этажи'],...floorOptions],limit,f=>{limit=f;selected=null;floor=f||floor;list.scrollTop=0;clear()});
+  results();
+  const top=make('div',null,'way-place'),title=make('div',null,'way-title');
+  const backButton=button('← К поиску',back);backButton.className='way-back';backButton.title='К поиску';
+  if(root.classList.contains('has-place'))top.append(backButton);
+  title.append(make('strong',selected?.title||floor.floor+' этаж'));
+  info.setAttribute('aria-label',selected?[selected.title,subtitle(selected)].join(' · '):'Схема, '+floor.floor+' этаж');
+  top.append(title);info.replaceChildren(top);
   let path=[];
   if(selected){
-   info.append(make('span',subtitle(selected)));
-   if(selected.phone){const a=make('a','Набрать '+selected.phone);a.href='tel:'+selected.phone;info.append(a)}
-   if(!routing)info.append(button('Маршрут · Бета',()=>{
-    routing=true;scale=1;center=null;render(true);info.querySelector('select').focus();
-   }));
+   title.append(make('small',subtitle(selected,false)));
+   const actions=make('div',null,'way-actions');
+   if(selected.phone){const a=make('a','Набрать '+selected.phone);a.href='tel:'+selected.phone;actions.append(a)}
+   const more=make('details',null,'way-more'),summary=make('summary','Ещё');
+   summary.title='Ссылка и обратная связь';
+   more.append(summary);top.append(actions);actions.append(more);
+   if(!routing){
+    const go=button('Маршрут · Бета',()=>{
+     routing=true;scale=1;center=null;render(true);info.querySelector('select').focus();
+    });
+    go.className='way-go';info.append(go);
+   }
    else{
+    const route=make('div',null,'way-route'),label=make('label','Откуда идти'),close=button('Закрыть маршрут',closeRoute);
+    close.title='Закрыть маршрут';close.className='way-close';
     const from=make('select'),steps=make('span',null,'way-steps'),dest=selected.f.floor;
+    steps.setAttribute('role','status');
     from.setAttribute('aria-label','Откуда идти');
     for(const f of floors)from.add(new Option('От лифта '+f.floor+' этажа',f.floor));
     for(const p of all.filter(p=>p.kind==='room'&&p!==selected).sort((a,b)=>a.title.localeCompare(b.title,'ru',{numeric:true}))){
@@ -7786,28 +7886,34 @@ function showDirectory(root,input,stamp,options={}){
     if(selected.path.length&&(!origin||origin.path.length)){
      path=!origin?selected.path:cross?(floor===origin.f?origin.path.slice().reverse():selected.path):between(floor,origin.path,selected.path);
     }
-    info.append(make('strong','Маршрут · Бета'),button('Закрыть маршрут',closeRoute),from);
+    label.append(from);
+    const caption=make('div','Маршрут','way-caption');caption.append(make('small','Бета'));
+    route.append(caption,label);info.append(route);
     if(cross&&path.length)choicesForLegs();
+    route.append(close);
     function choicesForLegs(){
      const legs=make('div',null,'way-legs');
      choices(legs,[[origin.f,n+' этаж'],[selected.f,dest+' этаж']],floor,f=>{floor=f;scale=1;center=null;render(true)});
-     info.append(legs);
+     legs.setAttribute('role','group');legs.setAttribute('aria-label','Участок маршрута');route.append(legs);
     }
     const transfer=(n<dest?'Поднимитесь':'Спуститесь')+' на '+dest+' этаж.';
-    if(!path.length)steps.textContent='Проход по плану не подтверждён. Уточните путь на месте.';
-    else if(cross&&floor===origin.f)steps.textContent='Дойдите по синей линии до лифта. '+transfer;
+    if(!path.length){
+     steps.classList.add('way-warning');
+     steps.textContent='Проход по плану не подтверждён. Уточните путь на месте.';
+    }
+    else if(cross&&floor===origin.f)steps.textContent='Дойдите до лифта. '+transfer;
     else{
      const change=n!==dest&&!origin?transfer+' ':'';
-     const walk=path.length===1?'Вы у цели.':n===dest?'Идите по синей линии.':'Идите от лифта по синей линии.';
+     const walk=path.length===1?'Вы у цели.':(origin&&!cross?'Идите по линии':'Идите от лифта по линии')+
+      (selected.sign?' до двери '+selected.sign:selected.room?' до '+selected.room:'')+'.';
      steps.textContent=change+walk+(selected.toRoom?' Последний участок от кабинета уточните на месте.':'');
     }
     if(fit&&path.length)fitLeg(path);
     info.append(steps);
    }
-   if(selected.kind==='room')for(const p of all.filter(p=>p.f===floor&&p.roomId&&p.roomId===selected.roomId&&p.kind!=='room'))info.append(button(p.title,()=>select(p)));
+   if(selected.kind==='room')for(const p of all.filter(p=>p.f===selected.f&&p.roomId&&p.roomId===selected.roomId&&p.kind!=='room'))more.append(button(p.title,()=>select(p)));
    const url=roomURL(selected);
-   info.prepend(button('← К поиску',back));
-   if(url)info.append(copy('Ссылка на кабинет',url));
+   if(url)more.append(copy('Ссылка на кабинет',url));
    // A change of route redraws this card. Keep its unsent note on the same destination only.
    if(!feedback){
     feedback=make('details');feedback.append(make('summary','Сообщить об ошибке'));
@@ -7816,19 +7922,24 @@ function showDirectory(root,input,stamp,options={}){
     const refresh=()=>output.replaceChildren(copy('Скопировать для ИТ',[selected.title,subtitle(selected),url,note.value].filter(Boolean).join('\n')));
     note.oninput=refresh;refresh();feedback.append(make('small','Скопируйте описание и отправьте его в вашу службу поддержки. Автоматической отправки нет.'),note,output);
    }
-   info.append(feedback);
+   more.append(feedback);more.open=feedback.open;
   }else{
-   if(root.classList.contains('has-place'))info.prepend(button('← К поиску',back));
-   info.append(make('span','Выберите кабинет на схеме или найдите его в списке.'));
+   const picker=make('div',null,'way-map-levels');
+   picker.setAttribute('role','group');picker.setAttribute('aria-label','Этаж схемы');
+   choices(picker,floorOptions,floor,f=>{floor=f;scale=1;center=null;render()});
+   top.append(picker,make('small','Выберите кабинет. Приблизьте схему, чтобы увидеть больше номеров.'));
   }
-  drawing.replaceChildren(svg('polygon',{points:floor.outline.join(' '),fill:'#e4edf5',stroke:'#697e93','stroke-width':.12}),
-   svg('path',{d:floor.walls.map(([x,y,u,v])=>'M'+x+' '+y+'L'+u+' '+v).join(''),stroke:'#8c9dad','stroke-width':.13}));
-  if(path.length)drawing.append(svg('polyline',{points:path.join(' '),stroke:'#1265df','stroke-width':.31,'stroke-linejoin':'round',fill:'none'}));
-  const pinWidth=name=>Math.max(1.7,name.length*.49+.45);
+  drawing.replaceChildren(svg('polygon',{points:floor.outline.join(' '),fill:'#fff',stroke:'#8099b4','stroke-width':.13}),
+   svg('path',{d:floor.walls.map(([x,y,u,v])=>'M'+x+' '+y+'L'+u+' '+v).join(''),stroke:'#9aaec4','stroke-width':.12}));
+  const arrow=svg('path',{class:'way-direction',d:'M10 0 -7 -8 -4 0 -7 8Z',fill:'#008365',stroke:'#fff','stroke-width':1.5,'stroke-linejoin':'round','pointer-events':'none'});
+  if(path.length){
+   const style={'stroke-linejoin':'round','stroke-linecap':'round','vector-effect':'non-scaling-stroke',fill:'none'};
+   drawing.append(svg('path',{d:'M'+path.join('L'),stroke:'#fff','stroke-width':8,...style}),
+    svg('polyline',{points:path.join(' '),stroke:'#008365','stroke-width':4.5,...style}),arrow);
+  }
   // A secondary label must not hide a turn. Test the padded rectangle on
   // each coordinate axis and on the perpendicular to each route segment.
-  function coversRoute([x,y],name){
-   const w=pinWidth(name)/2+.2,h=.79;
+  function coversRoute(x,y,w,h){
    return path.some(([u,v],i)=>{
     if(!i)return false;
     const [a,b]=path[i-1],dx=u-a,dy=v-b;
@@ -7836,24 +7947,91 @@ function showDirectory(root,input,stamp,options={}){
      Math.abs(dx*(y-b)-dy*(x-a))<=Math.abs(dx)*h+Math.abs(dy)*w;
    });
   }
-  function pin(point,name,color,fn){
-   const g=svg('g',{transform:'translate('+point+')'}),w=pinWidth(name);
-   g.append(svg('rect',{x:-w/2,y:-.59,width:w,height:1.18,rx:.24,fill:color,stroke:'#fff','stroke-width':.07}));
-   const t=svg('text',{'text-anchor':'middle',y:.26,'font-size':.76,'font-weight':650,fill:'white'});t.textContent=name;g.append(t);
-   if(fn){g.setAttribute('class','way-pin');g.onclick=fn;const t=svg('title',{});t.textContent=name;g.append(t)}drawing.append(g);
+  const pins=[],[lx,ly]=floor.lift;
+  function pin(p,point,name,priority,style){
+   const [x,y]=point,g=svg('g',{transform:'translate('+point+')'});
+   const rect=svg('rect',{'vector-effect':'non-scaling-stroke','stroke-width':1.2});
+   const text=svg('text',{'text-anchor':'middle','font-weight':600});text.textContent=name;
+   const label=svg('title',{});label.textContent=p?[p.title,p.hint].filter(Boolean).join(' · '):name;
+   g.append(label,rect,text);
+   if(p){
+    g.setAttribute('role','button');g.setAttribute('aria-label',label.textContent);
+    g.onclick=()=>select(p,true);
+   }
+   if(p?.kind==='printer'&&p!==selected){
+    g.append(svg('path',{d:'M7 9V3h10v6M7 17H3V9h18v8h-4M7 14h10v7H7z',stroke:'#fff','stroke-width':2,fill:'none'}));
+   }
+   const anchor=p?.point||floor.lift;
+   const line=anchor!==point?svg('line',{x1:anchor[0],y1:anchor[1],x2:x,y2:y,stroke:p?'#748da5':'#00745e','stroke-width':.11}):null;
+   if(line)drawing.append(line);
+   drawing.append(g);
+   pins.push({x,y,priority,style,g,rect,text,name,p,line,icon:g.querySelector('path')});
   }
-  for(const p of all)if(p.f===floor&&p!==selected&&(p.kind==='room'||p.kind==='printer'&&category==='printer')){
-   const [x,y]=p.point,[lx,ly]=floor.lift;
-   const pt=Math.abs(x-lx)<1.6&&Math.abs(y-ly)<1?[x+2.1,y]:p.point;
-   const name=p.kind==='room'?roomNumber(p):'П';
-   if(p!==origin&&coversRoute(pt,name))continue;
-   if(pt!==p.point)drawing.append(svg('line',{x1:x,y1:y,x2:pt[0],y2:pt[1],stroke:'#61788a','stroke-width':.08}));
-   pin(pt,name,routing&&p===origin?'#00755f':'#39516b',()=>select(p,true));
+  for(const p of all)if(p.f===floor&&p!==selected&&(p.kind==='room'||printers.has(p))){
+   const [x,y]=p.point,pt=Math.abs(x-lx)<1.6&&Math.abs(y-ly)<1?[x+2.1,y]:p.point;
+   const start=p===origin&&routing,highlight=matches.has(p.roomId)&&!selected;
+   const priority=start?1:p.kind==='printer'?3:highlight?4:5+browseGroup(p);
+   pin(p,pt,roomNumber(p)||'П',priority,start?'start':p.kind==='printer'?'printer':highlight?'match':'room');
   }
-  const [lx,ly]=floor.lift;
-  drawing.append(svg('line',{x1:lx,y1:ly,x2:lx,y2:ly+1.9,stroke:'#00755f','stroke-width':.12}),svg('circle',{cx:lx,cy:ly,r:.25,fill:'#00755f'}));
-  pin([lx,ly+1.9],'Лифт','#00755f');
-  if(selected?.f===floor)pin(selected.point,roomNumber(selected)||'Здесь','#1058c8',()=>select(selected,true));
+  drawing.append(svg('circle',{cx:lx,cy:ly,r:.25,fill:'#00745e'}));
+  pin(null,[lx,ly+1.9],'Лифт',2,'lift');
+  if(selected?.f===floor)pin(selected,selected.point,roomNumber(selected)||'Здесь',0,'target');
+  pins.sort((a,b)=>a.priority-b.priority);
+  // Keep the published coordinates. Resolve collisions in screen pixels at
+  // each scale, including pinch gestures and rotation after the initial mount.
+  arrangePins=()=>{
+   const box=drawing.viewBox.baseVal,w=drawing.clientWidth,h=drawing.clientHeight;
+   if(!w||!h)return;
+   const k=Math.min(w/box.width,h/box.height),placed=[];
+   const cx=box.x+box.width/2,cy=box.y+box.height/2;
+   const font=Math.min(15,Math.max(11,Math.round(10+k*.2)));
+   let first=null;
+   const overlaps=(sx,sy,rw,rh)=>placed.some(b=>Math.abs(sx-b.sx)<rw+b.rw+2&&Math.abs(sy-b.sy)<rh+b.rh+2);
+   for(const pin of pins){
+    const {priority,style,g,rect,text,name,p,line,icon}=pin;
+    let {x,y}=pin;
+    const size=font+(priority<3?1:0),extra=icon?17:0;
+    const rw=(name.length*size*.6+12+extra)/2,rh=(size+10)/2;
+    // The lift dot stays fixed. Its caption can move to the other side of a nearby destination.
+    if(style==='lift'){
+     const dx=(rw+10)/k,dy=(rh+10)/k;
+     const at=[[x,y],[lx-dx,ly],[lx+dx,ly],[lx,ly-dy],[lx,ly+dy]].find(([u,v])=>
+      Math.abs(u-cx)*k+rw<=w/2&&Math.abs(v-cy)*k+rh<=h/2&&
+      !overlaps((u-cx)*k,(v-cy)*k,rw,rh)&&!coversRoute(u,v,(rw+5)/k,(rh+5)/k));
+     if(at)[x,y]=at;
+     line.setAttribute('x2',x);line.setAttribute('y2',y);
+    }
+    const sx=(x-cx)*k,sy=(y-cy)*k;
+    const outside=Math.abs(sx)+rw>w/2||Math.abs(sy)+rh>h/2;
+    const hidden=priority>2&&(outside||coversRoute(x,y,(rw+5)/k,(rh+5)/k))||overlaps(sx,sy,rw,rh);
+    g.style.display=hidden?'none':'';
+    if(line)line.style.display=g.style.display;
+    g.setAttribute('class',(p&&!hidden?'way-pin ':'')+'way-tag way-tag-'+style);
+    if(p){
+     if(outside||hidden)g.removeAttribute('tabindex');
+     else{g.tabIndex=-1;first=first||g}
+    }
+    if(hidden)continue;
+    placed.push({sx,sy,rw,rh});
+    g.setAttribute('transform','translate('+x+','+y+') scale('+(1/k)+')');
+    rect.setAttribute('x',-rw);rect.setAttribute('y',-rh);
+    rect.setAttribute('width',rw*2);rect.setAttribute('height',rh*2);rect.setAttribute('rx',6);
+    text.setAttribute('font-size',size);text.setAttribute('y',size*.35);text.setAttribute('x',extra/2);
+    if(icon)icon.setAttribute('transform','translate('+(-rw+4)+',-8) scale(.67)');
+   }
+   if(first)(drawing.querySelector('.way-pin[tabindex]:focus')||first).tabIndex=0;
+   // Orient one arrow on a visible segment with enough room, clear of labels.
+   let longest=20;
+   arrow.style.display='none';
+   for(let i=1;i<path.length;i++){
+    const [a,b]=path[i-1],[u,v]=path[i],length=k*Math.hypot(u-a,v-b);
+    if(length<=longest)continue;
+    const x=(a+u)/2,y=(b+v)/2,sx=(x-cx)*k,sy=(y-cy)*k;
+    if(Math.abs(sx)+11>w/2||Math.abs(sy)+11>h/2||placed.some(p=>Math.abs(sx-p.sx)<p.rw+11&&Math.abs(sy-p.sy)<p.rh+11))continue;
+    longest=length;arrow.style.display='';
+    arrow.setAttribute('transform','translate('+x+','+y+') rotate('+(Math.atan2(v-b,u-a)*180/Math.PI)+') scale('+(1/k)+')');
+   }
+  };
   frame();
   if(fit&&startFloor){
    // Keep the latest instructions visible without moving the map or the page.
@@ -7861,20 +8039,22 @@ function showDirectory(root,input,stamp,options={}){
    info.scrollTop+=steps.getBoundingClientRect().bottom-info.getBoundingClientRect().bottom;
   }
  }
+ new ResizeObserver(()=>arrangePins()).observe(drawing);
  const target=all.find(p=>p.kind==='room'&&p.roomId===options.room);
  // The host mounts the employee view after this function returns.
  if(!root.isConnected)queueMicrotask(()=>{
+  arrangePins();
   const focused=document.activeElement;
   if(!root.isConnected||(focused!==document.body&&!focused?.closest('[hidden]')))return;
   if(target)focusCard();
-  else if(innerWidth>760)search.focus({preventScroll:true});
+  else if(innerWidth>760&&!showMap.offsetWidth)search.focus({preventScroll:true});
  });
  if(target)select(target);
  else{
   render();
   if(options.room){
    const warning=make('small','Ссылка устарела. Найдите кабинет по номеру.');
-   warning.setAttribute('role','status');search.after(warning);
+   warning.setAttribute('role','status');field.after(warning);
    search.addEventListener('input',()=>warning.remove(),{once:true});
   }
  }
