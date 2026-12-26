@@ -1,0 +1,67 @@
+// The neutral floor model must be usable before an operator enters their own desk positions.
+'use strict';
+const run=require('./browser-probe.cjs');
+
+function checks(){
+ const errors=[],counts={};
+ // Compare the actual bodies of tables, extensions and storage units with walls and columns.
+ // Distances are in metres. The millimetre value helps locate an overlap in the model.
+ const check=(ok,msg)=>{if(!ok)errors.push(msg)};
+ function issue(k,a,b,depth){
+  if(!Number.isFinite(depth)||depth<.001)return;
+  counts[k]=(counts[k]||0)+1;
+  errors.push([k,a,b,Math.round(depth*1000)].join(' '));
+ }
+ function segment(a,b,c,d,width){
+  const dx=c-a,dy=d-b,len=Math.hypot(dx,dy);
+  return corners((a+c)/2,(b+d)/2,Math.atan2(dy,dx)*180/Math.PI,-len/2,-width/2,len/2,width/2);
+ }
+ for (const f of plans){
+  const tables=seats().filter(s=>s.floor===f.n);
+  const walls=f.arch.lines.map(([a,b,c,d,w])=>segment(a,b,c,d,w));
+  const columns=f.arch.columns.map(([x,y,w,d])=>corners(x,y,0,-w/2,-d/2,w/2,d/2));
+  const doors=f.visibleDoors.map(a=>segment(...a[0],...openDoorTip(a),.045));
+  const fixtures=[...furnitureObjects.values()].filter(o=>o.floor===f.n&&!o.chairOf&&!removedFurniture.has(o.id));
+  const footprints=fixtures.map(o=>[o.id,o.solids.filter(m=>m.z<=1.3&&m.h+m.z>.1).map(m=>m.corners)]);
+  for(const s of tables){
+   const polys=deskFootprint(s);
+   if(s.profile.chair){
+    const chair=chairOutline(s.x,s.y,s.angle,s.profile);
+    for(const other of tables)if(s!==other){
+     issue('chair-desk',s.id,other.id,Math.max(...deskFootprint(other).map(p=>overlapDepth(p,chair))));
+     if(other.profile.chair&&s.id<other.id)issue('chair-chair',s.id,other.id,overlapDepth(chair,chairOutline(other.x,other.y,other.angle,other.profile)));
+    }
+    for(const [i,b] of walls.entries())issue('chair-wall',s.id,i,overlapDepth(chair,b));
+    for(const [i,b] of columns.entries())issue('chair-col',s.id,i,overlapDepth(chair,b));
+    for(const [i,b] of doors.entries())issue('chair-door',s.id,i,overlapDepth(chair,b));
+   }
+   const depth=other=>Math.max(...polys.flatMap(a=>other.map(b=>overlapDepth(a,b))));
+   for(const other of tables) if(s.id<other.id)issue('overlap',s.id,other.id,depth(deskFootprint(other)));
+   for(const [i,b] of walls.entries())issue('wall',s.id,i,depth([b]));
+   for(const [i,b] of columns.entries())issue('column',s.id,i,depth([b]));
+   for(const [i,b] of doors.entries())issue('door',s.id,i,depth([b]));
+   for(const [id,paths] of footprints)issue('fixture',s.id,id,depth(paths));
+   if(!fits(siteById.get(s.room),s.x,s.y,s.angle,[s.x,s.y],false,s.profile))issue('fit',s.id,'table',1);
+   for(const one of s.profile.devices)for(const other of s.profile.devices)if(one.id<other.id&&surfaceOf(one.type)===surfaceOf(other.type)){
+    const ring=d=>{const [w,h]=footprint(d);return corners(d.u,d.v,0,-w/2,-h/2,w/2,h/2)};
+    issue('device',s.id,one.type+'+'+other.type,overlapDepth(ring(one),ring(other)));
+   }
+  }
+  for(const [id,paths] of footprints){
+   for (const [name,others] of footprints)if(id<name)issue('fixture-pair',id,name,Math.max(...paths.flatMap(p=>others.map(o=>overlapDepth(p,o)))));
+   for (const s of tables)if(s.profile.chair)issue('chair-fixture',s.id,id,Math.max(...paths.map(p=>overlapDepth(p,chairOutline(s.x,s.y,s.angle,s.profile)))));
+   const depth=b=>Math.max(...paths.map(a=>overlapDepth(a,b)));
+   for(const [i,b] of walls.entries())issue('fixed-wall',id,i,depth(b));
+   for(const [i,b] of columns.entries())issue('fixed-column',id,i,depth(b));
+   for(const [i,b] of doors.entries())issue('fixed-door',id,i,depth(b));
+  }
+ }
+ check(seats().length===123,'Base furniture coverage');
+ check(doorObstructions().length===0,'Unexpected object near a doorway');
+ const old=siteById.get('509-Ф91'),explicit=[old.room,old.id,18.6,28.4,90];
+ applyLayout({rows:[explicit]});
+ check(JSON.stringify(snapshotRows().find(row=>row[1]===old.id))===JSON.stringify(explicit),'Manual location overwritten by defaults');
+ applyLayout({rows:[]});
+ return {counts,errors};
+}
+run(checks);

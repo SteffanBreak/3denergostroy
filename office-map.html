@@ -692,16 +692,32 @@ const roomSites=sites.filter(o=>o.kind==='room');
 const seats=()=>sites.filter(o=>o.kind==='seat');
 const photoSurvey=floors.get(3).photoSurvey;
 const surveyedZones=plans.flatMap(f=>(f.photoSurvey?.zones||[]).map(zone=>({...zone,floor:f.n})));
-// The archive door swings east from (14.465,5.569). Keep its approach
-// clear. Place the existing cupboard along the archive's northern wall.
-const archive=surveyedZones.find(z=>z.floor===3&&z.key==='304');
-const archiveCabinet=archive?.fixtures.find(([type])=>type==='cabinet');
-if(archiveCabinet){archiveCabinet[1]=15.60;archiveCabinet[2]=5.32;archiveCabinet[4]=0}
-const lobbyShelf=surveyedZones.find(z=>z.key==='301-302')?.fixtures[5];
-if(lobbyShelf?.[0]==='binder')lobbyShelf[2]=8.13;
+// Correct only the schematic defaults. Explicit placements and removals win in applyLayout.
+const fixtureAdjustments=[
+  // room, index, type, centre x/y, optional rotation
+  ['301-302',5,'binder',null,8.13],
+  ['304',3,'cabinet',15.40,5.32,0], // clear the archive door and the column
+  ['500',0,'shelf',27.94,.94],
+  ['500',1,'shelf',27.94,3.76],
+  ['500',3,'cabinet',28.78,4.56],
+  ['505',0,'binder',-.16,1.03],
+  ['505',1,'binder',2.16,-1.12],
+  ['505',3,'cabinet',9.64,13.30],
+  ['510',1,'shelf',28.35,27.27]
+];
+for(const [key,i,type,x,y,angle] of fixtureAdjustments){
+  const item=surveyedZones.find(z=>z.key===key)?.fixtures[i];
+  if(item?.[0]!==type)continue;
+  item[1]=x??item[1];item[2]=y;
+  if(angle!=null)item[4]=angle;
+}
 const photoZones=new Map(surveyedZones.map(zone=>[zone.key,zone]));
 const roomZones=new Map(surveyedZones.flatMap(zone=>zone.roomIds.map(id=>[id,zone])));
 const photoSeats=new Map(surveyedZones.flatMap(zone=>zone.seats.map(seat=>[seat.id,seat])));
+for(const [id,position] of [['301-Ф91',{x:32.08}],['500-Ф12',{y:3.88}],['509-Ф91',{y:28.48}]]){
+  const item=photoSeats.get(id);
+  if(item)Object.assign(item,position);
+}
 for(const [index,tag] of Object.entries({...photoSurvey.marks,
   0:'10-03,04',1:'10-01,02',2:'9-21,22',3:'10-07,08',4:'10-05,06',
   6:'1-05,06',7:'1-07,08',37:'5-05,06',38:'5-03,04',39:'4-23,24',40:'4-21,22',
@@ -755,7 +771,7 @@ function surveyedProfile(s){
     const d=device(type,i+1);
     if(type==='monitor'){d.u=monitors>1?(mi++-(monitors-1)/2)*.58:types.includes('laptop')?.21:0;d.v=-.18}
     if(type==='printer'){d.u=types.length>1?(i?.265:-.265):0;d.v=0}
-    if(type==='laptop'){d.u=-.36;d.v=.07}
+    if(type==='laptop'){d.u=types.includes('keyboard')?-.44:-.36;d.v=.07}
     if(type==='phone'){d.u=types.includes('laptop')?.50:-.60;d.v=.13}
     if(type==='keyboard'){d.u=0;d.v=.14}
     if(type==='mouse'){d.u=.36;d.v=.16}
@@ -764,6 +780,8 @@ function surveyedProfile(s){
   return desk;
 }
 const originalSeats=new Map([...survey.seats.map(s=>[s.id,s]),...photoSeats]);
+const windowDesk=originalSeats.get('513-02');
+if(windowDesk)windowDesk.y=6.39;
 const belongsToSurvey=o=>o===fieldRoom||(o?.kind==='printer'&&o.floor===5&&inside([o.x,o.y],survey.boundary))||o?.kind==='block'||(o?.floor===5&&o.kind==='t'&&inside([o.x,o.y],survey.boundary))||(o?.kind==='seat'&&o.room===fieldRoom.id);
 for(const b of survey.blocks)addSite({...b,kind:'block',floor:5,label:b.id});
 const catalog={
