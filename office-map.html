@@ -1867,6 +1867,7 @@ refreshTerms();
 function normalizeSearch(value){return String(value||'').trim().toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ')}
 function suggestObjects(value){
   const normalize=normalizeSearch,q=normalize(value);if(!q)return;
+  const network=exactNetworkQuery(q);
   const eq=(value)=>typeof value==='string'&&normalize(value)===q;
   const results=[];
   const roomQuery=q.match(/^(?:каб(?:инет)?\.?|помещение)\s*№?\s*(\d+[а-яa-z]?)$/i)?.[1];
@@ -1875,7 +1876,7 @@ function suggestObjects(value){
     if(removedOutlets.has(o.id))continue;
     const seat=o.kind==='seat',outlet=movableOutlet(o);
     if(outlet){
-      const ports=o.ports.filter(p=>exactOutletPort(o,p,q));
+      const ports=o.ports.filter(p=>network?.ports?.has(p));
       if(ports.length){for(const port of ports)results.push({o,port});continue}
       if(nearbyLabel(o,q)){results.push({o,nearby:true});continue}
     }
@@ -1891,7 +1892,10 @@ function suggestObjects(value){
   }
   // A complete number such as 3-01 should not also find desk 513-01.
   // Keep exact names too, since a custom port can have the same name as a PC.
-  const numbered=results.some(r=>r.port||r.nearby)?results.slice():null;
+  if(network||results.some(r=>r.nearby)){
+    const exact=network?.line&&network.ports.size?results.filter(r=>r.port):results;
+    showResults(exact,openResult,q);return;
+  }
   if(!results.length){
     const words=q.split(' ');
     const matches=value=>value&&words.every(word=>normalize(value).includes(word));
@@ -1918,14 +1922,11 @@ function suggestObjects(value){
   for(const id of outletOrigins.keys()){
     if(removedOutlets.has(id))continue;
     const o=siteById.get(id);
+    if(results.some(r=>r.o===o))continue;
     for(const p of o.ports){
-      if(results.some(r=>r.o===o&&(r.port===p||!r.port&&!exactSwitchPort(p,q))))continue;
-      if(exactSwitchPort(p,q)||(p.switchName||p.switchPort||p.panel||p.patch||p.vlan)&&contains([objectTitle(o),p.label,p.switchName,p.switchPort,p.panel,p.patch,p.vlan&&'VLAN '+p.vlan]))results.push({o,port:p});
+      if((p.switchName||p.switchPort||p.panel||p.patch||p.vlan)&&contains([objectTitle(o),p.label,p.switchName,p.switchPort,p.panel,p.patch,p.vlan&&'VLAN '+p.vlan]))results.push({o,port:p});
     }
   }
-  const ports=results.filter(r=>r.port&&exactSwitchPort(r.port,q));
-  if(ports.length)results.splice(0,results.length,...ports);
-  else if(numbered)results.splice(0,results.length,...numbered);
   function openResult({o,d,pc,port}){
     suggestions.hidden=true;
     if(o.kind==='stock'){stockCard(d);return}
@@ -5698,7 +5699,7 @@ function showResults(items,open,q){
    const details=[o.floor&&o.floor+' этаж',o!==room&&roomLabel(room),checks[room?.id]?.department,
     o.kind==='stock'?'Склад':o.kind!=='room'&&(movableOutlet(o)?outletTitle(o):objectTitle(o)),row.nearby&&('рядом '+o.nearbyTag+' без значка'),p?.employee,d?.number,d?.asset,d?.ip];
    // Show why a device or port matched, even when its name doesn't contain the query.
-   const fields=port?[port.panel,port.patch,port.vlan&&'VLAN '+port.vlan]:d?searchValues(d):
+   const fields=port?[[port.panel,port.patch].filter(Boolean).join(' '),port.vlan&&'VLAN '+port.vlan]:d?searchValues(d):
     p?searchValues(p):[o.asset,o.serial,o.model,o.ip,o.mac];
    const match=fields.find(v=>normalizeSearch(v).includes(q));
    if(match)details.unshift(match);
@@ -5709,6 +5710,7 @@ function showResults(items,open,q){
     b.append(line);
    }
    if(o.kind==='room')b.dataset.room=o.label;
+   if(movableOutlet(o))b.dataset.outlet=o.id;
    b.id='atlas-result-'+suggestions.childElementCount+'-'+group.childElementCount;
    b.setAttribute('role','option');b.setAttribute('aria-selected','false');b.tabIndex=-1;group.append(b);
   }
@@ -5726,8 +5728,9 @@ function submitSearch(e){
  if(suggestions.hidden)query.oninput();
  const buttons=suggestions.querySelectorAll('button');
  if(suggestions.hidden||!buttons.length)return;
- // A shared number can describe two separate zones. Require an explicit choice.
- if(cursor<0&&buttons[0].dataset.room&&buttons[0].dataset.room===buttons[1]?.dataset.room){highlightResult(buttons,0);return}
+ // A number can describe multiple rooms, outlets or switch assignments.
+ const first=buttons[0].dataset,next=buttons[1]?.dataset;
+ if(cursor<0&&((first.room&&first.room===next?.room)||(first.outlet&&next?.outlet))){highlightResult(buttons,0);return}
  buttons[Math.max(0,cursor)].click();
 }
 const searchButton=spotlight.querySelector('button');searchButton.type='button';searchButton.onclick=submitSearch;
@@ -6348,15 +6351,41 @@ function copyButton(value,label){
   }
  },'copy-value');b.title='Копировать '+label;b.setAttribute('aria-label',b.title);return b;
 }
-// A switch/port pair is more specific than a number also found in a room or outlet.
-function exactSwitchPort(p,query){
- if(!p.switchName?.trim()||!p.switchPort?.trim())return false;
- const canonical=s=>portKey(s).replace(/ё/g,'е').replace(/\s+/g,' ');
- const name=canonical(p.switchName),port=canonical(p.switchPort),q=canonical(query);
- return q===name+' '+port||q===name+' / '+port||q===name+' порт '+port;
+// The map and register resolve complete numbers before trying a text search.
+// A recognised but missing number must not point at a sibling or a VLAN.
+function exactNetworkQuery(value){
+ const q=normalizeSearch(value);if(!q)return null;
+ const code=drawingKey(q),vlan=q.match(/(?:^| )vlan (\S+)$/);
+ const path=vlan?q.slice(0,vlan.index):q;
+ const lines=new Set(),ports=new Set(),blocks=new Set();
+ let requested=!!vlan&&!path,known=false;
+ function pair(name,pin){
+  name=normalizeSearch(name);
+  if(!name||!path.startsWith(name))return false;
+  if(path===name&&vlan){requested=true;return true}
+  const part=path.slice(name.length).match(/^(?: ?\/ ?| порт | )(.+)$/);
+  if(!part)return false;
+  const same=part[1]===normalizeSearch(pin);
+  if(same||/^\S*\d\S*$/.test(part[1]))requested=true;
+  return same;
+ }
+ for(const id of outletOrigins.keys()){
+  const o=siteById.get(id);
+  if(o.planPorts?.some(p=>exactOutletPort(o,p,q)))known=true;
+  if([o.drawingLabel,o.planTag].some(tag=>tag&&drawingKey(tag)===code))blocks.add(o);
+  for(const p of o.ports){
+   const line=!path||pair(p.switchName,p.switchPort)||pair(p.panel,p.patch);
+   if(removedOutlets.has(id))continue;
+   if(line&&(!vlan||normalizeSearch(p.vlan)===vlan[1]))lines.add(p);
+   if(exactOutletPort(o,p,q))ports.add(p);
+  }
+ }
+ if(requested)return {ports:lines,line:true};
+ if(known||ports.size)return {ports};
+ return blocks.size?{blocks}:null;
 }
 function switchConflict(p){
- const key=v=>String(v||'').trim().toLowerCase();
+ const key=normalizeSearch;
  if(!key(p.switchName)||!key(p.switchPort))return false;
  for(const id of outletOrigins.keys())if(!removedOutlets.has(id)&&siteById.get(id).ports.some(q=>q!==p&&key(q.switchName)===key(p.switchName)&&key(q.switchPort)===key(p.switchPort)))return true;
  return false;
@@ -7129,12 +7158,9 @@ function networkList(saved=lastLists.network){
  q.oninput=()=>{
    lastLists.network={values:controls.map(c=>c.value)};
    const words=q.value.trim().toLowerCase().split(/\s+/);
-   const switched=rows.filter(r=>exactSwitchPort(r.p,q.value));
-   const exact=switched.length?switched:rows.filter(r=>exactOutletPort(r.o,r.p,q.value));
-   // A removed connector must not turn up as its sibling just because the
-   // paired drawing label still contains the requested number.
-   const known=exact.length||sites.some(o=>o.planPorts?.some(p=>exactOutletPort(o,p,q.value)));
-   const matches=known?exact:rows.filter(r=>words.every(w=>(r.name+' '+r.line).toLowerCase().includes(w)));
+   const exact=exactNetworkQuery(q.value);
+   const matches=exact?rows.filter(r=>exact.blocks?.has(r.o)||exact.ports?.has(r.p)):
+    rows.filter(r=>words.every(w=>(r.name+' '+r.line).toLowerCase().includes(w)));
    const shown=matches.filter(r=>(!quality.value||(quality.value==='conflict'?r.conflict:quality.value==='unlinked'?!r.p.to:quality.value==='free'?!r.p.to&&r.p.availability==='Свободен':quality.value==='occupied'?!r.p.to&&r.p.availability==='Занят, устройство неизвестно':!r.p.verified)));
   count.textContent='Портов: '+shown.length+' · с привязкой: '+shown.filter(r=>r.p.to).length;
   list.replaceChildren(...shown.map(r=>{

@@ -138,6 +138,90 @@ function checkOutlets(){
  choose(o,true);const settings=el('.port-settings');settings.open=true;settings.ontoggle();settings.querySelector('[data-link-action=remove-port]').click();accept.click();
  const edited=snapshotLayout(12);check(edited.ports[o.id]?.length===0,'deletion not serialized');applyLayout(edited);
  check(!at(o.id).ports.length,'removed port resurrected');
+ // A label containing a pair identifies an outlet. The two ports shown in
+ // the register must refer to that outlet, not to longer numbers ending in it.
+ applyLayout(fresh);
+ const press=key=>query.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+ const change=(node,value,type='change')=>{node.value=value;node.dispatchEvent(new Event(type,{bubbles:true}))};
+ const register=(q,n,quality='')=>{
+  const result=network(q,quality);
+  check(result.rows.length===n,'register '+q+': '+result.rows.length+' instead of '+n);
+  return result;
+ };
+ const counts=(q,n,m=n)=>{check(lookup(q).length===n,'suggestions '+q);register(q,m).dialog.close()};
+ for(const [text,id] of [['PP11.3.4','5-m42'],['PP11.5.6','5-m41']]){
+  counts(text,1,0);open(text);check(selectedObject()===at(id)&&!el('.port-focus'),'ambiguous drawing '+text);
+ }
+ counts('PP.11.1,2',1,2);counts('1.1, 2',6,12);counts('4a.1,2',1,2);
+ for(const q of ['1.1,2','1.2']){
+  query.focus();const buttons=lookup(q);press('Enter');
+  check(!suggestions.hidden&&buttons[0].getAttribute('aria-selected')==='true','ambiguous Enter '+q);
+  press('ArrowDown');press('Enter');
+  check(selectedObject()===at('5-m9'),'wrong local outlet '+q);
+  if(q==='1.2')focus('5-m9',2);
+ }
+ const socket=at('5-m7'),line=socket.ports[0],seat=seats().find(s=>s.room===fieldRoom.id&&!isStand(s));
+ seat.profile=profileFor('network-test','ready');
+ const pc=seat.profile.devices.find(isComputer),phone=seat.profile.devices.find(d=>d.type==='phone');
+ pc.number='QA-LINE-PC';seat.profile.name='QA-PLACE';
+ goToPort(socket,line.id);
+ const row=el('.port-focus');
+ for(const [field,value] of Object.entries({switchName:'QA-SW',switchPort:'7',vlan:'12',panel:'QA-PP',patch:'6'})){
+  change(row.querySelector('[data-record="'+field+'"]'),value,'input');
+ }
+ const connect=row.querySelector('.assign-port');connect.open=true;connect.ontoggle();
+ change(connect.querySelector('[data-link=seat]'),seat.id);
+ connect.querySelector('[data-link-action=connect]').click();
+ change(el('.port-list [data-link=phone-pc]'),diskUnit(pc));
+ check(line.to.unit===diskUnit(phone)&&line.to.pc===diskUnit(pc),'LAN through phone');
+ const settingsFor=()=>el('.port-list [data-port-id="1"] .port-settings');
+ const editor=settingsFor();editor.open=true;editor.ontoggle();
+ editor.querySelector('[data-link=label]').value='QA-CABLE';
+ editor.querySelector('[data-link-action=edit-port]').click();
+ change(el('.inspector [data-object-name]'),'QA-SOCKET','input');
+ change(el('.inspector [data-outlet-tag]'),'QA-TAG','input');
+ Object.assign(socket.ports[1],{switchName:'QA-SW',switchPort:'71',vlan:'127',panel:'QA-PP',patch:'61'});
+ const second=at('4-m0');
+ Object.assign(second.ports[0],{switchName:'QA-SW',switchPort:'31',vlan:'7',panel:'QA-PP',patch:'7'});
+ const roundTrip=()=>applyLayout(JSON.parse(JSON.stringify(snapshotLayout(13))));
+ // Older snapshots omitted empty sections. Preserve manual IDs, the
+ // linked device behind the phone and explicit removals on a second load.
+ const legacy=snapshotLayout(12);
+ for(const key of ['stock','checks','removedFurniture','printers'])delete legacy[key];
+ legacy.ports['4-m1']=[];legacy.ports['3-m0']=[at('3-m0').ports[1]];
+ legacy.removedOutlets=['3-m130'];
+ applyLayout(JSON.parse(JSON.stringify(legacy)));roundTrip();
+ check(!missingLayoutObjects(legacy)&&!at('4-m1').ports.length&&names(at('3-m0'))==='10-04','legacy connectors restored incorrectly');
+ counts('11-17',0);counts('10-03',0);
+ for(const q of ['QA-SOCKET','QA-TAG']){open(q);check(selectedObject()===socket,'renamed outlet '+q)}
+ check(linksTo(at(seat.id),diskUnit(pc))[0]?.p===socket.ports[0]&&socket.ports[0].vlan==='12','renamed cable lost on reload');
+ counts('503.4А.1',0);counts('4a.1',0);
+ for(const q of ['QA-CABLE','QA-SW 7','qa-sw / 7','QA-SW порт 7','VLAN 12','QA-SW 7 VLAN 12','QA-PP 6']){
+  query.focus();open(q);focus(socket.id,1);
+  const match=register(q,1).rows[0];
+  check(match.textContent.includes('QA-LINE-PC')&&match.textContent.includes('QA-SOCKET'),'network chain '+q);
+  match.click();focus(socket.id,1);
+ }
+ el('.port-focus [data-link-action=go-pc]').click();
+ check(selectedObject()===at(seat.id)&&selectedUnit===pc.id,'downstream PC selected');
+ deleteSelectedObject();roundTrip();
+ check(!at(seat.id)&&!socket.ports[0].to&&socket.ports[0].switchPort==='7','removing seat left stale connection');
+ counts('QA-PLACE',0);counts('QA-LINE-PC',0);
+ second.ports[0].switchPort='7';
+ counts('QA-SW 7',2);
+ counts('QA-SW 7 VLAN 12',1);
+ counts('QA-SW 7 VLAN 127',0);
+ register('QA-SW 7',2,'conflict').dialog.close();
+ query.focus();lookup('QA-SW 7');press('Enter');check(!suggestions.hidden,'conflicting switch pair auto-selected');
+ press('ArrowUp');press('Enter');focus(socket.id,1);
+ query.focus();lookup('QA-SW 7');press('ArrowDown');press('Enter');focus(second.id,1);
+ deleteSelectedObject();roundTrip();
+ register('QA-SW 7',0,'conflict').dialog.close();
+ open('QA-SW 7');focus(socket.id,1);
+ const remove=settingsFor();remove.open=true;remove.ontoggle();remove.querySelector('[data-link-action=remove-port]').click();accept.click();
+ roundTrip();
+ for(const q of ['QA-CABLE','QA-SW 7','QA-SW порт 7','QA-PP 6','VLAN 12','503.4А.1'])counts(q,0);
+ open('QA-SW 71');focus(socket.id,2);
  return 'PASS';
 }
 const page=html.replace(anchor,()=>('try{document.title=('+checkOutlets.toString()+')()}catch(e){document.title="FAIL "+e.message+" "+e.stack}'));
