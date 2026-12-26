@@ -240,6 +240,15 @@ async function checks(){
     if(room.id==='5-r23')check(hint().includes(511),'Sign 511');
     N.roomHints++;
    }
+   // A footprint at head height cannot sit between the player and camera.
+   if(['3-r5','3-r26','5-r25'].includes(room.id)){
+    const tall=scene.groups.flatMap(g=>g.parts.map(m=>m.panels[0].points)).filter(r=>r[0][2]>=1.5);
+    for(let i=0;i<16;i++){
+     place(...spawn.p,i*Math.PI/8,true);showExplore();
+     const camera=[pose.x,pose.y];
+     check(!tall.some(r=>inside(camera,r)||r.some((a,j)=>crosses(spawn.p,camera,a,r[(j+1)%4]))),'Camera through cabinet '+room.id+'/'+i);
+    }
+   }
    check(containsRoomPoint(room,[room.x,room.y]),'Label outside contour '+room.id);
    const leg=floorRoute(f,liftLobby(f),room,grid);
    check(!!leg===(room.id!=='3-r24'),'Unexpected room access '+room.id);
@@ -283,6 +292,20 @@ async function checks(){
  check(report.clipped===0,'Third-person camera through leaves');
  check(report.stairs===8&&report.camera>700,'Missing movement cases');
  check(report.floors.map(f=>[f.lines,f.columns,f.doors,f.hidden,f.chairs,f.rooms].join('/')).join(' ')==='279/30/43/7/59/26 293/28/49/4/0/30 274/41/45/6/44/27','Geometry coverage');
+ // A low foreground desk hides the shoes, never the head. Moving the
+ // same desk behind or beside the player must restore the whole figure.
+ player={x:0,y:0,angle:0,height:0,crouch:0,air:0,phase:0,stride:0,scene:{groups:[]}};
+ const focal=screen.height*.7,back=2.5;
+ const project=([x,y,z])=>[screen.width/2+focal*y/(back+x),screen.height*.22+focal*(2.15-z)/(back+x)];
+ const opaque=p=>view.getImageData(...project(p).map(Math.round),1,1).data[3]>200;
+ for(const [x,y,hidden] of [[-.85,0,[-1,1]],[.85,0,[]],[-.85,1.4,[]],[-.85,.65,[1]]]){
+  const points=corners(x,y,0,-.35,-.65,.35,.65).map(p=>[...p,.75]);
+  player.scene.groups=[{x,y,parts:[{panels:[{points}]}]}];
+  view.clearRect(0,0,screen.width,screen.height);
+  drawWalker(project,focal,back);
+  check(opaque([0,0,1.6])&&opaque([0,0,1.2]),'Desk hid upper body');
+  for(const side of [-1,1])check(opaque([0,side*.105,.095])!==hidden.includes(side),'Shoe occlusion '+x+'/'+y);
+ }
  renderWalk=render;player=null;tour.close();
  check(!doorObstructions().length,'Object blocking an original opening');
  // A trial resize clones the profile. The preview and model still belong to the same station.

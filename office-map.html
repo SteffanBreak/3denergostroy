@@ -4679,6 +4679,7 @@ function showExplore(){
     }
     for(const [a,b,u,v,width] of p.scene.walls)limit(a,b,u,v,width);
     for(const [a,b,w,h] of p.scene.floor.arch.columns)limit(a-w/2,b,a+w/2,b,h);
+    for(const box of cameraFurniture(p.scene).tall)limit(...box);
     for(const door of p.scene.floor.visibleDoors){
       limit(...door[0],...openDoorTip(door),.045);
       for(const [cx,cy] of doorJambs(door))limit(cx-.035,cy,cx+.035,cy,.07);
@@ -4691,7 +4692,7 @@ function showExplore(){
   p.nearWall=p.third&&!showEmployee;
   if(!showEmployee)back=0;
   faceButton.hidden=!showEmployee;
-  cameraButton.title=p.third&&!showEmployee?'У стены временно включён вид от первого лица':'Переключить камеру';
+  cameraButton.title=p.third&&!showEmployee?'У препятствия временно включён вид от первого лица':'Переключить камеру';
   const cx=p.x-back*Math.cos(p.angle),cy=p.y-back*Math.sin(p.angle);
   let eye=(showEmployee?2.45-.12*back:1.6)-.48*p.crouch;
   // Lower the camera smoothly under a lintel instead of switching views
@@ -4723,6 +4724,73 @@ function showExplore(){
   world.hidden=true;
   renderWalk(null,0,p.scene,pose);
 }
+// Cache bounds on the active scene, only when third person is used.
+// Cabinets at head height constrain the camera just like partitions.
+const cameraBounds=new WeakMap();
+function cameraFurniture(scene){
+  const cached=cameraBounds.get(scene.groups);
+  if(cached)return cached;
+  const tall=[];
+  const groups=scene.groups.map(({x,y,parts})=>{
+    let radius=0;
+    for(const {panels} of parts){
+      const ring=panels[0].points;
+      for(const [a,b] of ring)radius=Math.max(radius,(a-x)**2+(b-y)**2);
+      const [a,b,c,d]=ring;
+      if(a[2]>=1.5)tall.push([(a[0]+b[0])/2,(a[1]+b[1])/2,(c[0]+d[0])/2,(c[1]+d[1])/2,Math.hypot(a[0]-b[0],a[1]-b[1])]);
+    }
+    return {x,y,parts,radius:Math.sqrt(radius)};
+  });
+  const bounds={groups,tall};
+  cameraBounds.set(scene.groups,bounds);return bounds;
+}
+// The walker is drawn on the 2D layer in both renderers. Mask it only
+// where a real furniture panel lies between the player and the camera.
+function clipWalker(project,back){
+  const p=player,c=Math.cos(p.angle),s=Math.sin(p.angle);
+  const depth=([x,y])=>(p.x-x)*c+(p.y-y)*s;
+  function cut(points,limit,sign){
+    const out=[];
+    let a=points.at(-1),u=depth(a)-limit;
+    for(const b of points){
+      const v=depth(b)-limit;
+      if((u<0)!==(v<0))out.push(a.map((x,j)=>x+(b[j]-x)*u/(u-v)));
+      if(v*sign>=0)out.push(b);
+      a=b;u=v;
+    }
+    return out;
+  }
+  for(const g of cameraFurniture(p.scene).groups){
+    const dx=p.x-g.x,dy=p.y-g.y,d=dx*c+dy*s;
+    if(d+g.radius<=0||d-g.radius>=back||Math.abs(dx*s-dy*c)>g.radius+.5)continue;
+    for(const {panels} of g.parts){
+      let near=Infinity,far=-Infinity,left=Infinity,right=-Infinity;
+      for(const [x,y] of panels[0].points){
+        const d=(p.x-x)*c+(p.y-y)*s,u=(p.x-x)*s-(p.y-y)*c;
+        near=Math.min(near,d);far=Math.max(far,d);left=Math.min(left,u);right=Math.max(right,u);
+      }
+      if(far<=0||near>=back||left>.5||right<-.5)continue;
+      let mask=false;
+      for(const {points} of panels){
+        let ring=points;
+        if(near<0)ring=cut(ring,0,1);
+        if(far>back-.04&&ring.length)ring=cut(ring,back-.04,-1);
+        if(ring.length<3)continue;
+        const poly=ring.map(project);
+        if(poly.every(([x,y])=>y>screen.height)||poly.every(([x,y])=>y<0))continue;
+        // A box's front faces meet edge to edge, so clip once per box.
+        let area=0,prev=poly.at(-1);
+        for(const v of poly){area+=prev[0]*v[1]-v[0]*prev[1];prev=v}
+        if(area<=0)continue;
+        if(!mask){view.beginPath();view.rect(0,0,screen.width,screen.height);mask=true}
+        view.moveTo(...poly[0]);
+        for(let i=1;i<poly.length;i++)view.lineTo(...poly[i]);
+        view.closePath();
+      }
+      if(mask)view.clip('evenodd');
+    }
+  }
+}
 // A single self-contained office worker, projected through the same camera as the floor.
 // Both renderers use these joints. Feet stay at floor level when the knees bend.
 function drawWalker(projectWorld,focal,back){
@@ -4743,6 +4811,7 @@ function drawWalker(projectWorld,focal,back){
     g.addColorStop(0,a);g.addColorStop(.38,b);g.addColorStop(1,d);return g;
   }
   view.save();view.lineCap='round';view.lineJoin='round';
+  clipWalker(projectWorld,back);
   const shadow=at(0,0,-p.air+.012);
   oval(...shadow,.27*scale,.075*scale,'rgba(20,33,45,'+(.18/(1+3*p.air))+')');
   for(const side of [-1,1]){
