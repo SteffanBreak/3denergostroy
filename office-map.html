@@ -1214,7 +1214,7 @@ function paintOutlet(cam,o,active,labels,portLabel=''){
      !state.quietPorts&&(state.zoom>=1.8||state.mode==='survey'||state.mode==='room')){
     ctx.font='600 12px "Segoe UI",Arial';
     const text=mapName([portLabel,name||objectCode(o),active&&mountDescription(o)].filter(Boolean).join(' · '),Math.max(80,Math.min(310,canvas.clientWidth-24)));
-    labels.push({o,x,y,size,text,active,w:ctx.measureText(text).width+12});
+    labels.push({o,x,y,size,text,active,short:portLabel||name||objectCode(o),w:ctx.measureText(text).width+12});
   }
   ctx.restore();
 }
@@ -1222,6 +1222,7 @@ function paintOutlet(cam,o,active,labels,portLabel=''){
 // label can cover an earlier dot or be drawn underneath the next one.
 function outletLabels(labels){
   if(!labels.length)return;
+  if(sceneLabels){sceneLabels.push(...labels);return}
   const boxes=hits.filter(h=>h.marker||h.w>18);
   ctx.save();
   // Labels near an edge have fewer available positions than central ones.
@@ -1488,7 +1489,8 @@ function printerMarks(cam){
     const progress=showSurveySpots()?surveyPalette[surveyStatus(o)]:null;
     if(editing||state.equipment||selected||cam.k<30||progress){
       const pos=cam.p(o.x,o.y,plan?0:1),title=o.customName||objectCode(o);
-      hits.push({...badge(pos[0],pos[1]-10,progress?progress.mark+' '+title:title,selected,false,progress?.color),o});
+      if(sceneLabels)sceneLabels.push({o,x:pos[0],y:pos[1],dy:-12,text:progress?progress.mark+' '+title:title,tone:progress?.color});
+      else hits.push({...badge(pos[0],pos[1]-10,progress?progress.mark+' '+title:title,selected,false,progress?.color),o});
     }
   }
 }
@@ -3137,7 +3139,7 @@ function draw(){
       if(t===1||deskVisit||editing)cameraTween=null;
       else for(const key of viewKeys)state[key]+=(cameraTween.from[key]-state[key])*(1-t)**3;
     }
-    try{paint();if(!deskVisit&&(hovered||selectedObject()?.kind==='room'))outlineRoom(camera())}
+    try{paint();if(!sceneLabels&&!deskVisit&&(hovered||selectedObject()?.kind==='room'))outlineRoom(camera())}
     finally{if(target)Object.assign(state,target)}
     if(cameraTween)draw();
   });
@@ -3860,14 +3862,17 @@ function surveyMarks(cam,roomView){
     if(seat&&(state.mode!=='plan'||state.rooms||showSeat||inventory))collectDeskSurface(o,cam);
     if(routing&&routeLegs.length&&seat&&!showSeat&&!inventory)continue;
     if(cleanView)continue;
-    if(!(seat?showSeat||inventory||(!roomView&&state.rooms):state.marks))continue;
-    const [x,y]=cam.p(o.x,o.y,state.mode==='plan'?0:seat?o.profile.height+.54:.34);
-    if(x<8||y<5||x>canvas.clientWidth-8||y>canvas.clientHeight-5)continue;
+    if(!(seat?showSeat||inventory||(!roomView&&state.rooms)||sceneLabels&&active:state.marks))continue;
+    let [x,y]=cam.p(o.x,o.y,state.mode==='plan'?0:seat?o.profile.height+.54:.34);
+    if(sceneLabels&&active){
+      if(y<5&&seat&&state.mode!=='plan')[x,y]=cam.p(o.x,o.y,o.profile.height);
+    }else if(x<8||y<5||x>canvas.clientWidth-8||y>canvas.clientHeight-5)continue;
     if(!progress&&!roomView&&!editing&&!active&&!routing&&!state.desks&&!inventory&&(state.zoom<1.8||seat)){
       if(state.mode==='plan'){
         ctx.fillStyle='#205d52';ctx.fillRect(x-2.5,y-2.5,5,5);
       }
-      hits.push({x,y,w:7,h:7,o});continue;
+      if(!sceneLabels||state.mode==='plan')hits.push({x,y,w:7,h:7,o});
+      continue;
     }
     // Distant labels can cover the neighbouring desk. Keep the surfaces clickable.
     if(routing&&seat&&!roomView&&state.zoom<1.65&&!inventory)continue;
@@ -3876,6 +3881,10 @@ function surveyMarks(cam,roomView){
     ctx.font='600 12px "Segoe UI",Arial';
     const name=customName(o),caption=inventory|| (name?mapName(name,active?126:82):seat?(state.mode==='survey'&&photoZones.get(state.zone).roomIds.length>1?item.id:item.id.slice(-2)):item.id.split('-')[1]);
     const text=progress?progress.mark+' '+caption:caption;
+    if(sceneLabels){
+      const tone=progress?.color||(state.incomplete&&text.includes('! Заполнить')?'#995000':'');
+      sceneLabels.push({o,x,y,dy:yy-y,text:name&&!inventory&&!progress?name:text,tone});continue;
+    }
     const w=Math.max(25,Math.ceil(ctx.measureText(text).width)+10),h=18;
     const label={x:clamp(x,w/2+2,canvas.clientWidth-w/2-2),y:yy,w,h};
     labels.push({name,seat,o,text,active,progress,label,anchor:[x,y]});
@@ -3963,6 +3972,112 @@ function paintPlan(f,cam){
     for(const [x,y,w,d] of f.arch.columns)polygon([[x-w/2,y-d/2],[x+w/2,y-d/2],[x+w/2,y+d/2],[x-w/2,y+d/2]].map(pt=>cam.p(...pt)),'#3f817c99');
   }
 }
+// The viewer lays out all captions together in CSS pixels. The route picker and
+// editor keep their own handles and priorities. Only painted captions go in hits.
+let sceneLabels=null;
+// Dense drawings can exhaust all nearby positions. For essential captions
+// only, look for the closest horizontal gap at an obstacle edge.
+function freeCaption(cx,cy,w,h,boxes,width,height){
+  const left=w/2+3,right=width-left,top=h/2+3,bottom=height-top;
+  const rows=[clamp(cy,top,bottom),top,bottom];
+  for(const b of boxes)rows.push(b.y-(b.h+h)/2-5,b.y+(b.h+h)/2+5);
+  const sorted=boxes.slice().sort((a,b)=>(a.x-a.w/2)-(b.x-b.w/2));
+  let best=null,distance=Infinity;
+  for(const y of rows){
+    if(y<top||y>bottom||Math.abs(y-cy)>=distance)continue;
+    let start=left;
+    const gap=end=>{
+      if(start>end)return;
+      const x=clamp(cx,start,end),d=Math.hypot(x-cx,y-cy);
+      if(d<distance){best={x,y};distance=d}
+    };
+    for(const b of sorted){
+      if(Math.abs(y-b.y)>=(b.h+h)/2+4)continue;
+      const span=(b.w+w)/2+4;
+      gap(Math.min(right,b.x-span));
+      start=Math.max(start,b.x+span);if(start>right)break;
+    }
+    gap(right);
+  }
+  return best;
+}
+function drawSceneLabels(cam){
+  const selected=selectedObject(),width=canvas.clientWidth,height=canvas.clientHeight;
+  const bounds=canvas.getBoundingClientRect(),boxes=hits.filter(h=>h.marker);
+  for(const item of stage.querySelectorAll('.tools,.modes,.details-toggle,.quick')){
+    const r=item.getBoundingClientRect();
+    if(r.width&&r.height)boxes.push({x:r.left+r.width/2-bounds.left,y:r.top+r.height/2-bounds.top,w:r.width,h:r.height});
+  }
+  // Prefer the nearest free position. At room scale leave the actual
+  // centres of desks and doors clear as well as the network markers.
+  const targets=hits.filter(h=>!h.marker&&h.o?.kind!=='seat');
+  for(const {o,polys:[p]} of deskSurfaces)targets.push({o,x:(p[0][0]+p[2][0])/2,y:(p[0][1]+p[2][1])/2});
+  const rank=a=>a.o&&a.o===selected?9:a.floor?8:a.o.kind==='lift'?7:a.active?6:a.tone?5:
+    a.o.kind==='room'&&state.zoom<1.8?4:a.size?3:a.o.kind==='room'?2:isStand(a.o)?0:1;
+  sceneLabels.sort((a,b)=>rank(b)-rank(a));
+  const placed=[],blue='#185ac6';
+  ctx.save();ctx.font='600 12px "Segoe UI",Arial';
+  for(const a of sceneLabels){
+    const {o,floor,size=0}=a,active=o&&o===selected||a.active,seat=o?.kind==='seat',room=o?.kind==='room';
+    const required=active||floor||o?.kind==='lift'||a.tone&&(state.mode==='room'||state.mode==='survey');
+    if(a.x<0||a.x>width||a.y<0||a.y>height)continue;
+    const label=a.short&&active&&(width<560||state.zoom<1.8||ctx.measureText(a.text).width>180)?a.short:a.text;
+    const text=mapName(label,Math.max(30,Math.min(active?264:150,width-24)));
+    const w=Math.max(26,Math.ceil(ctx.measureText(text).width)+12),h=seat||size?19:21;
+    const gap=w/2+size+8,dy=size+16;
+    const positions=size?[[0,-dy],[0,dy],[gap,0],[-gap,0]]:[[a.dx||0,a.dy||0]];
+    if(room)positions.push([0,-7],[0,7],[-9,0],[9,0]);
+    if(room&&state.floor&&cam.k>=13)positions.push([0,-15],[0,15],[-16,0],[16,0]);
+    if(a.dx||a.dy)positions.push([0,0]);
+    if(seat&&a.dy)positions.push([-15,-19],[15,-19],[0,-37]);
+    if(!size&&required&&o?.kind!=='lift')positions.push([0,-dy],[0,dy],[gap,0],[-gap,0]);
+    let hit,least=Infinity;
+    for(const [dx,offset] of positions){
+      const x=clamp(a.x+dx,w/2+3,width-w/2-3),y=clamp(a.y+offset,h/2+3,height-h/2-3);
+      if(boxes.some(b=>Math.abs(x-b.x)<(w+b.w)/2+3&&Math.abs(y-b.y)<(h+b.h)/2+4))continue;
+      let count=0;
+      for(const t of targets)if(t.o!==o&&Math.abs(x-t.x)<w/2+2&&Math.abs(y-t.y)<h/2+2)count++;
+      if(count>=least)continue;
+      least=count;hit={o,floor,x,y,w,h,sceneLabel:true,outletLabel:!!size};
+      if(!count||o?.kind==='lift')break;
+    }
+    if(!hit&&required){
+      const gap=freeCaption(a.x,a.y,w,h,boxes,width,height);
+      if(gap)hit={o,floor,...gap,w,h,sceneLabel:true,outletLabel:!!size};
+    }
+    if(hit&&(!least||required||room)){
+      placed.push({a,hit,text,active,seat});boxes.push(hit);hits.push(hit);
+    }
+  }
+  if(hovered&&(hovered!==selected||hoverPrinter)){
+    const surface=deskSurfaces.find(s=>s.o===hovered);
+    const h=hits.find(h=>!h.sceneLabel&&h.o===hovered);
+    const printer=surface?.printers.find(p=>p.id===hoverPrinter);
+    if(surface)polygon(printer?.faces[0]||surface.polys[0],'#185ac620',blue,2);
+    else if(h){
+      ctx.beginPath();ctx.arc(h.x,h.y,(h.marker||6)+4,0,2*Math.PI);
+      ctx.lineWidth=3.5;ctx.strokeStyle='#fff';ctx.stroke();ctx.lineWidth=2;ctx.strokeStyle=blue;ctx.stroke();
+    }
+  }
+  // Draw leaders before text to keep the captions legible.
+  for(const {a,hit:{x,y,w,h},active} of placed){
+    const dx=x-a.x,dy=y-a.y,d=Math.hypot(dx,dy);
+    if(Math.abs(dx)<=w/2+1&&Math.abs(dy)<=h/2+1)continue;
+    const inset=((a.size||0)+1)/d;
+    stroke([a.x+dx*inset,a.y+dy*inset],[x,y],active?blue:'#657f9d',1.2);
+  }
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  for(const {a,hit:{x,y,w,h,o,floor},text,active,seat} of placed){
+    const focus=o?o===hovered&&!hoverPrinter:floor===hoverFloor;
+    const solid=a.tone||(active||floor?blue:'');
+    ctx.beginPath();ctx.roundRect(x-w/2,y-h/2,w,h,seat?9:5);
+    ctx.shadowColor='#142e5025';ctx.shadowBlur=3;ctx.shadowOffsetY=1;
+    ctx.fillStyle=solid||(focus?'#e9f2ff':'#fff');ctx.fill();ctx.shadowColor='transparent';
+    ctx.strokeStyle=solid?'#fff':focus?blue:seat?'#90b5e9':'#b4c6d9';ctx.lineWidth=focus||active?2:1;ctx.stroke();
+    ctx.fillStyle=solid?'#fff':focus||o?.kind==='lift'?blue:'#203952';ctx.fillText(text,x,y+.4);
+  }
+  ctx.restore();
+}
 function badge(x,y,text,active,dark=false,tone=''){
   ctx.font=(active?'600 ':'500 ')+'12px "Segoe UI",Arial';
   const w=Math.ceil(ctx.measureText(text).width)+10,h=18;
@@ -3990,13 +4105,14 @@ function overlays(f,cam){
     for(const o of labels){
       const [x,y]=cam.p(o.x,o.y,.04);if(!onscreen(x,y))continue;
       const count=survey?.get(o.id);
-      if(state.mode==='plan'&&o!==selected&&!count){
+      if(!sceneLabels&&state.mode==='plan'&&o!==selected&&!count){
         hits.push({x,y,w:15,h:16,o});continue;
       }
       const wet=wetRooms.get(o.label),active=o===selected||o===hovered;
       const style=count?surveyPalette[count.issue?'issue':count.checked===count.total?'checked':'pending']:null;
       const text=count?roomNumber(o)+' '+style.mark+' '+count.checked+'/'+count.total:wet&&['Туалет','Санузел'].includes(wet.kind)?'WC '+o.label:roomNumber(o);
       ctx.font=(active?'600 ':'500 ')+'12px "Segoe UI",Arial';
+      if(sceneLabels){sceneLabels.push({o,x,y,text,tone:style?.color});continue}
       const width=count||o.sign?Math.ceil(ctx.measureText(text).width)+10:32;
       if(boxes.some(r=>Math.abs(x-r.x)<(r.w+width)/2&&Math.abs(y-r.y)<18))continue;
       const box=badge(x,y,text,active,false,style?.color);boxes.push(box);hits.push({...box,o});
@@ -4013,6 +4129,10 @@ function overlays(f,cam){
   if(onscreen(lx,ly)&&!(routing&&routeLegs.length>1&&transport.value==='lift')){
     // Keep the shaft/cabin legible under magnification and preserve its clickable label.
     const side=state.zoom>1.55?Math.min(58,cam.k*1.42):0,top=state.zoom>1.55?-12:0;
+    if(sceneLabels){
+      sceneLabels.push({o:lift,x:lx,y:ly,dx:side,dy:top,text:'Лифт'});
+      hits.push({x:lx,y:ly,w:14,h:14,o:lift});return;
+    }
     if(side)stroke([lx,ly],[lx+side,ly+top],'#285e60',1.5);
     const r=badge(lx+side,ly+top,'Лифт',true,true);hits.push({...r,o:lift},{x:lx,y:ly,w:14,h:14,o:lift});
   }
@@ -5636,6 +5756,10 @@ function paintMapDetails(cam){
   paintOutlets(cam);
   paintRoute(cam);
   paintDeskPreview(cam);
+  if(sceneLabels){
+    if(hovered?.kind==='room'||selectedObject()?.kind==='room')outlineRoom(cam);
+    drawSceneLabels(cam);
+  }
 }
 // A single backing layer keeps labels, routes and hover independent of the model.
 function floorModel(f,cam,dpr){
@@ -5669,6 +5793,7 @@ function paint(){
   const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
   const dpr=Math.min(window.devicePixelRatio||1,preferences.simple?1:2);
   if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)}
+  sceneLabels=editing||routing||cleanView||deskVisit?null:[];
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);hits=[];deskSurfaces=[];chairFaces.length=0;if(deskVisit){paintDeskView(w,h);return}const cam=camera();
   if(state.mode==='survey'){drawPhotoRoom(cam);paintMapDetails(cam);return}
   if(state.mode==='room'){drawRoom(cam);paintMapDetails(cam);return}
@@ -5677,18 +5802,59 @@ function paint(){
       const z=(f.n-3)*13;model(f,cam,z);
       if(cleanView)continue;
       const hull=f.boundary.map(([x,y])=>cam.p(x,y,z)),left=hull.reduce((a,b)=>a[0]<b[0]?a:b);
-      const x=clamp(left[0]-15,29,w-29),y=left[1];hits.push({...badge(x,y,f.n+' этаж',false,true),floor:f.n});
+      const x=clamp(left[0]-15,29,w-29),y=left[1];
+      if(sceneLabels){
+        // Earlier floors can be hidden behind the next slab in the cutaway.
+        const above=plans.filter(g=>g.n>f.n).map(g=>g.boundary.map(p=>cam.p(...p,(g.n-3)*13-.36)));
+        sceneLabels.push({floor:f.n,x,y,text:f.n+' этаж'});
+        if(state.rooms)for(const o of f.targets.filter(t=>t.kind==='room')){
+          const [x,y]=cam.p(o.x,o.y,z+.2);
+          if(!above.some(r=>inside([x,y],r)))sceneLabels.push({o,x,y,text:roomNumber(o)});
+        }
+        continue;
+      }
+      hits.push({...badge(x,y,f.n+' этаж',false,true),floor:f.n});
       if(state.rooms)for(const o of f.targets.filter(t=>t.kind==='room')){
         const [rx,ry]=cam.p(o.x,o.y,z+.2);
         if(hits.some(h=>Math.abs(h.x-rx)<h.w/2+19&&Math.abs(h.y-ry)<20))continue;
         hits.push({...badge(rx,ry,roomNumber(o),o===hovered),o});
       }
     }
+    if(sceneLabels)drawSceneLabels(cam);
   }else{
     const f=floors.get(state.floor);if(state.mode==='plan')paintPlan(f,cam);else floorModel(f,cam,dpr);overlays(f,cam);if(state.mode==='model'||routing||state.rooms||state.marks||state.desks||state.computers||state.equipment||state.surveyProgress)surveyMarks(cam,false);paintMapDetails(cam);
   }
 }
+function deskPrinterHit(point){
+  for(let i=deskSurfaces.length-1;i>=0;i--){
+    const {o,printers}=deskSurfaces[i];
+    const printer=printers.find(p=>p.faces.some(f=>inside(point,f)));
+    if(printer&&canEditDesk(o))return {o,printer};
+  }
+}
+// Match the visible layer first. Grow only its free margin to a 24 px
+// target; a nearby label must never steal the centre of a smaller symbol.
+function sceneHit(x,y){
+  let best,rank=0,distance=Infinity;
+  for(const h of hits){
+    const dx=Math.abs(h.x-x),dy=Math.abs(h.y-y);
+    if(dx>Math.max(12,h.w/2)||dy>Math.max(12,h.h/2))continue;
+    const d=dx*dx+dy*dy,direct=dx<=h.w/2&&dy<=h.h/2;
+    if(h.sceneLabel&&direct)return h;
+    const priority=h.marker&&d<=h.marker*h.marker?3:direct?2:1;
+    if(priority>rank||priority===rank&&d<distance){best=h;rank=priority;distance=d}
+  }
+  if(rank>1)return best;
+  const point=[x,y],printer=deskPrinterHit(point);
+  if(printer)return printer;
+  const surface=deskSurfaces.findLast(s=>s.polys.some(p=>inside(point,p)));
+  if(surface)return {o:surface.o};
+  if(best)return best;
+  const room=!state.selection&&roomAtOverview(x,y);
+  if(room)return {o:room};
+}
 function nearest(x,y){
+  if(sceneLabels&&!editing&&!routing)return sceneHit(x,y);
   // A visible outlet can lie on the edge of a room badge (e.g. 313).
   // Prefer the actual dot there, but keep room selection in route mode.
   const badgeHit=h=>{
@@ -5794,7 +5960,7 @@ canvas.onpointermove=e=>{
     }
   }
   if(!drag){
-    hoverRoom(nearest(x,y),x,y);canvas.classList.toggle('over',!!nearest(x,y));
+    hoverRoom(nearest(x,y),x,y);
     canvas.classList.toggle('move-seat',editing&&!!dragTarget(x,y));return;
   }
   if(drag.id!==e.pointerId)return;
@@ -5844,11 +6010,9 @@ canvas.onpointerup=e=>{
   if(!previous.moved&&!previous.orbit&&!routing){
     const hit=nearest(...local(e));
     if(hit?.o?.kind==='printer'||editing&&hit?.o?.kind==='furniture'){choose(hit.o);return}
-    const point=local(e);
-    for(const surface of deskSurfaces.slice().reverse()){
-      const printer=surface.printers.find(p=>p.faces.some(face=>inside(point,face)));
-      if(!printer||!canEditDesk(surface.o))continue;
-      choose(surface.o);selectedUnit=printer.id;renderInspector();
+    const picked=sceneLabels&&!editing?hit:deskPrinterHit(local(e));
+    if(picked?.printer){
+      choose(picked.o);selectedUnit=picked.printer.id;renderInspector();
       el('.seat-printer[open],.seat-more[open]')?.scrollIntoView({block:'nearest'});
       return;
     }
@@ -6387,15 +6551,28 @@ document.addEventListener('pointerdown',e=>{
  if(!appearancePanel.hidden&&!appearancePanel.contains(e.target)&&!appearanceToggle.contains(e.target))appearanceToggle.click();
 });
 const tip=dom('span',null,'tip');tip.hidden=true;stage.append(tip);
-let hovered=null;
+let hovered=null,hoverFloor=null,hoverPrinter=null;
 function hoverRoom(hit,x,y){
- const room=!editing&&hit?.o?.kind==='room'?hit.o:null;
- if(hovered!==room){hovered=room;draw()}
- tip.hidden=!room;if(!room)return;
- tip.textContent=roomTitle(room);tip.style.left=clamp(x+12,0,canvas.clientWidth-tip.offsetWidth)+'px';tip.style.top=Math.max(0,y-42)+'px';
+ const o=!editing&&(sceneLabels||hit?.o?.kind==='room')?hit?.o:null;
+ const floor=hit?.floor,printer=hit?.printer?.id;
+ canvas.classList.toggle('over',!!hit);
+ if(hovered!==o||hoverFloor!==floor||hoverPrinter!==printer){
+  hovered=o;hoverFloor=floor;hoverPrinter=printer;draw();
+  tip.hidden=!o;
+  if(o){
+   tip.textContent=printer?(isStand(o)?'Принтер на тумбе ':'Принтер на столе ')+o.id:
+     o.kind==='room'?roomTitle(o):o.kind==='lift'?'Лифт':objectTitle(o);
+   tip.style.maxWidth=canvas.clientWidth-8+'px';tip.style.overflowWrap='anywhere';
+  }
+ }
+ if(!o)return;
+ const w=tip.offsetWidth,h=tip.offsetHeight;
+ tip.style.left=clamp(x+12,2,canvas.clientWidth-w-2)+'px';
+ tip.style.top=clamp(y>h+24?y-h-24:y+24,2,canvas.clientHeight-h-2)+'px';
 }
 canvas.addEventListener('pointerleave',()=>hoverRoom(null));
 canvas.addEventListener('pointerdown',()=>hoverRoom(null));
+canvas.addEventListener('wheel',()=>hoverRoom(null),{passive:true});
 // Partition floor space from the room labels, with closed doors as boundaries.
 // The architecture is static, so build and trace each floor only once.
 const roomContours=new Map();

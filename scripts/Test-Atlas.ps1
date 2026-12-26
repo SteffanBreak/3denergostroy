@@ -31,6 +31,7 @@ try {
   Run-Node scripts/test-interface.cjs
   Run-Node scripts/test-discovery.cjs
   Run-Node scripts/test-admin.cjs
+  Run-Node scripts/test-scene.cjs
   Run-Node scripts/test-survey.cjs
   Run-Node scripts/test-review.cjs
   Run-Node scripts/test-field.cjs
