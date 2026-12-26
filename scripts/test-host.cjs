@@ -130,6 +130,10 @@ const probe=`
   siteById.get(s.id).profile.notes='parallel edit';trackDraft();
   if(!await commitLayout()||committed.rev!==6||checks['other-room']?.notes!=='concurrent'||
      siteById.get(s.id).profile.notes!=='parallel edit')throw Error('concurrent save after read');
+  startEditing();siteById.get(s.id).profile.notes='preserve refused edit';trackDraft();
+  if(await commitLayout()!==false||!editing||!dirty||committed.rev!==6||
+     siteById.get(s.id).profile.notes!=='preserve refused edit')throw Error('permission denial must retain the draft');
+  applyLayout(committed);endEdit();
   parent.postMessage({test:'PASS'},hosted.origin);
  }catch(e){parent.postMessage({test:'FAIL '+e.message},hosted.origin)}
 })();`;
@@ -137,7 +141,7 @@ new (require('node:vm').Script)(probe);
 const model=read('office-map.html').replace(anchor,()=>anchor+probe);
 const prefix='projects/demo/databases/(default)/documents/atlas/layout';
 let layout={name:prefix,updateTime:'2026-01-01T00:00:00Z',fields:{rev:{integerValue:'1'},json:{stringValue:'{"rev":1,"rows":[]}'}}},history;
-let directory,technicalRequests=0,refused=false;
+let directory,technicalRequests=0,refused=false,denied=false;
 const mock=`<script>
 const real=fetch;
 const downloads=[],anchorClick=HTMLAnchorElement.prototype.click;
@@ -211,6 +215,7 @@ const server=http.createServer(async(req,res)=>{
     res.statusCode=409;return send({});
   }
   if(rev===3&&!refused){refused=true;res.statusCode=409;return send({})}
+  if(rev===6&&!denied){denied=true;res.statusCode=403;return send({})}
   if(rev===1){history=backup.update;history.fields.savedAt={timestampValue:layout.updateTime}}
   layout={...save.update,updateTime:'2026-01-02T12:00:0'+rev+'Z'};
   if(rev===1)await new Promise(r=>setTimeout(r,120));

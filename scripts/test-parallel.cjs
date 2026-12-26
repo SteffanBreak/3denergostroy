@@ -216,7 +216,10 @@ function localStorageMock(scenario){
       const simultaneous=scenario.startsWith('survey-')&&Number(current.fields.rev.integerValue)===4;
       if(simultaneous&&client==='A')await bArrived;
       if(simultaneous&&client==='B'){arrived();await aCommitted}
-      if(simultaneous&&save.currentDocument.updateTime!==current.updateTime)return [409,{}];
+      // The emulator can check the revision rule before the updateTime
+      // precondition. Exercise both responses with the same write race.
+      if(simultaneous&&save.currentDocument.updateTime!==current.updateTime)
+        return [scenario==='survey-different'?403:409,{}];
       const rev=Number(current.fields.rev.integerValue);
       assert.equal(archive.update.name,prefix+'/history/'+rev);
       assert.equal(save.update.name,prefix);

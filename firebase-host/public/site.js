@@ -47,11 +47,23 @@ async function saveLayout(s,original,mine){
       // A dropped reply can still mean that both writes were committed.
     }
     if(response?.ok)return next;
-    const stale=[400,409,412].includes(response?.status);
-    if(response&&!stale&&response.status<500)throw Error('Запись отклонена. Проверьте права и версию карты.');
+    const denied=response?.status===403,stale=denied||[400,409,412].includes(response?.status);
+    const rejection='Запись отклонена. Проверьте права и версию карты.';
+    if(response&&!stale&&response.status<500)throw Error(rejection);
+    const previous=old;
     try{
-      old=await read(s,'layout',AbortSignal.timeout(15000));
-    }catch{throw Error('Не удалось подтвердить сохранение. Проверьте связь и повторите попытку.')}
+      const check=AbortSignal.timeout(15000);
+      old=await read(s,'layout',check);
+      if(denied){
+        // The revision rule may reject an obsolete commit before the version
+        // precondition is evaluated. Require proof of the intervening save
+        // and continued admin access to the exact archived snapshot.
+        if(!old||unpack(old).rev<=live.rev)throw Error(rejection);
+        const history=await read(s,'layout/history/'+live.rev,check);
+        if(unpack(history).rev!==live.rev||
+           history.fields.json.stringValue!==previous.fields.json.stringValue)throw Error(rejection);
+      }
+    }catch{throw Error(denied?rejection:'Не удалось подтвердить сохранение. Проверьте связь и повторите попытку.')}
     const current=unpack(old);
     if(current.rev===next.rev&&!changedObjects(next,current).length)return current;
     // Only retry a rejected precondition after another editor advanced the revision.
