@@ -674,7 +674,11 @@ for(const [ox,oy,k,rows] of [[338,106,26.8,[
  wetRooms.set(String(id),{kind,ring:shape.map(([x,y])=>[(x-ox)/k,(y-oy)/k])});
  }}
 const stallDoors={3:[17,20,24,26,28,29,31],4:[25,29,35,36],5:[23,26,28,30,31,32]};
-for(const f of plans)f.visibleDoors=f.arch.doors.filter((_,i)=>!stallDoors[f.n].includes(i));
+const doorPoses=new WeakMap();
+for(const f of plans){
+  f.visibleDoors=f.arch.doors.filter((_,i)=>!stallDoors[f.n].includes(i));
+  placeDoorLeaves(f);
+}
 const survey=floors.get(5).survey;
 const sites=[],siteById=new Map(),pictures=new Map();
 const addSite=o=>{sites.push(o);siteById.set(o.id,o);return o};
@@ -882,8 +886,19 @@ function extensionOutline(x,y,angle,desk){
   const e=deskExtension(desk);
   return e?corners(x,y,angle,e.u-e.w/2,e.v-e.d/2,e.u+e.w/2,e.v+e.d/2):null;
 }
-function chairOutline(x,y,angle,desk){
-  return corners(x,y,angle,-.25,desk.depth/2+.11,.25,desk.depth/2+.61);
+// Only the three original stations need an off-centre or tucked-in chair.
+const chairOffsets=new Map([['302-Ф05',[.38,-.10]],['500-Ф12',[-.27,0]],['513-02',[0,-.04]]]);
+function chairShift(x,y,angle,desk,stationId){
+  for(const [id,shift] of chairOffsets){
+    const base=originalSeats.get(id);
+    if(base&&x===base.x&&y===base.y&&angle===base.angle&&
+      (stationId?stationId===id:siteById.get(id)?.profile===desk))return shift;
+  }
+  return [0,0];
+}
+function chairOutline(x,y,angle,desk,stationId){
+  const [u,v]=chairShift(x,y,angle,desk,stationId),edge=desk.depth/2+v;
+  return corners(x,y,angle,u-.27,edge+.11,u+.27,edge+.61);
 }
 const recordKeys=['moves','publicTitle','publicPhone','name','serial','asset','number','notes','ip','printerKind','uid','mac','life','battery','power','diagonal','owner','service','ticket'];
 let checks={},pendingLayout=null,dirty=false,originalDraft=null;
@@ -1226,14 +1241,11 @@ function printerFits(x,y,stand=false,moving=null){
   const blocked=([a,b,c,e])=>overlaps([[a,b],[c,b],[c,e],[a,e]]);
   if(!ring.every(p=>inside(p,zone)&&inside(p,floor.boundary))||
     blocked(floor.arch.lift.shaft)||floor.arch.stairs.some(blocked)||
-    floor.visibleDoors.some(door=>{
-      const leaf=beam(...door[0],...openDoorTip(door),.045,0,2,'door');
-      return overlaps(doorClearance(door))||leaf&&overlaps(leaf.corners);
-    }))return false;
+    floor.visibleDoors.some(door=>doorZones(door).some(overlaps)))return false;
   const obstacle=m=>m.z<.93&&m.z+m.h>.05&&furnitureVisible(m)&&overlaps(m.corners);
   if(geometry.get(floor.n).solids.some(obstacle)||floorFurniture.get(floor.n).some(obstacle))return false;
   for(const s of seats())if(s.floor===floor.n){
-    if(deskFootprint(s).some(overlaps)||s.profile.chair&&overlaps(chairOutline(s.x,s.y,s.angle,s.profile)))return false;
+    if(stationFootprint(s).some(overlaps))return false;
   }
   return !floorPrinters().some(p=>p!==moving&&p.floor===floor.n&&printerMesh(p).some(obstacle));
 }
@@ -1948,8 +1960,7 @@ function positionFields(body,o){
     if(![px,py,angle].every(Number.isFinite)){status('Введите числа в поля положения.');return}
     if(o.kind==='seat'){
       if(!fits(siteById.get(o.room),px,py,angle,[o.x,o.y],o.profile.chair,o.profile)){status('Стол должен помещаться в кабинете.');return}
-      const trial={...o,x:px,y:py,angle},old=deskFootprint(o),next=deskFootprint(trial);
-      if(o.profile.chair){old.push(chairOutline(o.x,o.y,o.angle,o.profile));next.push(chairOutline(px,py,angle,o.profile))}
+      const old=stationFootprint(o),next=stationFootprint(o,px,py,angle);
       if(!containsRoomPoint(siteById.get(o.room),[px,py])||deskObstacles(o).some(r=>Math.max(...next.map(a=>overlapDepth(a,r)))>Math.max(...old.map(a=>overlapDepth(a,r)))+.001)){status('Это положение заходит на другое помещение или мебель.');return}
       Object.assign(o,{x:round(px),y:round(py),angle:((angle%360)+360)%360});stationMeshes.delete(o);invalidateFloor();
     }else{
@@ -2515,14 +2526,11 @@ function crosses(a,b,c,d){
   const side=([x,y],[u,v],[px,py])=>(u-x)*(py-y)-(v-y)*(px-x);
   return side(a,b,c)*side(a,b,d)<0&&side(c,d,a)*side(c,d,b)<0;
 }
-function fits(room,x,y,angle,from,hasChair=true,desk=standardDesk){
+function fits(room,x,y,angle,from,hasChair=true,desk=standardDesk,previous=null,stationId){
   const f=floors.get(room.floor),ring=room===fieldRoom?survey.boundary:roomZones.get(room.id)?.boundary||f.boundary;
-  const table=tableOutline(x,y,angle,desk),chair=chairOutline(x,y,angle,desk);
-  const paths=hasChair?[table,chair]:[table];
-  const extension=extensionOutline(x,y,angle,desk);
-  if(extension)paths.push(extension);
+  const paths=stationFootprint({id:stationId,profile:desk},x,y,angle,hasChair);
   if(paths.some(poly=>poly.some(p=>!inside(p,ring))))return false;
-  if(f.visibleDoors.some(door=>paths.some(poly=>overlapDepth(poly,doorClearance(door))>.015)))return false;
+  if(f.visibleDoors.some(door=>blocksDoor(door,paths,previous)))return false;
   if(room===fieldRoom)return true;
   const cuts=(a,b)=>crosses(from,[x,y],a,b)||paths.some(poly=>inside(a,poly)||poly.some((p,i)=>crosses(p,poly[(i+1)%4],a,b)));
   return !f.arch.lines.some(([a,b,c,d])=>cuts([a,b],[c,d]))&&!f.arch.doors.some(([a,,b])=>cuts(a,b));
@@ -2531,23 +2539,34 @@ function doorClearance([a,,b]){
   const len=Math.hypot(a[0]-b[0],a[1]-b[1]);
   return corners((a[0]+b[0])/2,(a[1]+b[1])/2,Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI,-len*.44,-.35,len*.44,.35);
 }
+function blocksDoor(door,paths,previous){
+  // During a drag, permit an existing obstruction to move out in small
+  // steps. No individual part may advance further into a door or its leaf.
+  return doorZones(door).some((zone,i)=>paths.some((poly,j)=>{
+    const depth=overlapDepth(poly,zone);
+    return depth>(i?.001:.015)&&(!previous||depth>overlapDepth(previous[j],zone)+.00001);
+  }));
+}
 function doorObstructions(){
  const results=[];
  for(const f of plans){
-  const objects=[...seats(),...floorPrinters(),...furnitureObjects.values()].filter(o=>o.floor===f.n&&!removedFurniture.has(o.id));
+  const objects=[...seats(),...floorPrinters(),...furnitureObjects.values()]
+    .filter(o=>o.floor===f.n&&!removedFurniture.has(o.id))
+    .map(o=>[o,o.kind==='seat'?stationFootprint(o):o.kind==='printer'?printerMesh(o).map(m=>m.corners):o.solids.filter(m=>m.z<2.04).map(m=>m.corners)]);
   for(const [i,door] of f.arch.doors.entries()){
    if(!f.visibleDoors.includes(door))continue;
-   const ring=doorClearance(door);
-   for(const o of objects){
-    const polys=o.kind==='seat'?deskFootprint(o):o.kind==='printer'?printerMesh(o).map(m=>m.corners):o.solids.filter(m=>m.z<1.6).map(m=>m.corners);
-    if(polys.some(poly=>overlapDepth(poly,ring)>.015))results.push({o,i});
-   }
+   for(const [o,polys] of objects)if(blocksDoor(door,polys))results.push({o,i});
   }
  }
  return results;
 }
 function deskFootprint(desk,x=desk.x,y=desk.y,angle=desk.angle){
   return [tableOutline(x,y,angle,desk.profile),extensionOutline(x,y,angle,desk.profile)].filter(Boolean);
+}
+function stationFootprint(desk,x=desk.x,y=desk.y,angle=desk.angle,chair=desk.profile.chair){
+  const parts=deskFootprint(desk,x,y,angle);
+  if(chair)parts.push(chairOutline(x,y,angle,desk.profile,desk.id));
+  return parts;
 }
 function overlapDepth(a,b){
   let depth=Infinity;
@@ -2569,7 +2588,7 @@ function deskObstacles(desk){
   const fixed=solidFootprints([...geometry.get(floor).solids,...floorFurniture.get(floor),
     ...(floor===5?blockMesh():[])]);
   const nearby=seats().filter(other=>other!==desk&&other.floor===floor);
-  const workstations=nearby.flatMap(other=>[...deskFootprint(other),...solidFootprints(stationMesh(other))]);
+  const workstations=nearby.flatMap(other=>[...stationFootprint(other),...solidFootprints(stationMesh(other))]);
   const printers=floorPrinters().filter(other=>other.floor===floor).flatMap(other=>solidFootprints(printerMesh(other)));
   return [...fixed,...workstations,...printers];
 }
@@ -2582,7 +2601,7 @@ function canDropDesk(desk,x,y,obstacles){
     const rings=roomContours.get(room.id);
     if(!rings?.filter(ring=>inside([x,y],ring)).length)return false;
   }
-  return !deskFootprint(desk,x,y).some(a=>obstacles.some(b=>overlapDepth(a,b)>0));
+  return !stationFootprint(desk,x,y).some(a=>obstacles.some(b=>overlapDepth(a,b)>0));
 }
 function moveDesk(desk,x,y){
   const room=siteById.get(desk.room),margin=desk.profile.width+desk.profile.depth;
@@ -2595,10 +2614,10 @@ function moveDesk(desk,x,y){
   function tryMove(goalX,goalY){
     const from=[desk.x,desk.y],dx=goalX-from[0],dy=goalY-from[1];
     if(Math.hypot(dx,dy)<.00001)return true;
-    const previous=deskFootprint(desk);
+    const previous=stationFootprint(desk);
     const limits=obstacles.map(b=>Math.max(...previous.map(a=>overlapDepth(a,b))));
-    const allowed=(u,v)=>fits(room,u,v,desk.angle,from,desk.profile.chair,desk.profile)
-      &&deskFootprint(desk,u,v).every(a=>obstacles.every((b,i)=>overlapDepth(a,b)<=limits[i]+.00001));
+    const allowed=(u,v)=>fits(room,u,v,desk.angle,from,desk.profile.chair,desk.profile,previous)
+      &&stationFootprint(desk,u,v).every(a=>obstacles.every((b,i)=>overlapDepth(a,b)<=limits[i]+.00001));
     if(allowed(goalX,goalY)){desk.x=goalX;desk.y=goalY;return true}
     let low=0,high=1;
     for(let i=0;i<10;i++){
@@ -2637,7 +2656,7 @@ function addDesk(template,copy=null){
       if(existing.some(s=>Math.hypot(s.x-x,s.y-y)<1.45))continue;
       for(const angle of [0,90,180,270]){
         if(!containsRoomPoint(room,[x,y])||!fits(room,x,y,angle,[room.x,room.y],profile.chair,profile))continue;
-        const rings=deskFootprint({x,y,angle,profile});if(profile.chair)rings.push(chairOutline(x,y,angle,profile));
+        const rings=stationFootprint({x,y,angle,profile});
         const radius=Math.hypot(profile.width,profile.depth)+.7;
         if(obstacles.some(o=>Math.abs(x-o.x)<radius+o.radius&&Math.abs(y-o.y)<radius+o.radius&&rings.some(r=>overlapDepth(r,o.r)>.001)))continue;
         const s=registerSeat(room,id,x,y,angle,template);if(copy)s.profile=copy;
@@ -2767,7 +2786,7 @@ function rotateDesk(delta){
   const s=siteById.get(state.selection);if(!editing||s?.kind!=='seat')return;
   const angle=(s.angle+delta+360)%360;
   if(!fits(siteById.get(s.room),s.x,s.y,angle,[s.x,s.y],s.profile.chair,s.profile)){status('Для поворота отодвиньте место от стены.');return}
-  const before=deskFootprint(s),after=deskFootprint(s,s.x,s.y,angle);
+  const before=stationFootprint(s),after=stationFootprint(s,s.x,s.y,angle);
   if(deskObstacles(s).some(b=>Math.max(...after.map(a=>overlapDepth(a,b)))>
     Math.max(...before.map(a=>overlapDepth(a,b)))+.00001)){
     status('Мебель или другой объект мешает повороту.');return;
@@ -2910,8 +2929,8 @@ function prepare(f){
     }
   }
   for(const [x,y,w,d] of a.columns)pier(x,y,w,d,1.55,'column');
-  for(const [hinge,tip,closed] of f.visibleDoors){
-    const [x,y]=hinge,[u,v]=tip;
+  for(const door of f.visibleDoors){
+    const [hinge,,closed]=door,[x,y]=hinge,[u,v]=openDoorTip(door);
     const h=Math.hypot(u-x,v-y)<.73?1.01:1.26;
     add(x,y,u,v,.052,.025,h,'door');add(x,y,u,v,.056,h+.025,.035,'edge');
     pier(x,y,.068,.068,h+.11,'jamb');pier(...closed,.068,.068,h+.11,'jamb');
@@ -3034,8 +3053,10 @@ function makeFurniture(r,station=null){
     }
     if(station.profile.chair){
       const start=mesh.length;
-      const offset=(d-standardDesk.depth)/2;
-      const chair=(u,v,...rest)=>box(u,v+offset,...rest);
+      // Align the backrest and the 54 cm base with the 2D collision footprint.
+      const [side,inset]=chairShift(x,y,angle,station.profile,station.id);
+      const offset=(d-standardDesk.depth)/2+inset-.045;
+      const chair=(u,v,...rest)=>box(u+side,v+offset,...rest);
       chair(0,.74,.46,.44,.43,.087,'mesh513');chair(0,.94,.43,.07,.50,.53,'graphite');
       chair(0,.902,.38,.012,.58,.38,'mesh513');chair(0,.73,.065,.065,.12,.34,'steel513');
       chair(0,.73,.54,.055,.095,.045,'graphite');chair(0,.73,.055,.50,.095,.045,'graphite');
@@ -3124,7 +3145,7 @@ function roomShell(cam){
       }
     }
   }
-  const door=floors.get(5).arch.doors[5],a=door[0],b=door[1],c=door[2];
+  const door=floors.get(5).arch.doors[5],a=door[0],b=openDoorTip(door),c=door[2];
   lineBox(mesh,...a,...b,.065,.015,cam.sn<-.25?.88:2.02,'oak513');
   for(const pt of [a,c])centredBox(mesh,...pt,.069,.09,0,cam.sn<-.25?.96:2.08,0,'oak513');
   return mesh;
@@ -3276,7 +3297,7 @@ function collectDeskSurface(o,cam){
   const outline=tableOutline(o.x,o.y,o.angle,o.profile);
   const top=outline.map(pt=>cam.p(...pt,plan?0:o.profile.height));
   const bottom=outline.map(pt=>cam.p(...pt,0));
-  const chair=chairOutline(o.x,o.y,o.angle,o.profile).map(pt=>cam.p(...pt,plan?0:.49));
+  const chair=chairOutline(o.x,o.y,o.angle,o.profile,o.id).map(pt=>cam.p(...pt,plan?0:.49));
   const polys=[top];
   const extension=extensionOutline(o.x,o.y,o.angle,o.profile);
   if(extension){
@@ -3286,7 +3307,11 @@ function collectDeskSurface(o,cam){
   }
   if(o.profile.chair){
     polys.push(chair);
-    if(editing&&plan)chairFaces.push({o:deskChair(o),points:chair});
+    if(plan){
+      polygon(chair,'#48636f36','#456476',1);
+      stroke(chair[2],chair[3],'#324f62',1.8);
+      if(editing)chairFaces.push({o:deskChair(o),points:chair});
+    }
   }
   if(!plan){
     for(let i=0;i<4;i++){const j=(i+1)%4;polys.push([bottom[i],bottom[j],top[j],top[i]])}
@@ -3416,7 +3441,8 @@ function chairUnder(x,y){
 }
 function deskChair(seat){
   const id='chair:'+seat.id;
-  const o={id,chairOf:seat.id,kind:'furniture',label:'Кресло у стола '+seat.id,floor:seat.floor,x:seat.x,y:seat.y};
+  const [a,,b]=chairOutline(seat.x,seat.y,seat.angle,seat.profile,seat.id);
+  const o={id,chairOf:seat.id,kind:'furniture',label:'Кресло у стола '+seat.id,floor:seat.floor,x:(a[0]+b[0])/2,y:(a[1]+b[1])/2};
   siteById.set(id,o);return o;
 }
 function solid(s,cam,z){
@@ -3438,7 +3464,9 @@ function model(f,cam,z){
   for(const o of f.targets){const wet=o.kind==='room'&&wetRooms.get(o.label);
     if(wet)polygon(wet.ring.map(v=>p(...v,z+.012)),'#9ccfd0','#598a91',.8)}
   for(const [a,b] of g.shadows)stroke(p(a[0]+.14,a[1]+.19,z),p(b[0]+.14,b[1]+.19,z),'#40594c26',Math.max(1,cam.k*.32));
-  for(const [hinge,tip,closed] of f.visibleDoors){
+  for(const door of f.visibleDoors){
+    const [hinge,,closed]=door,tip=openDoorTip(door);
+    if(tip===closed)continue;
     const radius=Math.hypot(closed[0]-hinge[0],closed[1]-hinge[1]);
     const start=Math.atan2(closed[1]-hinge[1],closed[0]-hinge[0]),end=Math.atan2(tip[1]-hinge[1],tip[0]-hinge[0]);
     const sweep=Math.atan2(Math.sin(end-start),Math.cos(end-start));
@@ -3510,7 +3538,9 @@ function overlays(f,cam){
     }
   }
   for(const o of f.targets.filter(t=>t.kind==='door')){
-    const [x,y]=cam.p(o.x,o.y,state.mode==='plan'?0:.62);if(!onscreen(x,y))continue;
+    const door=f.arch.doors[o.number-1],[a]=door,b=openDoorTip(door);
+    const [x,y]=state.mode==='plan'?cam.p(o.x,o.y,0):cam.p((a[0]+b[0])/2,(a[1]+b[1])/2,.62);
+    if(!onscreen(x,y))continue;
     hits.push({x,y,w:10,h:11,o});
     if(o===selected){ctx.beginPath();ctx.arc(x,y,8,0,2*Math.PI);ctx.lineWidth=2;ctx.strokeStyle='#ac5a25';ctx.stroke()}
   }
@@ -3599,9 +3629,7 @@ function routeGrid(f){
       (x,y)=>inside([x,y],outline)||outline.some(([u,v],i)=>distanceToSegment(x,y,u,v,...outline[(i+1)%outline.length])<pad));
   }
   for(const seat of seats().filter(s=>s.floor===f.n)){
-    const outlines=[tableOutline(seat.x,seat.y,seat.angle,seat.profile),extensionOutline(seat.x,seat.y,seat.angle,seat.profile)];
-    if(seat.profile.chair)outlines.push(chairOutline(seat.x,seat.y,seat.angle,seat.profile));
-    outlines.forEach(obstacle);
+    stationFootprint(seat).forEach(obstacle);
   }
   function nearby(target,radius){
     const candidates=[];
@@ -3784,10 +3812,37 @@ function architecturalSegments(f){
   }
   return segments;
 }
-// The PDF symbol records the hinge and swing side. Walk mode shows an open door.
-function openDoorTip([a,tip,b]){
- const dx=b[0]-a[0],dy=b[1]-a[1],side=Math.sign(dx*(tip[1]-a[1])-dy*(tip[0]-a[0]))||1;
- return [a[0]-dy*side,a[1]+dx*side];
+function openDoorTip(door){return doorPoses.get(door).tip}
+function doorZones(door){return doorPoses.get(door).zones}
+function placeDoorLeaves(f){
+  // The drawing supplies the hinge, opening width and swing side. A door
+  // onto an unmodelled exterior stays shut. Keep the PDF symbols intact.
+  const leaves=f.visibleDoors.map(door=>{
+    const [a,tip,b]=door,dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy);
+    const x=(a[0]+b[0])/2,y=(a[1]+b[1])/2;
+    const exterior=[-1,1].some(k=>!inside([x-k*.5*dy/len,y+k*.5*dx/len],f.boundary));
+    const side=Math.sign(dx*(tip[1]-a[1])-dy*(tip[0]-a[0]))||1;
+    const angle=Math.atan2(dy,dx);
+    const pass=corners(x,y,angle*180/Math.PI,-.1,-.45,.1,.45);
+    function swing(degrees){
+      const r=angle+side*degrees*Math.PI/180;
+      const tip=degrees?[a[0]+len*Math.cos(r),a[1]+len*Math.sin(r)]:b;
+      const leaf=corners(...a,r*180/Math.PI,-.012,-.0225,len+.012,.0225);
+      doorPoses.set(door,{tip,zones:[doorClearance(door),leaf]});
+      return corners(...a,r*180/Math.PI,-.025,-.035,len+.025,.035);
+    }
+    return {a,len,pass,swing,exterior,leaf:swing(exterior?0:90)};
+  });
+  // At a tight junction open as far as possible without touching a
+  // neighbouring leaf or blocking the centre of the adjacent passage.
+  for(const d of leaves){
+    if(d.exterior)continue;
+    const near=leaves.filter(o=>o!==d&&Math.hypot(o.a[0]-d.a[0],o.a[1]-d.a[1])<d.len+o.len+.5);
+    for(let degrees=85;degrees>=45;degrees-=5){
+      if(!near.some(o=>overlapDepth(d.leaf,o.leaf)||overlapDepth(d.leaf,o.pass)))break;
+      d.leaf=d.swing(degrees);
+    }
+  }
 }
 function walkScene(f){
   const faces=[];
@@ -4110,8 +4165,11 @@ const held=new Set();
 function stairAt(f,x,y){
   for(const [i,t] of f.arch.stairs.entries()){
     const [a,b,c,d,upper,lower,dir]=t;
-    if(x<a-(dir>0?.14:0)||x>c+(dir<0?.14:0)||y<b||y>d)continue;
-    const sign=y<=upper?dir:y>=lower?-dir:0;
+    // Flights bypass the flat floor grid. Keep lateral clearance from the
+    // side walls and the gap between the two flights here as well.
+    const edge=.14;
+    if(x<a-(dir>0?edge:0)||x>c+(dir<0?edge:0)||y<b+edge||y>d-edge)continue;
+    const sign=y<=upper-edge?dir:y>=lower+edge?-dir:0;
     if(!sign||!floors.has(f.n+sign))return null;
     return {i,t,sign,progress:clamp(dir>0?(x-a)/(c-a):(c-x)/(c-a),0,1)};
   }
@@ -4354,8 +4412,9 @@ const liftUse=action('Лифт · выбрать этаж (E)',openLift);
 transit.append(liftUse,liftMenu);tour.append(transit);transit.hidden=liftMenu.hidden=true;
 function nearLift(){
   if(!player)return false;
-  const lobby=liftLobby(player.scene.floor);
-  return Math.hypot(player.x-lobby.x,player.y-lobby.y)<1.45;
+  const lobby=liftLobby(player.scene.floor),{x,y,grid}=player;
+  return Math.hypot(x-lobby.x,y-lobby.y)<1.45&&
+    grid.clearLine(grid.index(x,y),grid.index(lobby.x,lobby.y),grid.free);
 }
 function openLift(){
   if(!nearLift())return;
@@ -4434,15 +4493,22 @@ function showExplore(){
   if(transit.hidden){liftMenu.hidden=true;liftUse.hidden=false}
   const lane=stairAt(p.scene.floor,p.x,p.y);
   const floor=p.scene.floor;
-  const nearbyStairs=floor.arch.stairs.find(t=>{
-    const foot=stairLanding(t);
-    return Math.hypot(p.x-foot.x,p.y-foot.y)<2.2;
+  const nearbyStairs=!lane&&floor.arch.stairs.find(t=>{
+    const foot=stairLanding(t),grid=p.grid;
+    return Math.hypot(p.x-foot.x,p.y-foot.y)<2.2&&
+      grid.clearLine(grid.index(p.x,p.y),grid.index(foot.x,foot.y),grid.free);
   });
-  const direction=lane?.sign||(nearbyStairs?(p.y<(nearbyStairs[4]+nearbyStairs[5])/2?nearbyStairs[6]:-nearbyStairs[6]):0);
+  // At the half-landing the destination floor is already loaded. On the
+  // return flight the same staircase points back towards the departure.
+  const flight=lane?.t||nearbyStairs;
+  const returning=flight&&(p.vx||Math.cos(p.angle))*flight[6]<0;
+  const direction=lane?(returning?-lane.sign:lane.sign):
+    flight&&!returning?(p.y<(flight[4]+flight[5])/2?flight[6]:-flight[6]):0;
   stairHint.hidden=!direction;
   if(direction){
-    const text=floors.has(floor.n+direction)
-      ? 'Лестница · '+(direction>0?'вверх':'вниз')+' на '+(floor.n+direction)+' этаж'
+    const target=returning?floor.n:floor.n+direction;
+    const text=floors.has(target)
+      ? 'Лестница · '+(direction>0?'вверх':'вниз')+' на '+target+' этаж'
       : 'Крайний этаж · пройдите к соседнему маршу';
     if(stairHint.textContent!==text)stairHint.textContent=text;
   }
@@ -4475,7 +4541,9 @@ function showExplore(){
     }
     for(const [a,b,u,v,width] of p.scene.walls)limit(a,b,u,v,width);
     for(const [a,b,w,h] of p.scene.floor.arch.columns)limit(a-w/2,b,a+w/2,b,h);
-    for(const [a,,b] of p.scene.floor.visibleDoors){
+    for(const door of p.scene.floor.visibleDoors){
+      const [a,,b]=door;
+      limit(...a,...openDoorTip(door),.045);
       for(const [cx,cy] of [a,b])limit(cx-.035,cy,cx+.035,cy,.07);
     }
     limit(l,t,r,t,0);limit(r,t,r,b,0);limit(r,b,l,b,0);limit(l,b,l,t,0);
@@ -4779,7 +4847,8 @@ function refreshRoute(){
       b.setAttribute('aria-pressed',String(leg.floor===state.floor));legs.append(b);
     }
   }
-  walkButton.disabled=!routeLegs.length||routeLegs.some(l=>!l.length);
+  // From a lift lobby the first leg can consist of the transfer point alone.
+  walkButton.disabled=!routeLegs.some(l=>l.length>0);
   fitRoute();draw();
 }
 function setEndpoint(o,start){
@@ -4842,7 +4911,9 @@ function paintRoute(cam){
     polygon([[-5,-5],[5,0],[-5,5]],'#075fdf','#fff',1.4);ctx.restore();
   }
   const transferLabel=transport.value==='lift'?'Лифт':'Лестница';
-  for(const [point,label] of [[points[0],leg.floor===routeStart.floor?'Старт':transferLabel],[points.at(-1),leg.floor===siteById.get(routeDesk)?.floor?'Цель':transferLabel]]){
+  const marks=!leg.length&&routeLegs.length>1?[[points[0],transferLabel]]:
+    [[points[0],leg.floor===routeStart.floor?'Старт':transferLabel],[points.at(-1),leg.floor===siteById.get(routeDesk)?.floor?'Цель':transferLabel]];
+  for(const [point,label] of marks){
     ctx.beginPath();ctx.arc(...point,5,0,Math.PI*2);ctx.fillStyle='#075fdf';ctx.fill();
     if(label===transferLabel||(!from&&label==='Старт'))badge(point[0],point[1]-15,label,true);
   }
@@ -4875,7 +4946,7 @@ function paintDeskPreview(cam){
     paintSolids(makeFurniture(null,{...desk,x,y}),cam,0);
     ctx.restore();
   }
-  for(const ring of deskFootprint(desk,x,y)){
+  for(const ring of stationFootprint(desk,x,y)){
     const points=ring.map(p=>cam.p(...p,plan?0:desk.profile.height+.025));
     polygon(points,color+'42','#13202d',5);
     polygon(points,null,color,2.5);
@@ -5892,8 +5963,8 @@ function deskTools(panel,s){
  box.append(action('Изменить размеры',()=>{
   const next={...p,width:+w.value/100,depth:+d.value/100,height:+h.value/100};
   if(![next.width,next.depth,next.height].every(n=>Number.isFinite(n)&&n>=.25&&n<=4)||next.devices.some(item=>!deviceFits(item,next))){status('Размеры от 25 до 400 см. Проверьте, помещается ли техника.');return}
-  if(!fits(siteById.get(s.room),s.x,s.y,s.angle,[s.x,s.y],p.chair,next)){status('Стол выходит за границы кабинета.');return}
-  const before=deskFootprint(s),after=deskFootprint({...s,profile:next});
+  if(!fits(siteById.get(s.room),s.x,s.y,s.angle,[s.x,s.y],p.chair,next,null,s.id)){status('Стол выходит за границы кабинета.');return}
+  const before=stationFootprint(s),after=stationFootprint({...s,profile:next});
   if(deskObstacles(s).some(b=>Math.max(...after.map(a=>overlapDepth(a,b)))>Math.max(...before.map(a=>overlapDepth(a,b)))+.001)){status('Увеличению стола мешает мебель.');return}
   const trial=next.devices.map(item=>{const d={...item};moveDevice(d,d.u,d.v,next);return d});
    const layout=trial.some(d=>overlapsDevice(d,trial))?arrangeEquipment(next,trial):trial;
@@ -7602,7 +7673,7 @@ function reviewQueue(){
  places.append(routes);
  const blocked=doorObstructions();
   item(places,'Предметы у дверных проёмов',blocked.length,()=>{
-    const dlg=toolDialog('Свободный проход');dlg.append(dom('p','Проверяется полоса 35 см по обе стороны проёма. Это проверка модели, а не нормативный обмер.'));
+    const dlg=toolDialog('Свободный проход');dlg.append(dom('p','Проверяются створки и полоса 35 см с обеих сторон проёма. Учитываются и кресла. Для нормативной оценки нужен обмер на месте.'));
     const list=dom('div',null,'atlas-list');dlg.append(list);
     for(const {o,i} of blocked)list.append(action(o.floor+' этаж · '+(o.kind==='seat'?objectTitle(o):o.label)+' · дверь '+(i+1),()=>{dlg.close();choose(o,true)}));
     if(!blocked.length)list.append(dom('p','В проверенных проёмах пересечений нет.'));
