@@ -2443,6 +2443,7 @@ function renderInspector(){
     if(o.kind==='block')panel.append(dom('p','Блок по обследованию. Соответствие метке чертежа требует проверки.','panelnote'));
     else if(o.planTag)panel.append(dom('p','По чертежу · '+(o.drawingLabel||o.planTag)+'. Фактическое подключение нужно проверить.','panelnote'));
     else panel.append(dom('p',o.kind==='x'?'Крест на чертеже. Назначение не указано.':'Номера разъёмов по чертежу не подтверждены.','panelnote'));
+    panel.append(action('Сверить с чертежом',()=>openDrawingCheck(o),'drawing-start'));
     if(o.nearbyTag)panel.append(dom('p','Рядом подпись '+o.nearbyTag+' без отдельного значка. Положение и подключение не подтверждены.','panelnote'));
     if(editing||o.use){
       const use=dom('select');use.dataset.outletUse='';use.add(new Option('Не указано',''));
@@ -7541,12 +7542,40 @@ function doorCard(panel,heading,o){
  const note=doorReferences[o.id];if(note)panel.append(dom('p',note[1]));
  panel.append(action('Сверить с чертежом',()=>openDrawingCheck(o),'drawing-start'));
 }
-function drawComparison(canvas,f,room,door,overlay){
+function drawingMarkTitle(o){
+ const room=siteById.get(o.planRoom);
+ const name=o.kind==='block'?o.id:o.drawingLabel||o.planTag||o.label||(o.kind==='x'?'Крест':'Без номера');
+ return [room&&roomNumber(room),name,o.number&&'метка №'+o.number].filter(Boolean).join(' · ');
+}
+function drawingMarkInfo(o){
+ const [x,y]=outletOrigins.get(o.id),removed=removedOutlets.has(o.id),offset=Math.hypot(o.x-x,o.y-y);
+ const warning=[];
+ if(removed)warning.push('Точка удалена из расстановки. На чертеже остаётся исходное положение.');
+ else if(offset>.005)warning.push('Точка смещена в модели на '+offset.toLocaleString('ru',{maximumFractionDigits:2})+' м. Проверьте её расположение на месте.');
+ if(o.kind==='block')warning.push('Блок из обследования. Совпадение с отдельной меткой плана не подтверждено.');
+ else if(o.kind==='x')warning.push('На плане стоит крест. Назначение отметки нужно уточнить.');
+ else if(!o.planPorts?.length)warning.push('Номера разъёмов по чертежу не подтверждены.');
+ if(o.nearbyTag)warning.push('Рядом подпись '+o.nearbyTag+' без отдельного значка. Разъёмы по ней не добавлены.');
+ if(o.symbol==='wifi')warning.push('Значок Wi-Fi рядом. Наличие точки доступа требует проверки.');
+ const ports=o.ports||[],planned=o.planPorts||[];
+ const shown=ports.slice(0,6).map(p=>p.label).join(', ')+(ports.length>6?' и ещё '+(ports.length-6):'');
+ const facts=[];
+ if(planned.length)facts.push('По чертежу · '+planned.map(p=>p.label).join(', ')+'.');
+ if(!removed){
+  if(ports.length!==planned.length||ports.some(p=>!byDrawing(o,p)))facts.push('В карточке · '+(shown||'нет разъёмов')+'.');
+  if(ports.length)facts.push('Привязок к устройствам в атласе · '+ports.filter(p=>p.to).length+' из '+ports.length+'. Занятость проверьте на месте.');
+ }
+ const tag=o.drawingLabel||o.planTag||o.label;
+ return {heading:drawingMarkTitle(o),reference:o.kind==='block'?'Обследование 513':tag?'На чертеже · '+tag:'Чертёж · без номера',
+  detail:facts.join(' '),warning:warning.join(' '),removed,shifted:!removed&&offset>.005};
+}
+function drawComparison(canvas,f,room,door,overlay,mark,moved){
  // Use exactly the bounds used by paintPlan, including areas beyond the structural axes.
  const [x0,y0,x1,y1]=f.bounds;
- const points=door?[door[0],door[2]]:roomRings(room).flat();
+ const source=mark&&outletOrigins.get(mark.id);
+ const points=mark?[source,...(moved?[[mark.x,mark.y]]:[])]:door?[door[0],door[2]]:roomRings(room).flat();
  if(!points.length)points.push([room.x,room.y]);
- const pad=door?1.7:1.15;
+ const pad=mark?2.45:door?1.7:1.15;
  const range=i=>[Math.min(...points.map(p=>p[i]))-pad,Math.max(...points.map(p=>p[i]))+pad];
  const [l,r]=range(0),[t,b]=range(1);
  const w=canvas.width,h=canvas.height,k=Math.min(w/(r-l),h/(b-t));
@@ -7573,6 +7602,18 @@ function drawComparison(canvas,f,room,door,overlay){
   const a=leaf[0],c=openDoorTip(leaf);
   line(a,c,leaf===door?'#ad3400':'#cc5004e6',Math.max(5,k*.055));
  }
+ if(mark){
+  const ring=(pos,color)=>{
+   const radius=clamp(.24*k,23,61);
+   ctx.beginPath();ctx.arc(...p(pos),radius,0,Math.PI*2);ctx.strokeStyle='#fff';ctx.lineWidth=15;ctx.stroke();
+   ctx.strokeStyle=color;ctx.lineWidth=8;ctx.stroke();
+  };
+  if(moved){
+   ctx.setLineDash([12,8]);line(source,[mark.x,mark.y],'#0b579e',5);ctx.setLineDash([]);
+   ring([mark.x,mark.y],'#0b579e');
+  }
+  ring(source,'#b41563');
+ }
  if(door){
   const [a,,b]=door;
   ctx.setLineDash([12,8]);line(a,b,'#892d94',5);ctx.setLineDash([]);
@@ -7580,7 +7621,7 @@ function drawComparison(canvas,f,room,door,overlay){
  }
 }
 function openDrawingCheck(initial=selectedObject()){
- const origin=initial?.kind==='room'||initial?.kind==='door'?initial:initial&&locationRoom(initial);
+ const origin=initial?.kind==='room'||initial?.kind==='door'||movableOutlet(initial)?initial:initial&&locationRoom(initial);
  const dialog=toolDialog('Сверка с чертежом');dialog.classList.add('drawing-check');
  const controls=dom('div',null,'drawing-controls');
  function pick(key,label,options){
@@ -7590,17 +7631,17 @@ function openDrawingCheck(initial=selectedObject()){
   box.append(select);controls.append(box);return select;
  }
  const floor=pick('floor','Этаж',plans.map(f=>[f.n+' этаж',f.n]));
- const kind=pick('kind','Тип',[['Помещения','room'],['Двери','door']]);
+ const kind=pick('kind','Тип',[['Помещения','room'],['Двери','door'],['Розетки и метки','outlet']]);
  const object=pick('object','Объект',[]);
  floor.value=String(origin?.floor||state.floor||3);
- kind.value=origin?.kind||'room';
+ kind.value=movableOutlet(origin)?'outlet':origin?.kind||'room';
  const body=dom('div',null,'drawing-body'),left=dom('div',null,'drawing-left'),info=dom('div',null,'drawing-info');
  const preview=dom('canvas'),layer=dom('label',null,'drawing-overlay'),overlay=dom('input');
  preview.width=1200;preview.height=870;preview.setAttribute('role','img');
  overlay.dataset.check='overlay';overlay.type='checkbox';overlay.checked=true;
  layer.append(overlay,'Наложить модель');
  const legend=dom('div',null,'drawing-legend');
- for(const [name,color] of [['Стены и колонны','#008371'],['Окна','#0960b5'],['Двери','#bc4400'],['Столы и тумбы','#214eaa'],['Проём и петля','#892d94']]){
+ for(const [name,color] of [['Стены и колонны','#008371'],['Окна','#0960b5'],['Двери','#bc4400'],['Столы и тумбы','#214eaa'],['Проём и петля','#892d94'],['Отметка на плане','#b41563'],['Точка в модели','#0b579e']]){
   const chip=dom('span',name);chip.style.setProperty('--chip',color);legend.append(chip);
  }
  left.append(layer,preview,legend);
@@ -7636,14 +7677,16 @@ function openDrawingCheck(initial=selectedObject()){
   clearPhoto();
   const f=floors.get(Number(floor.value)),id=object.value;
   const room=kind.value==='room'?siteById.get(id):null;
-  const index=room?-1:Number(id.split('-d')[1]),door=f.arch.doors[index];
+  const mark=kind.value==='outlet'?siteById.get(id):null,infoMark=mark&&drawingMarkInfo(mark);
+  const index=kind.value==='door'?Number(id.split('-d')[1]):-1,door=f.arch.doors[index];
   const note=room?photoReferences[room.id]||photoReferences[room.label]:doorReferences[id];
-  const heading=room?roomTitle(room):'Дверь №'+(index+1)+' · около '+doorSpan(door);
+  const heading=room?(room.sign?'Кабинет '+room.label+' · дверь '+room.sign:roomTitle(room)):mark?infoMark.heading:'Дверь №'+(index+1)+' · около '+doorSpan(door);
   title.textContent=heading;
   preview.setAttribute('aria-label','Чертёж · '+heading+' · этаж '+f.n);
-  reference.textContent=note?'Фото '+note[0]:'Только чертёж';
-  facts.textContent=[door&&doorState(f,door),note?.[1]||'В этой подборке снимков нет. Положение можно проверить на месте.'].filter(Boolean).join(' ');
-  warning.textContent=note?.[2]||'';warning.hidden=!warning.textContent;
+  reference.textContent=mark?infoMark.reference:note?'Фото '+note[0]:'Только чертёж';
+  facts.textContent=mark?infoMark.detail:[door&&doorState(f,door),note?.[1]||'В этой подборке снимков нет. Положение можно проверить на месте.'].filter(Boolean).join(' ');
+  facts.hidden=!facts.textContent;
+  warning.textContent=infoMark?.warning||note?.[2]||'';warning.hidden=!warning.textContent;
   actions.replaceChildren();
   function jump(key,name){
    const target=siteById.get(id);
@@ -7660,8 +7703,11 @@ function openDrawingCheck(initial=selectedObject()){
    },key==='plan'?'primary-action':'');
    button.dataset.check=key;actions.append(button);
   }
-  jump('plan','На чертеже');
-  if(room||f.visibleDoors.includes(door))jump('model','В 3D');
+  if(!infoMark?.removed){
+   jump('plan','На чертеже');
+   if(room||mark||f.visibleDoors.includes(door))jump('model','В 3D');
+  }
+  if(mark?.planRoom)actions.append(action('Сверить помещение',()=>{kind.value='room';fill(mark.planRoom)}));
   if(room&&surveyObjects(room).length)actions.append(action('Обход',()=>{dialog.close();openRoomSurvey(room)}));
   loadPlan(f);
   const image=pictures.get(f.n),stamp=++generation;
@@ -7669,8 +7715,11 @@ function openDrawingCheck(initial=selectedObject()){
    if(stamp!==generation||!dialog.open)return;
    legend.hidden=!overlay.checked;
    legend.children[3].hidden=!room||!seats().some(s=>s.room===room.id);
-   legend.lastChild.hidden=!door;
-   drawComparison(preview,f,room,door,overlay.checked);
+   legend.children[4].hidden=!door;
+   legend.children[5].hidden=!mark;
+   legend.children[5].textContent=mark?.kind==='block'?'Блок обследования':'Отметка на плане';
+   legend.children[6].hidden=!infoMark?.shifted;
+   drawComparison(preview,f,room,door,overlay.checked,mark,infoMark?.shifted);
   };
   overlay.onchange=paint;paint();
   if(!image.complete)image.addEventListener('load',paint,{once:true});
@@ -7683,6 +7732,10 @@ function openDrawingCheck(initial=selectedObject()){
     const id=f.n+'-d'+i;
     object.add(new Option('№'+(i+1)+(doorReferences[id]?' · '+doorReferences[id][1]:f.visibleDoors.includes(door)?'':' · внутри кабинки'),id));
    });
+  }else if(kind.value==='outlet'){
+   const marks=[...outletOrigins.keys()].map(id=>siteById.get(id)).filter(o=>o.floor===f.n)
+    .map(o=>[drawingMarkTitle(o),o.id]).sort(([a],[b])=>a.localeCompare(b,'ru',{numeric:true}));
+   for(const [name,id] of marks)object.add(new Option(name+(removedOutlets.has(id)?' · удалена':''),id));
   }else{
    const rooms=roomSites.filter(r=>r.floor===f.n).sort((a,b)=>a.label.localeCompare(b.label,'ru',{numeric:true}));
    for(const room of rooms)object.add(new Option(roomTitle(room),room.id));
@@ -7728,7 +7781,8 @@ function surveyIssues(){
 function reviewQueue(){
  const dlg=toolDialog('Проверка данных'),rows=inventoryList();dlg.classList.add('review-dialog');
  const compare=action('Сверка с чертежом',()=>{dlg.close();openDrawingCheck()},'drawing-start');
- dlg.append(action('Обход кабинета',()=>{dlg.close();compact();openRoomSurvey()},'primary-action survey-start'),compare);
+ const tools=dom('div',null,'review-actions');
+ tools.append(action('Обход кабинета',()=>{dlg.close();compact();openRoomSurvey()},'primary-action survey-start'),compare);dlg.append(tools);
  dlg.append(dom('p','Выберите строку, чтобы открыть соответствующий список. Одно устройство может попасть в несколько списков.'));
  const group=title=>{dlg.append(dom('h4',title));const box=dom('div',null,'audit-rows');dlg.append(box);return box};
  function item(box,title,n,open){
@@ -8076,6 +8130,8 @@ toolsStyle.textContent+=`
  }
 }
 #office-atlas[data-theme] .review-dialog h4{margin:18px 0 6px}
+#office-atlas .review-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:8px;margin:2px 0 12px}
+#office-atlas .review-actions button{min-height:44px;white-space:normal;line-height:1.26}
 #office-atlas[data-theme] .nav-title:first-child button:after{content:none}
 #office-atlas[data-theme].compact .nav-title:first-child button:after{content:'Меню';display:block;font:600 11px/1.1 "Segoe UI",sans-serif}
 #office-atlas[data-theme].compact .nav-title:first-child button{height:auto;min-height:44px;display:grid;place-items:center;gap:2px;padding:3px}

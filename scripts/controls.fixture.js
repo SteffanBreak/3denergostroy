@@ -332,17 +332,40 @@ function exerciseDrawing(mode){
  check(active()&&current(),'drawing comparison missing');
  const chooseFloor=n=>change(active().querySelector('[data-check=floor]'),String(n));
  const kind=active().querySelector('[data-check=kind]');
- let rooms=0,doors=0;
+ let rooms=0,doors=0,marks=0;
  for(const f of plans){
   chooseFloor(f.n);change(kind,'room');
   rooms+=current().options.length;
   for(const option of current().options)check(siteById.get(option.value)?.floor===f.n,'foreign floor in list');
   change(kind,'door');doors+=current().options.length;
+  change(kind,'outlet');marks+=current().options.length;
+  for(const opt of current().options){
+   const o=siteById.get(opt.value);
+   check(o?.floor===f.n&&outletOrigins.has(o.id),'missing outlet '+opt.value);
+  }
  }
  check(rooms===84&&doors===137,'coverage of all rooms and drawing leaves '+rooms+' / '+doors);
- chooseFloor(3);pick('3-d17');
+ check(marks===250,'coverage of outlets and separate surveyed blocks '+marks);
+ chooseFloor(5);pick('513-Б1');
+ check(active().textContent.includes('обследовани')&&active().textContent.includes('не подтверждено'),'surveyed block is not a drawing mark');
+ pick('5-m41');check(active().querySelector('.drawing-alert').textContent.includes('разъём'),'no inferred PP pair');
+ chooseFloor(3);pick('3-m122');
+ check(active().querySelector('.drawing-alert').textContent.includes('8-07,08'),'adjacent unconfirmed label');
+ const moved=siteById.get('3-m128'),[x]=outletOrigins.get(moved.id);
+ moved.x+=1.2;pick(moved.id);
+ check(active().querySelector('.drawing-alert').textContent.includes('1,2')&&active().querySelector('.drawing-ref').textContent.includes('1-09,10'),'moved mark measured from original position');
+ moved.x=x;
+ removedOutlets.add(moved.id);change(kind,'outlet');pick(moved.id);
+ check(!active().querySelector('[data-check=plan]')&&active().textContent.includes('удалена'),'no jump to removed mark');
+ removedOutlets.delete(moved.id);change(kind,'outlet');pick(moved.id);
+ active().querySelector('[data-check=plan]').click();
+ check(state.mode==='plan'&&state.marks&&state.selection===moved.id,'show selected mark on plan');
+ el('.inspector .drawing-start').click();
+ check(current().value===moved.id,'comparison from outlet card');
+ if(mode.startsWith('drawing-outlet')){pick('3-m122');fit();return}
+ change(active().querySelector('[data-check=kind]'),'door');pick('3-d17');
  check(active().textContent.includes('кабинк')&&!active().querySelector('[data-check=model]')?.getClientRects().length,'hidden stall displayed as ordinary entrance');
- change(kind,'room');pick('3-r24');fit();
+ change(active().querySelector('[data-check=kind]'),'room');pick('3-r24');fit();
  check(active().textContent.includes('6310')&&active().textContent.includes('проход'),'uncertainty in 313');
  check(swap().checked,'overlay is initially enabled');swap().click();check(!swap().checked,'hide contours');swap().click();
  chooseFloor(4);pick('4-r0');check(active().textContent.includes('снимков нет'),'floor with no photographic coverage');
@@ -358,7 +381,7 @@ function exerciseDrawing(mode){
  const image=active().querySelector('.drawing-photo img');
  check(!image.hidden&&image.src.startsWith('blob:')&&!local.value,'valid local image preview');
  check(before===JSON.stringify(snapshotLayout(0))&&dirty===wasDirty,'photo must not alter or dirty the saved layout');
- change(kind,'door');pick('5-d35');fit();
+ change(active().querySelector('[data-check=kind]'),'door');pick('5-d35');fit();
  check(image.hidden&&!image.hasAttribute('src'),'previous photo cleared when selecting a new object');
  active().querySelector('[data-check=plan]').click();
  check(state.floor===5&&state.selection==='5-d35'&&state.mode==='plan'&&state.compare,'open selected door on drawing');
