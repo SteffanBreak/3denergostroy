@@ -204,15 +204,20 @@ export function showDirectory(root,input,stamp,options={}){
   drawing.style.touchAction='none';
  }
  const contacts=new Map();
- let drag=null,moved=false;
+ let drag=null,moved=false,zoomPerPixel=1;
  function gesture(){
   const [a,b=a]=contacts.values();
   if(!a)return null;
   return [(a[0]+b[0])/2,(a[1]+b[1])/2,Math.max(1,Math.hypot(a[0]-b[0],a[1]-b[1]))];
  }
+ function beginGesture(){
+  drag=gesture();
+  // Fingers move in separate events. A temporary zoom limit must not change the baseline.
+  if(drag)zoomPerPixel=scale/drag[2];
+ }
  drawing.onpointerdown=e=>{
   if(!contacts.size)moved=false;
-  contacts.set(e.pointerId,[e.clientX,e.clientY]);drag=gesture();
+  contacts.set(e.pointerId,[e.clientX,e.clientY]);beginGesture();
  };
  drawing.onpointermove=e=>{
   if(!contacts.has(e.pointerId)||!drag)return;
@@ -223,7 +228,7 @@ export function showDirectory(root,input,stamp,options={}){
   // Keep the map point under the old midpoint beneath the moving fingers, even off centre.
   const inverse=drawing.getScreenCTM().inverse(),box=drawing.viewBox.baseVal;
   const anchor=new DOMPoint(u,v).matrixTransform(inverse),at=new DOMPoint(x,y).matrixTransform(inverse);
-  const next=Math.max(1,Math.min(8,scale*d/old));
+  const next=Math.max(1,Math.min(8,zoomPerPixel*d));
   center=next===1?null:[anchor.x+(box.x+box.width/2-at.x)*scale/next,anchor.y+(box.y+box.height/2-at.y)*scale/next];
   scale=next;drag=[x,y,d];frame();
  };
@@ -231,7 +236,7 @@ export function showDirectory(root,input,stamp,options={}){
  drawing.onpointerup=drawing.onpointercancel=drawing.onlostpointercapture=e=>{
   // Transferring implicit touch capture from an SVG child also bubbles a loss event.
   if(e.type==='lostpointercapture'&&drawing.hasPointerCapture(e.pointerId))return;
-  if(contacts.delete(e.pointerId))drag=gesture();
+  if(contacts.delete(e.pointerId))beginGesture();
  };
  for(const [text,factor] of [['− Уменьшить',.5],['+ Приблизить',2],['Весь этаж',0]])controls.append(button(text,()=>{scale=factor?Math.max(1,Math.min(8,scale*factor)):1;if(scale===1)center=null;frame()}));
  function render(fit=false){

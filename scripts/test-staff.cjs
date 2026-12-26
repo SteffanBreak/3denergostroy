@@ -106,7 +106,8 @@ function staff(css){
   const app=open(w,h,departure.roomId),map=app.get('svg'),shape=app.get('polygon');
   app.click(by(app.view,'Весь этаж'));
   const r=box(map),x=Math.round(r.left+r.width*.31),y=Math.round(r.top+r.height*.42);
-  const initial=map.getScreenCTM(),anchor=new DOMPoint(x,y).matrixTransform(initial.inverse());
+  const initial=map.getScreenCTM(),point=()=>new DOMPoint(x,y).matrixTransform(map.getScreenCTM().inverse());
+  let anchor=point();
   // Synthetic touches do not get native capture. Chrome hands it from the polygon to the SVG.
   const captured=new Set();
   map.setPointerCapture=id=>captured.add(id);map.hasPointerCapture=id=>captured.has(id);
@@ -128,6 +129,15 @@ function staff(css){
   send('pointercancel',1,-25,20);send('pointermove',1,0);verify('cancel',2,25,20);
   send('pointerdown',3,0);send('pointermove',3,10);send('lostpointercapture',3,10);send('pointermove',3,30);
   verify('lost capture',2,35,20);
+  for(const [zoom,dx] of [[1,-15],[8,15]]){
+   app.click(by(app.view,'Весь этаж'));
+   for(let i=1;i<zoom;i*=2)app.click(by(app.view,'+ Приблизить'));
+   anchor=point();
+   send('pointerdown',1,-25);send('pointerdown',2,25);
+   send('pointermove',2,25+dx);send('pointermove',1,-25+dx);
+   verify('pan at '+zoom+'x',zoom,zoom===1?0:dx);
+   send('pointerup',1,-25+dx);send('pointerup',2,25+dx);
+  }
   const pin=app.get('.way-pin'),tap=()=>pin.dispatchEvent(new MouseEvent('click',{bubbles:true}));
   const title=()=>app.info.querySelector('strong').textContent,prior=title();
   tap();check(title()===prior,'accidental tap after drag '+w);
