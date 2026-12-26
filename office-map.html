@@ -372,7 +372,6 @@
   & .brand-logo{width:31px;height:31px;border-radius:9px}
   & .head .group{margin-left:auto}
   & .quick{bottom:78px}
-  & .map{height:calc(100% - 72px)}
   & .desk-return{bottom:138px}
   & .modes select{max-width:111px}
  }
@@ -544,7 +543,7 @@
 <label>Тема <select class="theme-choice"><option value="dark">Тёмная</option><option value="light">Светлая</option></select></label>
 <label><input class="first-person" type="checkbox">Вид от первого лица при выборе стола</label>
 <fieldset class="glow-palette"><legend>Подсветка стола</legend><div class="glow-options"></div><label>Свой цвет <input class="glow-color" type="color" value="#19dce8"></label></fieldset></div>
-<div class="toolbar"><div class="group floors" aria-label="Этаж"></div><div class="group modes" aria-label="Вид"><button data-mode="model">3D</button><button type="button" class="clean-view" aria-pressed="false">Без надписей</button><button data-mode="plan">Чертёж</button><button data-mode="room">Кабинет 513</button><select class="room-tour" aria-label="Кабинеты по фотографиям"><option value="">Кабинеты 3 этажа</option></select></div><form class="field" role="search"><input type="search" list="office-codes" placeholder="ФИО, имя ПК или номер" aria-label="Поиск по ФИО, имени ПК, названию или номеру"><datalist id="office-codes"></datalist><button>Найти</button></form></div>
+<div class="toolbar"><div class="group floors" aria-label="Этаж"></div><div class="group modes" aria-label="Вид"><button data-mode="model">3D</button><button type="button" class="clean-view" aria-pressed="false">Без надписей</button><button data-mode="plan">Чертёж</button><select class="room-tour" aria-label="Кабинеты по фотографиям"><option value="">Кабинеты 3 этажа</option></select></div><form class="field" role="search"><input type="search" list="office-codes" placeholder="ФИО, имя ПК или номер" aria-label="Поиск по ФИО, имени ПК, названию или номеру"><datalist id="office-codes"></datalist><button>Найти</button></form></div>
 <div class="edit-actions" role="group" aria-label="Редактирование расстановки" hidden>
   <label>Редактировать <select class="edit-level"><option value="basic">Данные · мебель закреплена</option><option value="full">Данные и расстановку</option></select></label>
   <label>Кабинет <select class="edit-room" aria-label="Кабинет для нового рабочего места"></select></label>
@@ -570,7 +569,7 @@
   <button type="button" class="walk-pause">Пауза</button>
   <button type="button" class="walk-exit">Вернуться к карте</button>
 </dialog>
-<div class="route-bar"><button type="button" class="route-toggle" aria-pressed="false">Маршрут · Бета</button>
+<div class="route-bar"><button type="button" class="route-toggle" aria-pressed="false">Маршрут <span class="walk-beta">Бета</span></button>
 <div class="route-controls" hidden>
 <details class="route-fields" open><summary>Откуда и куда</summary>
 <div class="route-pair"><label>Откуда<select class="route-origin"></select></label><button type="button" class="route-start">Старт на карте</button>
@@ -1570,6 +1569,7 @@ topView.type='button';topView.hidden=true;topView.dataset.tool='top';
 el('.tools').prepend(topView);
 roomTour.onchange=()=>{
   const value=roomTour.value;
+  if(value==='model-513'){setMode('room');return}
   if(value.startsWith('room:')){
     const o=siteById.get(value.slice(5));
     if(state.mode==='room'||state.mode==='survey')changeFloor(o.floor);
@@ -1675,16 +1675,9 @@ function refreshTerms(){
   el('datalist').replaceChildren(...[...terms].sort().map(term=>new Option(term,term)));
 }
 refreshTerms();
-if(hosted){
-  const searchForm=el('form'),button=searchForm.querySelector('button');
-  button.type='button';
-  button.onclick=()=>searchForm.dispatchEvent(new Event('submit',{cancelable:true}));
-  searchForm.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();button.click()}};
-}
-el('form').onsubmit=e=>{
-  e.preventDefault();
-  const normalize=value=>String(value||'').trim().toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ');
-  const q=normalize(el('input[type=search]').value);if(!q)return;
+function normalizeSearch(value){return String(value||'').trim().toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ')}
+function suggestObjects(value){
+  const normalize=normalizeSearch,q=normalize(value);if(!q)return;
   const eq=(value)=>typeof value==='string'&&normalize(value)===q;
   const results=[];
   const roomQuery=q.match(/^(?:каб(?:инет)?\.?|помещение)\s*№?\s*(\d+[а-яa-z]?)$/i)?.[1];
@@ -1747,18 +1740,8 @@ el('form').onsubmit=e=>{
       panelTab=device?surfaceOf(device.type):'links';selectedUnit=device?.id||0;renderInspector();
     }
   }
-  if(e.preview){showResults(results,openResult,q);return}
-  if(results.length===1){openResult(results[0]);return}
-  if(!results.length){status('Ничего не найдено. Введите название, код объекта, имя ПК или номер оборудования.');return}
-  const picker=dom('select');picker.setAttribute('aria-label','Результаты поиска');
-  picker.add(new Option('Выберите объект…',''));
-  results.forEach(({o,d,port},i)=>{
-    const title=o.kind==='seat'||movableOutlet(o)?objectTitle(o):o.kind==='room'?roomTitle(o):o.label;
-    picker.add(new Option([o.floor&&o.floor+' этаж',title,o.profile?.employee,d&&deviceTitle(o,d),port?.label,port?.switchName,port?.switchPort].filter(Boolean).join(' · '),String(i)));
-  });
-  picker.onchange=()=>{if(picker.value!=='')openResult(results[Number(picker.value)])};
-  el('.status').replaceChildren('Найдено объектов: '+results.length+' ',picker);
-};
+  showResults(results,openResult,q);
+}
 let panelTab='equipment',lastObject='',selectedUnit=0;
 const selectedObject=()=>siteById.get(state.selection);
 function action(label,run,cls){
@@ -2384,6 +2367,7 @@ function caption(){
   if(!pc&&o?.kind==='room')info=hosts.filter(h=>hostRoom(h)===o).map(h=>h.seat+' '+h.name).join(', ');
   if(state.connections&&o?.kind==='seat'&&!linksTo(o).length)info='Розетка не привязана';
   el('.caption').textContent=[base,target,info].filter(Boolean).join('  /  ');
+  el('.caption').hidden=!(target||info||roomView||state.mode==='survey');
 }
 function inside([x,y],ring){
   let yes=false;
@@ -3934,11 +3918,10 @@ tour.onclose=()=>{
   stopControls();player=null;tour.classList.remove('exploring');
   tour.setAttribute('aria-label','Проход от первого лица');
 };
-const explore=action('Прогулка',startExplore,'explore');
+const explore=action('Прогулка',()=>{if(smallScreen.matches)compact();startExplore()},'explore nav-command');
 explore.append(dom('span','Бета','walk-beta'));
 explore.title='Демонстрационная прогулка по офису. Для поиска пути используйте «Маршрут».';
 explore.setAttribute('aria-label','Прогулка по офису · бета');
-routeToggle.after(explore);
 const walkBar=dom('div',null,'walk-bar'),level=dom('select'),cameraButton=action('',switchCamera);
 level.setAttribute('aria-label','Этаж прогулки');
 for(const f of plans)level.add(new Option(f.n+' этаж',f.n));
@@ -4606,7 +4589,8 @@ function clearMapSelection(){
 function routeMode(open){
   routing=open;pickingStart=open;pickingEnd=false;routeStart=null;routeDesk=null;routeLegs=[];
   routeToggle.setAttribute('aria-pressed',String(open));
-  routeToggle.textContent=open?'× Закрыть маршрут':'Маршрут · Бета';
+  if(open)routeToggle.textContent='× Закрыть маршрут';
+  else routeToggle.replaceChildren('Маршрут ',dom('span','Бета','walk-beta'));
   routeToggle.title=open?'Закрыть маршрут (Esc)':'Между кабинетами и рабочими местами';
   routePanel.hidden=!open;walkButton.disabled=true;
   if(open){if(cleanView)cleanButton.click();routeOptions();picker.open=false;routePanel.scrollTop=0}
@@ -5043,9 +5027,10 @@ function update(){
   const zone=state.mode==='survey'?photoZones.get(state.zone):null;
   const menuKey=state.floor+'|'+roomSites.map(roomLabel).join('|');
   if(roomTour.dataset.rooms!==menuKey){
-    const placeholder=new Option(state.floor?'Помещения '+state.floor+' этажа':'Все помещения','');
+    const placeholder=new Option(state.floor?'Помещения':'Все помещения','');
     placeholder.disabled=true;roomTour.replaceChildren(placeholder);
     if(state.floor)roomTour.append(new Option('Показать весь этаж','overview'));
+    if(state.floor===fieldRoom.floor)roomTour.append(new Option(fieldRoom.label+' · Подробная модель','model-513'));
     for(const f of plans.filter(f=>!state.floor||state.floor===f.n)){
       const group=dom('optgroup');group.label='Помещения · '+f.n+' этаж';
       for(const o of roomSites.filter(o=>o.floor===f.n).sort((a,b)=>a.label.localeCompare(b.label,'ru',{numeric:true}))){
@@ -5055,8 +5040,7 @@ function update(){
     }
     roomTour.hidden=false;roomTour.dataset.rooms=menuKey;
   }
-  roomTour.value=selectedObject()?.kind==='room'?'room:'+state.selection:'';
-  el('[data-mode=room]').hidden=state.floor!==5;
+  roomTour.value=state.mode==='room'?'model-513':selectedObject()?.kind==='room'?'room:'+state.selection:'';
   const note=el('.survey-note');note.hidden=!zone;note.textContent=zone?.note||'';
   const roomView=state.mode==='room'||!!zone;
   el('[data-tool=reverse]').hidden=state.mode==='plan';
@@ -5123,7 +5107,9 @@ spotlight.append(dom('kbd','Ctrl K'));query.removeAttribute('list');query.autoco
 query.placeholder='Кабинет, сотрудник, техника или порт';
 query.setAttribute('aria-label',query.placeholder);
 const suggestions=dom('div',null,'results');suggestions.hidden=true;spotlight.append(suggestions);
-suggestions.id='atlas-results';suggestions.setAttribute('aria-label','Результаты поиска');suggestions.setAttribute('role','group');
+suggestions.id='atlas-results';suggestions.setAttribute('aria-label','Результаты поиска');suggestions.setAttribute('role','listbox');
+query.setAttribute('role','combobox');query.setAttribute('aria-autocomplete','list');
+query.setAttribute('aria-keyshortcuts','Control+K Meta+K');
 query.setAttribute('aria-controls',suggestions.id);query.setAttribute('aria-expanded','false');
 const clearSearch=action('×',()=>{query.value='';query.oninput();query.focus()},'clear-search');
 clearSearch.hidden=true;clearSearch.title='Очистить поиск';clearSearch.setAttribute('aria-label',clearSearch.title);spotlight.insertBefore(clearSearch,suggestions);
@@ -5199,8 +5185,8 @@ el('.workarea').prepend(nav);stage.append(el('.modes'));const floorButtons=el('.
 const section=name=>dom('div',name,'nav-title'),navHead=section('');
 const compact=()=>root.classList.toggle('compact',smallScreen.matches);
 compact();smallScreen.addEventListener('change',compact);
-navHead.append(dom('span','Навигация'),icon(action('',()=>root.classList.toggle('compact')),'menu','Свернуть или развернуть навигацию'));
-const filter=dom('input'),rooms=dom('div',null,'rooms');filter.type='search';filter.placeholder='Номер или название помещения';filter.setAttribute('aria-label',filter.placeholder);
+navHead.append(dom('span','Этаж'),icon(action('',()=>root.classList.toggle('compact')),'menu','Свернуть или развернуть навигацию'));
+const filter=dom('input'),rooms=dom('div',null,'rooms');filter.type='search';filter.placeholder='Номер или название';filter.setAttribute('aria-label','Номер или название помещения');
 const outletLegend=dom('div',null,'outlet-legend');
 for(const [symbol,label,color] of [['■','Стена','#14b8a6'],['●','Потолок','#ad83ff'],['◆','Не указано','#899ab0']]){
   const item=dom('span'),key=dom('b',symbol);key.style.color=color;
@@ -5218,6 +5204,7 @@ el('.layers input[value=surveyProgress]').closest('label').after(surveyLegend);
 nav.append(navHead,floorButtons,section('Отображение'),el('.layers'),section('Кабинеты и помещения'),filter,rooms);
 for(const b of nav.querySelectorAll('[data-floor]')){
  const n=Number(b.dataset.floor);icon(b,n?'floor':'building',n?n+' этаж':'Здание целиком',true);
+ b.lastChild.textContent=n?String(n):'Все';
  if(n){const t=document.createElementNS('http://www.w3.org/2000/svg','text');t.textContent=n;t.setAttribute('x','12');t.setAttribute('y','17');t.setAttribute('text-anchor','middle');t.setAttribute('fill','currentColor');t.setAttribute('font-size','15');b.firstChild.replaceChildren(t)}
  b.addEventListener('click',()=>{filter.value='';listRooms();if(smallScreen.matches)compact()});
 }
@@ -5243,12 +5230,16 @@ function listRooms(){
  if(!rooms.childElementCount)rooms.append(dom('span','Нет совпадений'));
 }
 filter.oninput=listRooms;
-const quick=dom('div',null,'quick');
-for(const n of [0,...plans.map(f=>f.n)]){
- const button=action(n?n+' этаж':'Все',()=>changeFloor(n));
- button.dataset.floor=n;quick.append(button);
-}
-stage.append(quick);
+// Keep one floor selector. On phones the closed drawer lends it to the map.
+const quick=dom('div',null,'quick'),footer=dom('div',null,'map-footer');
+floorButtons.setAttribute('role','group');
+floorButtons.onkeydown=e=>{
+ const buttons=[...floorButtons.children],i=buttons.indexOf(e.target);
+ if(i<0||e.altKey||e.ctrlKey||e.metaKey)return;
+ const next={Home:0,End:buttons.length-1,ArrowLeft:i-1,ArrowUp:i-1,ArrowRight:i+1,ArrowDown:i+1}[e.key];
+ if(Number.isInteger(next)){e.preventDefault();buttons[(next+buttons.length)%buttons.length].focus()}
+};
+el('.bottom').before(footer);footer.append(el('.bottom'),quick,el('.route-bar'));
 el('.bottom').prepend(el('.caption'));
 const dock=el('.tools');
 for(const [key,title] of Object.entries({in:'Приблизить',out:'Отдалить',left:'Повернуть влево',right:'Повернуть вправо',reverse:'Вид с другой стороны',top:'Вид сверху',fit:'Вписать в экран',lift:'Перейти к лифту',reset:'Сбросить камеру',full:'Полноэкранный режим'})){
@@ -5257,14 +5248,29 @@ for(const [key,title] of Object.entries({in:'Приблизить',out:'Отда
  if(key==='full')b=action('',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await root.requestFullscreen()}catch{status('Браузер не разрешил полноэкранный режим.')}});
   dock.append(icon(b,key,title));
   if(key==='top'){b.classList.remove('icon');b.append(dom('span','Сверху'));b.title='Вид сверху / вернуться к объёмному виду'}
-  if(['left','right','reverse','reset'].includes(key))b.classList.add('camera-extra');
+  if(['left','right','reverse','reset','lift','full'].includes(key)){
+   b.classList.remove('icon');b.classList.add('camera-extra');b.append(dom('span',title));
+  }
  }
- const cameraMore=action('⋯',()=>{
-  const expanded=dock.classList.toggle('more-camera');
-  cameraMore.setAttribute('aria-expanded',String(expanded));
-  cameraMore.title=expanded?'Скрыть повороты и сброс камеры':'Повороты и сброс камеры';
- });
- cameraMore.title='Повороты и сброс камеры';cameraMore.setAttribute('aria-label',cameraMore.title);cameraMore.setAttribute('aria-expanded','false');dock.append(cameraMore);
+const cameraList=dom('div',null,'camera-list');cameraList.id='atlas-camera';cameraList.hidden=true;
+cameraList.setAttribute('role','group');cameraList.setAttribute('aria-label','Настройки вида');
+const cameraMore=action('Вид',()=>showCamera(cameraList.hidden),'camera-more');
+cameraMore.title='Надписи, повороты, лифт и полный экран';
+cameraMore.setAttribute('aria-controls',cameraList.id);cameraMore.setAttribute('aria-expanded','false');
+cameraList.append(cleanButton,...dock.querySelectorAll('.camera-extra'));dock.append(cameraMore,cameraList);
+function fitCameraList(){
+ if(cameraList.hidden)return;
+ const room=dock.getBoundingClientRect().top-stage.getBoundingClientRect().top-8;
+ cameraList.style.maxHeight=Math.max(60,room)+'px';
+}
+new ResizeObserver(fitCameraList).observe(stage);
+function showCamera(open){
+ cameraList.hidden=!open;dock.classList.toggle('more-camera',open);
+ cameraMore.setAttribute('aria-expanded',String(open));
+ if(open){fitCameraList();cameraList.scrollTop=0}
+}
+document.addEventListener('pointerdown',e=>{if(!cameraList.hidden&&!dock.contains(e.target))showCamera(false)});
+dock.addEventListener('focusout',e=>{if(e.relatedTarget&&!dock.contains(e.relatedTarget))showCamera(false)});
 const reopen=icon(action('',()=>{root.classList.remove('folded');reopen.hidden=true;el('.panelhead button')?.focus({preventScroll:true})}),'menu','Карточка',true);
 reopen.classList.add('details-toggle');reopen.hidden=true;stage.append(reopen);
 for(const panel of root.querySelectorAll('.head,.nav,.inspector,.modes,.tools,.quick,.caption,.hint,.route-bar,.edit-actions,.survey-note,.status,.details-toggle,.desk-return'))panel.classList.add('macos-glass');
@@ -5314,27 +5320,69 @@ function showResults(items,open,q){
   const group=r.o.kind==='stock'?'Склад':r.port?'Порты':r.pc?'Компьютеры':r.d?'Оборудование':r.o.kind==='room'?'Кабинеты':r.o.kind==='seat'?'Рабочие места':'Объекты';
   if(!groups.has(group))groups.set(group,[]);groups.get(group).push(r);
  }
- if(!items.length)suggestions.append(dom('p','Совпадений нет. Попробуйте часть фамилии, номер кабинета или имя ПК.'));
+ if(!items.length){
+  const empty=dom('p','Совпадений нет. Попробуйте часть фамилии, номер кабинета или имя ПК.');
+  empty.setAttribute('role','status');suggestions.append(empty);
+ }
  for(const [name,rows] of groups){
-  suggestions.append(dom('b',name+' · '+rows.length));
+  if(name==='Кабинеты'){
+   const number=q.replace(/^(?:каб(?:инет)?\.?|помещение)\s*/,'');
+   const direct=r=>normalizeSearch(r.o.label).startsWith(number);
+   rows.sort((a,b)=>Number(direct(b))-Number(direct(a))||a.o.label.localeCompare(b.o.label,'ru',{numeric:true}));
+  }
+  const group=dom('div',null,'result-group'),heading=dom('b',name+' · '+rows.length);
+  group.setAttribute('role','group');group.setAttribute('aria-label',name);group.append(heading);
+  suggestions.append(group);
   for(const row of rows){
-   const {o,d,pc}=row,b=action('',()=>{suggestions.hidden=true;open(row);query.blur()});
-   const title=[o.floor&&o.floor+' этаж',o.kind==='room'?roomTitle(o):o.kind==='stock'?'Склад':objectTitle(o)||o.label,roomHint(locationRoom(o)),checks[o.id]?.department,o.profile?.employee,pc?.name,d&&deviceTitle(o,d),d?.number,d?.asset,d?.ip,row.port?.label,row.port?.switchName,row.port?.switchPort].filter(Boolean).join(' · ');
-   const i=title.toLowerCase().indexOf(q);
-   if(i<0)b.textContent=title;else b.append(title.slice(0,i),dom('mark',title.slice(i,i+q.length)),title.slice(i+q.length));
-   b.id='atlas-result-'+suggestions.childElementCount;suggestions.append(b);
+   const {o,d,pc,port}=row,b=action('',()=>{suggestions.hidden=true;open(row);query.blur()});
+   const room=o.kind==='room'?o:locationRoom(o),p=o.profile;
+   const title=port?[port.switchName,port.switchPort,port.label].filter(Boolean).join(' · '):
+    d?deviceTitle(o,d):pc?.name||(o.kind==='room'?roomTitle(o):p?.employee||objectTitle(o)||o.label);
+   const details=[o.floor&&o.floor+' этаж',o!==room&&roomLabel(room),checks[room?.id]?.department,
+    o.kind==='stock'?'Склад':o.kind!=='room'&&objectTitle(o),p?.employee,d?.number,d?.asset,d?.ip];
+   // Show why a device or port matched, even when its name doesn't contain the query.
+   const fields=port?[port.panel,port.patch,port.vlan&&'VLAN '+port.vlan]:d?searchValues(d):
+    p?searchValues(p):[o.asset,o.serial,o.model,o.ip,o.mac];
+   const match=fields.find(v=>normalizeSearch(v).includes(q));
+   if(match)details.unshift(match);
+   const sub=[...new Set(details.filter(v=>v&&v!==title))].join(' · ');
+   for(const [tag,text] of [['span',title],['small',sub]])if(text){
+    const line=dom(tag),i=text.toLowerCase().replace(/ё/g,'е').indexOf(q);
+    if(i<0)line.textContent=text;else line.append(text.slice(0,i),dom('mark',text.slice(i,i+q.length)),text.slice(i+q.length));
+    b.append(line);
+   }
+   if(o.kind==='room')b.dataset.room=o.label;
+   b.id='atlas-result-'+suggestions.childElementCount+'-'+group.childElementCount;
+   b.setAttribute('role','option');b.setAttribute('aria-selected','false');b.tabIndex=-1;group.append(b);
   }
  }
 }
-query.oninput=()=>{clearSearch.hidden=!query.value;suggestions.hidden=true;if(query.value.trim())spotlight.onsubmit({preview:true,preventDefault(){}})};
-query.onfocus=query.oninput;
+query.oninput=()=>{clearSearch.hidden=!query.value;suggestions.hidden=true;if(query.value.trim())suggestObjects(query.value)};
+query.onfocus=()=>{if(suggestions.hidden)query.oninput()};
+function highlightResult(buttons,index){
+ cursor=index;query.setAttribute('aria-activedescendant',buttons[index].id);
+ buttons.forEach((b,i)=>b.setAttribute('aria-selected',String(i===index)));
+ buttons[index].scrollIntoView({block:'nearest'});
+}
+function submitSearch(e){
+ e.preventDefault();query.focus();
+ if(suggestions.hidden)query.oninput();
+ const buttons=suggestions.querySelectorAll('button');
+ if(suggestions.hidden||!buttons.length)return;
+ // A shared number can describe two separate zones. Require an explicit choice.
+ if(cursor<0&&buttons[0].dataset.room&&buttons[0].dataset.room===buttons[1]?.dataset.room){highlightResult(buttons,0);return}
+ buttons[Math.max(0,cursor)].click();
+}
+const searchButton=spotlight.querySelector('button');searchButton.type='button';searchButton.onclick=submitSearch;
+spotlight.onsubmit=submitSearch;
 spotlight.onkeydown=e=>{
+ if(e.target!==query||e.isComposing)return;
  const buttons=suggestions.querySelectorAll('button');
  if(!suggestions.hidden&&buttons.length&&['ArrowUp','ArrowDown'].includes(e.key)){
-  e.preventDefault();cursor=cursor<0?(e.key==='ArrowDown'?0:buttons.length-1):(cursor+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length;
-  query.setAttribute('aria-activedescendant',buttons[cursor].id);
-  buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===cursor)));buttons[cursor].scrollIntoView({block:'nearest'});
- }else if(e.key==='Enter'&&e.target===query){e.preventDefault();if(!suggestions.hidden&&buttons.length)buttons[Math.max(0,cursor)].click();else spotlight.querySelector('button').click()}
+  e.preventDefault();
+  const delta=e.key==='ArrowDown'?1:-1;
+  highlightResult(buttons,cursor<0?(delta>0?0:buttons.length-1):(cursor+delta+buttons.length)%buttons.length);
+ }else if(e.key==='Enter')submitSearch(e);
 };
 document.addEventListener('keydown',e=>{
  const dialog=e.target.closest?.('dialog');
@@ -5349,6 +5397,7 @@ document.addEventListener('keydown',e=>{
   }
   return;
  }
+ if(e.key==='Escape'&&!cameraList.hidden){e.preventDefault();showCamera(false);cameraMore.focus();return}
  if(e.key==='Escape'&&!suggestions.hidden){e.preventDefault();suggestions.hidden=true;query.focus();suggestions.hidden=true;return}
  if(e.key==='Escape'&&routing){e.preventDefault();routeToggle.click();routeToggle.focus();return}
  if(e.key==='Escape'&&smallScreen.matches&&!root.classList.contains('compact')){e.preventDefault();compact();navToggle.focus();return}
@@ -5878,7 +5927,7 @@ function showCode(kind,id){
 // Keep only navigation in memory. Browser history never contains names, searches or layout data.
 const visits=[],visitKey=Math.random().toString(36),lastLists={};
 let visitIndex=0,restoringVisit=false,nextList=null;
-const returnButton=action('← Назад',goBack);
+const returnButton=action('← Назад',goBack,'nav-back');
 nav.insertBefore(returnButton,floorButtons);
 function captureVisit(){
  return {tab:{...seatView},camera:{...state},unit:selectedUnit,pc:foundPC,room:activeRoom,filter:filter.value,query:query.value,scroll:el('.inspector').scrollTop,list:nextList};
@@ -6921,7 +6970,8 @@ function guide(){
  'На вкладке «Сеть» выберите ПК при прямом подключении или телефон с выходом PC. Если путь кабеля неизвестен, оставьте связь пустой.',
  'В карточке места откройте «Техника» или «Сеть». Кнопка «Назад» возвращает к предыдущей выборке.',
  'В меню слева находятся этажи, реестр, сотрудники и проверка данных. В «Слоях карты» можно включить розетки.',
- 'Для вида сверху нажмите «Сверху». Повороты и сброс камеры находятся в меню «⋯» под картой.',
+ 'Для вида сверху нажмите «Сверху». В меню «Вид» можно скрыть надписи, повернуть или сбросить камеру, найти лифт и включить полный экран.',
+ 'Прогулка по офису, история версий и справка находятся в меню «Ещё».',
  ...(!hosted||hosted.role==='admin'?['В режиме «Данные» можно исправлять карточки. Для перемещения мебели выберите «Данные и расстановку». Ctrl+Z отменяет последнее изменение на карте.',
  'Сначала примените изменения в открытом окне. Затем сохраните карту кнопкой «Сохранить» или Ctrl+S. Справочник для сотрудников публикуется отдельно.']:['Вам доступен просмотр. Для исправления данных обратитесь к администратору.'])])steps.append(dom('li',t));
  dlg.append(steps,action('Найти на карте',()=>{dlg.close();compact();query.focus();query.select()},'primary-action'));
@@ -7216,9 +7266,9 @@ Object.assign(paths,{
  history:'M3 11a9 9 0 1 1 2 7 M3 5v6h6 M12 7v6l4 2',
  help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M9 9a3 3 0 1 1 5 2c-1 1-2 1-2 3 M12 17v.1'
 });
-function navCommand(key,title,run){
+function navCommand(key,title,run,parent=nav){
  const b=action('',()=>{if(smallScreen.matches)compact();run()},'nav-command');
- b.dataset.command=key;b.append(symbol(key),dom('span',title));nav.insertBefore(b,layerBox);return b;
+ b.dataset.command=key;b.append(symbol(key),dom('span',title));parent.insertBefore(b,parent===nav?layerBox:null);return b;
 }
 nav.insertBefore(section('Инструменты'),layerBox);
 navCommand('inventory','Реестр техники',()=>registry());
@@ -7226,10 +7276,12 @@ navCommand('people','Сотрудники и места',()=>peopleList());
 navCommand('network','Порты и линии',()=>networkList());
 navCommand('stock','Склад',stockList);
 navCommand('review','Проверка данных',reviewQueue);
-if(!hosted||hosted.role==='admin')navCommand('publish','Справочник сотрудников',staffDialog);
-nav.insertBefore(versionButton,layerBox);
+const moreTools=dom('details',null,'atlas-card more-tools'),moreTitle=dom('summary','Ещё');
+moreTitle.append(dom('small','Справка, версии, бета'));moreTools.append(moreTitle);nav.insertBefore(moreTools,layerBox);
+navCommand('help','Как пользоваться',guide,moreTools);
+if(!hosted||hosted.role==='admin')navCommand('publish','Справочник сотрудников',staffDialog,moreTools);
+moreTools.append(versionButton,explore);
 versionButton.classList.add('nav-command');versionButton.onclick=()=>{compact();versions()};
-navCommand('help','Как пользоваться',guide);
 const helpButton=icon(action('',guide,'help-button'),'help','Как пользоваться картой');bar.prepend(helpButton);
 const draftState=dom('span','','draft-state');draftState.setAttribute('role','status');el('.save-actions').prepend(draftState);
 el('.status').setAttribute('role','status');
@@ -7250,15 +7302,22 @@ editingBar.addEventListener('click',e=>{
   expandTools.click();if(placingPrinter)foldPanel();
  }
 });
-function adaptSearch(){query.placeholder=phoneScreen.matches?'Кабинет, имя или техника':'Кабинет, сотрудник, техника или порт'}
+function adaptSearch(){query.placeholder=phoneScreen.matches?'Кабинет, имя, ПК, порт':'Кабинет, сотрудник, техника, порт'}
 adaptSearch();phoneScreen.addEventListener('change',adaptSearch);
 function syncMenu(){
  const expanded=!root.classList.contains('compact');
+ const onMap=phoneScreen.matches&&!expanded;
+ if(onMap&&floorButtons.parentElement!==quick)quick.append(floorButtons);
+ if(!onMap&&floorButtons.previousElementSibling!==navHead)navHead.after(floorButtons);
+ if(onMap&&routing&&quick.parentElement!==stage)stage.append(quick);
+ if(!routing&&quick.parentElement!==footer)el('.route-bar').before(quick);
  navToggle.setAttribute('aria-expanded',String(expanded));
  navToggle.title=expanded?'Свернуть меню':'Этажи и инструменты';
  navToggle.setAttribute('aria-label',navToggle.title);
 }
-new MutationObserver(syncMenu).observe(root,{attributes:true,attributeFilter:['class']});syncMenu();
+new MutationObserver(syncMenu).observe(root,{attributes:true,attributeFilter:['class']});
+new MutationObserver(syncMenu).observe(routeToggle,{attributes:true,attributeFilter:['aria-pressed']});
+phoneScreen.addEventListener('change',syncMenu);syncMenu();
 document.addEventListener('keydown',e=>{
  if(e.defaultPrevented||root.querySelector('dialog[open]'))return;
  if(e.key==='F1'){e.preventDefault();guide()}
@@ -7308,9 +7367,8 @@ toolsStyle.textContent=`
 #office-atlas .seat-tabs button[aria-pressed=true]{background:#1058c8;color:white}
 #office-atlas .seat-section{display:grid;gap:9px;min-width:0}
 #office-atlas .seat-section[hidden],#office-atlas .atlas-card[hidden]{display:none!important}
-#office-atlas .workarea.with-panel .nav>button:first-of-type{display:none}
 #office-atlas .copy-value{font-size:12px;padding:4px 8px;min-height:28px;margin-left:5px}
-#office-atlas .atlas-tools button:focus-visible,#office-atlas .results button[aria-pressed=true]{outline:3px solid #1386de;outline-offset:-3px}
+#office-atlas .atlas-tools button:focus-visible,#office-atlas .results button[aria-selected=true]{outline:3px solid #1386de;outline-offset:-3px}
 #office-atlas .atlas-list button small{overflow-wrap:anywhere}
 #office-atlas .edit-actions [hidden]{display:none!important}
 #office-atlas .tools:not(.more-camera) .camera-extra{display:none!important}
@@ -7380,7 +7438,7 @@ toolsStyle.textContent+=`
  & .field .results{overscroll-behavior:contain}
  & .field .results button{color:var(--ink);background:var(--paper);white-space:normal;overflow-wrap:anywhere;text-align:left;line-height:1.42;min-height:40px}
  & .field .results button:hover{border-color:var(--accent)}
- & .field .results button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 14%,var(--paper));color:var(--ink)}
+ & .field .results button[aria-selected=true]{background:color-mix(in srgb,var(--accent) 14%,var(--paper));color:var(--ink)}
  & .field input[type=search]::-webkit-search-cancel-button{display:none}
  & .design-picker{grid-template-columns:1fr 1fr}
  & .help-steps{line-height:1.6;padding-left:22px}
@@ -7660,6 +7718,105 @@ toolsStyle.textContent+=`
   & .survey-body,& .survey-detail,& .survey-queue,& .survey-content,& .survey-list{overflow:visible}
   & .survey-footer{position:sticky;background:var(--sheet);bottom:0}
   overflow:auto;display:block;
+ }
+}
+`;
+toolsStyle.textContent+=`
+/* A single floor selector, a short map toolbar and contextual search results. */
+#office-atlas[data-theme][data-design]{
+ & .nav{gap:5px}
+ & .workarea.with-panel .nav .nav-back{display:none}
+ & .workarea:has(.route-bar[hidden],.route-toggle[aria-pressed=true]) .nav .explore{display:none}
+ & .nav .atlas-card{margin:0;padding:3px 10px}
+ & .nav .atlas-card summary{padding:9px 0}
+ & .more-tools summary small{margin-left:9px;font-size:.85em;font-weight:400;color:var(--soft)}
+ & .more-tools[open] summary small{display:none}
+ & .more-tools .explore{justify-content:center;border:1px solid var(--edge)}
+ & .nav .floors,& .quick .floors{gap:3px}
+ &:not(.compact) .nav .floors,& .quick .floors{display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;grid-template-columns:none;min-width:0}
+ &:not(.compact) .floors button,& .quick .floors button{padding:6px 2px;justify-content:center;min-height:40px;font-weight:600}
+ &:not(.compact) .floors{border:1px solid var(--edge);background:var(--base);padding:3px;border-radius:12px}
+ &:not(.compact) .floors svg,& .quick svg,& .floors button:after{display:none}
+ & .modes{left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:calc(100% - 8px);flex-wrap:nowrap;justify-content:center;gap:3px}
+ & .modes button{white-space:nowrap;flex:none}
+ & .modes select.room-tour{max-width:220px;min-width:0;text-overflow:ellipsis}
+ & .tools{max-width:100%;gap:3px;flex-wrap:nowrap}
+ & .tools>.camera-more{display:flex;align-items:center;gap:9px;padding:6px 12px}
+ & .camera-more:after{content:'';width:6px;height:6px;transform:translateY(2px) rotate(45deg);border-top:2px solid;border-left:2px solid}
+ & .camera-more[aria-expanded=true]:after{transform:translateY(-2px) rotate(225deg)}
+ & .stage .tools.more-camera{z-index:4}
+ & .camera-list{position:absolute;right:0;bottom:calc(100% + 6px);width:min(252px,100%);padding:6px;overflow:auto;overscroll-behavior:contain;background:var(--paper);color:var(--ink);border-radius:14px;border:1px solid var(--edge);box-shadow:var(--shadow)}
+ & .camera-list button{display:flex;align-items:center;gap:9px;text-align:left;border:0!important;width:100%;padding:8px 10px;min-height:42px;white-space:normal;font-size:14px}
+ & .camera-list button:hover,& .camera-list button[aria-pressed=true]{background:var(--tint);color:var(--accent)}
+ & .camera-list .clean-view:before{content:'';box-sizing:border-box;width:18px;height:18px;border:1px solid currentColor;border-radius:5px}
+ & .camera-list .clean-view[aria-pressed=true]:before{background:var(--accent);box-shadow:inset 0 0 0 3px var(--paper)}
+ & .map-footer{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+ & .map-footer .bottom{min-width:0;max-width:100%}
+ & .map-footer .route-bar:not(:has(.route-toggle[aria-pressed=true])){padding:0}
+ & .map-footer .route-toggle{min-height:40px}
+ & .route-toggle .walk-beta{margin-left:1px}
+ & .map-footer:has(.route-toggle[aria-pressed=true]) .bottom{display:none}
+ & .field .results{gap:12px;scroll-padding:6px;padding:12px}
+ & .result-group{display:grid;min-width:0;gap:3px}
+ & .result-group b{padding:0 6px 3px;letter-spacing:.08em}
+ & .result-group button{display:grid;gap:2px;padding:8px 10px;min-width:0;border:1px solid transparent;border-radius:9px}
+ & .result-group button span{font-weight:600}
+ & .result-group small{font-size:.9em;color:var(--soft)}
+ & .result-group mark{background:#ffea9f;color:#493100;border-radius:2px}
+ @media(max-width:1150px){
+  & .map-footer .bottom:has(.caption[hidden]):has(.compare-option[hidden]){display:none}
+ }
+ @media(min-width:701px) and (max-width:1000px) and (max-height:500px){
+  & .scene-column{position:relative}
+  & .modes{left:0;transform:none}
+  &[data-design=liquid] .modes{left:68px}
+  & .map-footer .route-bar:has(.route-toggle[aria-pressed=false]){position:absolute;right:0;top:6px}
+ }
+ @media(min-width:701px) and (max-width:1000px){
+  & .head{flex-wrap:nowrap;gap:10px}
+  & .head .field{order:0;flex:1}
+  & .head h2 small{display:none}
+ }
+ @media(max-width:700px){
+  & .head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:7px 9px}
+  & .head h2{font-size:14px;align-self:center}
+  & .head h2 small{display:none}
+  & .head .field{grid-column:1/-1;min-width:0;width:100%}
+  & .head .group button{min-height:36px;min-width:36px}
+  & .stage .modes{left:54px;right:0;top:0;max-width:calc(100% - 54px);width:auto;transform:none;gap:2px;padding:4px}
+  & .stage .modes button,& .stage .modes select.room-tour{font-size:13px;padding:6px 8px;min-height:42px}
+  & .stage .modes select.room-tour{width:100%;max-width:190px;flex:1}
+  & .stage .tools{padding:4px;bottom:4px}
+  & .stage .tools>button{min-height:40px;min-width:40px;font-size:14px}
+  & .map-footer{gap:6px}
+  & .map-footer .bottom{width:100%}
+  & .map-footer .route-toggle{padding:6px 8px;font-size:13px}
+  & .quick:not(:empty){display:flex;align-items:center;pointer-events:auto;position:relative;inset:auto;transform:none;gap:6px;padding:4px}
+  & .quick:empty{display:none}
+  & .quick .floors{grid-auto-columns:42px}
+  & .quick .floors button{font-size:14px}
+  & .quick:before{content:'Этаж';color:var(--soft);font-size:13px;margin-left:5px}
+  & .stage .quick:not(:empty){position:absolute;right:0;top:0;z-index:3}
+  & .stage .details-toggle{top:60px}
+ }
+ @media(min-width:540px) and (max-width:700px) and (max-height:500px){
+  & .head{display:flex;flex-wrap:nowrap;gap:6px}
+  & .head .field{order:0;flex:1}
+  & .head h2 span{display:none}
+  & .scene-column{position:relative}
+  & .stage .modes{width:calc(100% - 292px);max-width:318px;right:auto}
+  & .stage .tools{left:calc(50% - 62px)}
+  & .map-footer .quick:not(:empty){position:absolute;right:0;top:0}
+  & .map-footer .route-bar:has(.route-toggle[aria-pressed=false]){position:absolute;right:0;bottom:10px}
+ }
+ @media(max-width:389px){
+  & .head h2{font-size:12px}
+  & .head .group button{min-width:34px}
+  & .head .brand-logo{width:23px;height:23px}
+  & .stage .modes button,& .stage .modes select.room-tour{padding-inline:5px}
+  & .quick .floors{grid-auto-columns:38px}
+  & .map-footer .route-toggle[aria-pressed=false]{display:grid;justify-items:center;gap:1px;padding:3px 6px;min-height:48px}
+  & .route-toggle .walk-beta{margin:0}
  }
 }
 `;
