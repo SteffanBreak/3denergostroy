@@ -74,7 +74,7 @@ async function checks(){
    return true;
   }
   for(const [i,line] of f.arch.lines.entries()){
-   const [x,y,u,v,w]=line,a=[x,y],b=[u,v],src=raw.arch.lines[i];
+   const [x,y,u,v,w]=line,a=[x,y],b=[u,v],src=raw.arch.lines[i]||line;
    check(distance(a,src)<=.181&&distance(b,src.slice(2))<=.181,'Unexpected seam '+n+'/'+i);
    check(ink(src,src.slice(2),w/2),'Drawing partition '+n+'/'+i);
    check(w>0&&sample(a,b,p=>!free(p)),'Walkable wall '+n+'/'+i);
@@ -235,7 +235,7 @@ async function checks(){
  check(report.floors.map(f=>f.surveyGlass).join('/')==='35/0/11','Missing glass surveys');
  check(report.clipped===0,'Third-person camera through leaves');
  check(report.stairs===8&&report.camera>700,'Missing movement cases');
- check(report.floors.map(f=>[f.lines,f.columns,f.doors,f.hidden,f.chairs,f.rooms].join('/')).join(' ')==='256/30/43/7/59/26 268/28/49/4/0/30 256/41/45/6/44/27','Geometry coverage');
+ check(report.floors.map(f=>[f.lines,f.columns,f.doors,f.hidden,f.chairs,f.rooms].join('/')).join(' ')==='259/30/43/7/59/26 268/28/49/4/0/30 256/41/45/6/44/27','Geometry coverage');
  renderWalk=render;player=null;tour.close();
  check(!doorObstructions().length,'Object blocking an original opening');
  // A trial resize clones the profile. The preview and model still belong to the same station.

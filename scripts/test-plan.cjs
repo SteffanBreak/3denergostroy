@@ -68,6 +68,11 @@ function checks(){
  check(doorReferences['5-d39']?.[2].includes('петл'),'505 swing uncertainty');
  check(photoReferences['302']?.[1].includes('6273'),'302 sign reference');
  check(doorObstructions().length===0,'Unexpected object near a doorway');
+ const r311=siteById.get('3-r25'),r312=siteById.get('3-r26');
+ check(containsRoomPoint(r311,[21.15,23.30])&&!containsRoomPoint(r312,[21.15,23.30]),'311 entry mislabeled 312');
+ check(containsRoomPoint(r312,[23.75,23.30])&&!containsRoomPoint(r311,[23.75,23.30]),'312 entry mislabeled 311');
+ const grid=routeGrid(floors.get(3));
+ check(!grid.free[grid.index(21.98,23.60)]&&!grid.free[grid.index(23.07,23.60)],'Walkable enclosure between 311 and 312');
  const old=siteById.get('509-Ф91'),explicit=[old.room,old.id,18.6,28.4,90];
  applyLayout({rows:[explicit]});
  check(JSON.stringify(snapshotRows().find(row=>row[1]===old.id))===JSON.stringify(explicit),'Manual location overwritten by defaults');

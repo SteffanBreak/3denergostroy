@@ -675,6 +675,12 @@ function joinWallEnds({lines,doors}){
     return [...end(line,x,y,u,v),...end(line,u,v,x,y),...rest];
   });
 }
+// The three sides of the column enclosure between 311 and 312 are thin
+// outlines on sheet 3, pixels (1440,1673) to (1508,1738). Retain the
+// original sheet and line indices. No opening connects these two offices.
+floors.get(3).arch.lines.push(
+  [21.98,22.78,21.98,23.88,.055,'wall'],[21.98,23.88,23.07,23.88,.055,'wall'],[23.07,23.88,23.07,22.78,.055,'wall']
+);
 for(const f of plans)f.arch.lines=joinWallEnds(f.arch);
 // Plan coordinates measured from the labelled structural axes.
 const wetRooms=new Map();
@@ -725,6 +731,7 @@ const fixtureAdjustments=[
   // room, index, type, centre x/y, optional rotation
   ['301-302',5,'binder',null,8.13],
   ['304',3,'cabinet',14.19,7.65,270], // 6294–6295, outside the archive on the office side
+  ['312',0,'cabinet',22.99,24.85], // behind the column enclosure, beside the entrance
   ['500',0,'shelf',27.94,.94],
   ['500',1,'shelf',27.94,3.76],
   ['500',3,'cabinet',28.78,4.56],
@@ -742,7 +749,7 @@ for(const [key,i,type,x,y,angle] of fixtureAdjustments){
 const photoZones=new Map(surveyedZones.map(zone=>[zone.key,zone]));
 const roomZones=new Map(surveyedZones.flatMap(zone=>zone.roomIds.map(id=>[id,zone])));
 const photoSeats=new Map(surveyedZones.flatMap(zone=>zone.seats.map(seat=>[seat.id,seat])));
-for(const [id,position] of [['301-Ф91',{x:32.08}],['509-Ф91',{y:28.48}]]){
+for(const [id,position] of [['301-Ф91',{x:32.08}],['312-Ф02',{x:24.35}],['509-Ф91',{y:28.48}]]){
   const item=photoSeats.get(id);
   if(item)Object.assign(item,position);
 }
