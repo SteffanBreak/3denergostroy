@@ -79,6 +79,42 @@ async function runInterface(role,shot){
  level5.click();await tick();verify();
  check(state.floor===5&&[...roomTour.options].some(o=>o.value==='model-513'),'detailed 513 missing');
  roomTour.value='model-513';roomTour.onchange();check(state.mode==='room','open detailed room');
+ if(innerWidth===390&&role==='admin'){
+  // A pair of pointermove events represents one two-finger pan. At
+  // either zoom limit the first event must not permanently rescale it.
+  foldPanel();for(const a of canvas.getAnimations())a.finish();
+  const r=box(canvas),cx=r.left+r.width/2,cy=r.top+r.height/2;
+  const finger=(type,id,x)=>canvas.dispatchEvent(new PointerEvent(type,{
+   pointerType:'touch',pointerId:id,clientX:cx+x,clientY:cy,button:0,bubbles:true
+  }));
+  const issues=[];
+  canvas.setPointerCapture=()=>{}; // Synthetic pointers have no native capture.
+  try{
+   for(const zoom of [.55,1,8]){
+    Object.assign(state,{zoom,panX:21,panY:-9});
+    finger('pointerdown',1,-40);finger('pointerdown',2,40);
+    for(const dx of [16,-16,0]){
+     finger('pointermove',2,40+dx);finger('pointermove',1,-40+dx);
+     if(Math.abs(state.zoom-zoom)>.001||Math.abs(state.panX-21-dx)>.01||Math.abs(state.panY+9)>.01)issues.push('pan at '+zoom);
+    }
+    finger('pointerup',1,-40);finger('lostpointercapture',1,-40);
+    const x=state.panX;finger('pointermove',2,56);
+    check(Math.abs(state.panX-x-16)<.01,'remaining touch cannot pan');
+    finger('pointercancel',2,56);
+    check(!contacts.size&&!pinch&&!drag,'stale touch after cancel');
+   }
+  }finally{delete canvas.setPointerCapture;recenter()}
+  // A card can open under the released finger. Only a tap still over
+  // the canvas may generate a compatibility click (including double tap).
+  const release=(clientX,clientY)=>canvas.dispatchEvent(new TouchEvent('touchend',{
+   cancelable:true,changedTouches:[new Touch({identifier:1,target:canvas,clientX,clientY})]
+  }));
+  const b=box(level5);
+  if(release(b.left+b.width/2,b.top+b.height/2))issues.push('tap through map controls');
+  check(document.elementFromPoint(cx,cy)===canvas,'map covered by '+document.elementFromPoint(cx,cy)?.className);
+  if(!release(cx,cy))issues.push('normal map tap suppressed');
+  check(!issues.length,issues.join(', '));
+ }
  changeFloor(3);await tick();
  cameraMore.click();check(visible(cleanButton)&&visible(el('[data-tool=left]')),'camera options hidden');
  fits(cleanButton,'hide labels');cleanButton.click();check(cleanView,'toggle labels');
@@ -131,7 +167,18 @@ async function runInterface(role,shot){
  check(view.scrollWidth<=view.clientWidth+1,'read-only ticket overflow');
  view.close();
  if(role==='admin'){
-  startEditing();stockCard(record);
+  startEditing();
+  if(innerWidth===390){
+   // After capture loss the matching pointerup can land off the map.
+   canvas.setPointerCapture=()=>{};
+   try{
+    canvas.dispatchEvent(new PointerEvent('pointerdown',{pointerType:'touch',pointerId:3,bubbles:true}));
+    check(editActionBefore,'missing edit snapshot');
+    canvas.dispatchEvent(new PointerEvent('lostpointercapture',{pointerType:'touch',pointerId:3,bubbles:true}));
+    check(!editActionBefore&&!dirty&&!editUndo.length&&!drag&&!contacts.size,'unfinished edit after capture loss');
+   }finally{delete canvas.setPointerCapture}
+  }
+  stockCard(record);
   const card=el('dialog[open]'),ticket=card.querySelector('[data-record=ticket]');
   for(const id of [' № 123 ','T'.repeat(81)]){
    ticket.value=id;ticket.dispatchEvent(new Event('input',{bubbles:true}));

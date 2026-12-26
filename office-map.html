@@ -1777,10 +1777,10 @@ for(const c of root.querySelectorAll('.bottom input,.layers input'))c.onchange=(
   if(o&&((key==='rooms'&&o.kind==='room'&&!state.rooms)||(key==='marks'&&movableOutlet(o)&&!state.marks)))state.selection=state.mode==='room'?fieldRoom.id:null;
   update();save();
 };
-function zoomAt(factor,x=canvas.clientWidth/2,y=canvas.clientHeight/2){
-  const old=state.zoom;state.zoom=clamp(old*factor,.55,8);const r=state.zoom/old;
-  state.panX=(state.panX-(x-canvas.clientWidth/2))*r+(x-canvas.clientWidth/2);
-  state.panY=(state.panY-(y-canvas.clientHeight/2))*r+(y-canvas.clientHeight/2);draw();
+function zoomAt(factor,x=canvas.clientWidth/2,y=canvas.clientHeight/2,from=state){
+  const old=from.zoom;state.zoom=clamp(old*factor,.55,8);const r=state.zoom/old;
+  state.panX=(from.panX-(x-canvas.clientWidth/2))*r+(x-canvas.clientWidth/2);
+  state.panY=(from.panY-(y-canvas.clientHeight/2))*r+(y-canvas.clientHeight/2);draw();
 }
 for(const b of root.querySelectorAll('[data-tool]'))b.onclick=()=>{
   beginMove();
@@ -5422,7 +5422,9 @@ canvas.onpointerdown=e=>{
         Object.assign(drag.seat,{x:drag.sx,y:drag.sy,angle:drag.angle});
         update();
       }
-      drag=null;pinch=measurePinch();return;
+      // A pan arrives one pointer at a time. Always compare with the start
+      // so clamping an intermediate distance cannot change the final zoom.
+      drag=null;pinch={...measurePinch(),zoom:state.zoom,panX:state.panX,panY:state.panY};return;
     }
   }else if(contacts.size)return;
   if((e.button!==0&&e.button!==2)||drag)return;
@@ -5446,9 +5448,9 @@ canvas.onpointermove=e=>{
     contacts.set(e.pointerId,[x,y]);
     if(pinch){
       const next=measurePinch();
-      zoomAt(next.distance/pinch.distance,pinch.x,pinch.y);
+      zoomAt(next.distance/pinch.distance,pinch.x,pinch.y,pinch);
       state.panX+=next.x-pinch.x;state.panY+=next.y-pinch.y;
-      pinch=next;return;
+      return;
     }
   }
   if(!drag){
@@ -5534,10 +5536,17 @@ canvas.onpointerup=e=>{
     for(const input of root.querySelectorAll('[data-coordinate]'))input.value=previous.seat[input.dataset.coordinate];
   }else if(previous.moved&&!editing)save();
 };
+// A card can open on pointerup under the finger. Suppress the ensuing
+// compatibility click only if it would land outside the original canvas.
+canvas.addEventListener('touchend',e=>{
+  const p=e.changedTouches[0];
+  if(e.cancelable&&p&&document.elementFromPoint(p.clientX,p.clientY)!==canvas)e.preventDefault();
+},{passive:false});
 canvas.onlostpointercapture=canvas.onpointercancel=e=>{
   if(finishContact(e))return;
   if(!drag||drag.id!==e.pointerId)return;
   if(drag.seat){drag.seat.x=drag.sx;drag.seat.y=drag.sy;drag.seat.angle=drag.angle;draw()}drag=null;
+  if(editing&&e.type==='lostpointercapture')finishEditAction();
 };
 let wheelSave;canvas.addEventListener('wheel',e=>{e.preventDefault();zoomAt(Math.exp(-clamp(e.deltaY,-120,120)*.0024),...local(e));clearTimeout(wheelSave);wheelSave=setTimeout(save,250)},{passive:false});
 function update(){
