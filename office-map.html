@@ -537,6 +537,20 @@
 #office-atlas .lift-menu{display:flex;gap:4px;width:max-content}
 #office-atlas dialog.exploring .transit button{color:white;border-color:#ffffff60;white-space:nowrap}
 #office-atlas dialog.exploring .stair-hint{position:absolute;left:12px;top:68px;border-radius:16px;background:#10243bea;padding:8px 14px;color:white;pointer-events:none}
+#office-atlas[data-theme] dialog.exploring .walk-bar button[aria-pressed=true]{background:#2dd4bf;color:#082338}
+@media(max-width:530px){
+  #office-atlas dialog.exploring .transit{bottom:144px}
+  #office-atlas dialog.exploring .stair-hint{max-width:calc(100% - 130px)}
+  #office-atlas dialog.exploring .walk-bar:has(button:last-child:not([hidden]))~.stair-hint{top:104px}
+}
+@media(max-width:530px) and (max-height:430px){
+  #office-atlas dialog.exploring .transit{left:10px;transform:none}
+  #office-atlas[data-theme] dialog.exploring .transit button{padding:7px;font-size:12px}
+}
+@media(max-height:500px){
+  #office-atlas[data-theme] dialog.walk-dialog:not(.exploring){padding:8px 12px}
+  #office-atlas .walk-dialog:not(.exploring) .walk-screen{max-height:calc(95dvh - 128px)}
+}
 </style>
 <header class="head"><h2><img class="brand-logo" width="40" height="42" alt="" src="data:image/webp;base64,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">Энергострой</h2><div class="group"><button class="appearance-toggle" aria-expanded="false" aria-controls="appearance-panel">Оформление</button><span class="small access-mode">Просмотр</span><button data-edit="start">Редактировать</button><button data-edit="download" hidden>Скачать карту</button></div></header>
 <div class="appearance" id="appearance-panel" hidden>
@@ -2954,7 +2968,7 @@ function prepare(f){
     const [hinge,,closed]=door,[x,y]=hinge,[u,v]=openDoorTip(door);
     const h=Math.hypot(u-x,v-y)<.73?1.01:1.26;
     add(x,y,u,v,.052,.025,h,'door');add(x,y,u,v,.056,h+.025,.035,'edge');
-    pier(x,y,.068,.068,h+.11,'jamb');pier(...closed,.068,.068,h+.11,'jamb');
+    for(const jamb of doorJambs(door))pier(...jamb,.068,.068,h+.11,'jamb');
     add(x,y,...closed,.105,.007,.024,'sill');
   }
   for(const [x,y,u,v,topEnd,bottomStart,dir] of a.stairs){
@@ -3835,6 +3849,7 @@ function architecturalSegments(f){
 }
 function openDoorTip(door){return doorPoses.get(door).tip}
 function doorZones(door){return doorPoses.get(door).zones}
+function doorJambs(door){return doorPoses.get(door).jambs}
 function placeDoorLeaves(f){
   // The drawing supplies the hinge, opening width and swing side. A door
   // onto an unmodelled exterior stays shut. Keep the PDF symbols intact.
@@ -3845,11 +3860,17 @@ function placeDoorLeaves(f){
     const side=Math.sign(dx*(tip[1]-a[1])-dy*(tip[0]-a[0]))||1;
     const angle=Math.atan2(dy,dx);
     const pass=corners(x,y,angle*180/Math.PI,-.1,-.45,.1,.45);
+    // Opposed leaves overlap slightly at their meeting edge on the plan.
+    // The jambs are at the two hinges, with no post across the passage.
+    const paired=f.visibleDoors.some(([p,,q])=>
+      (p[0]-q[0])*dx+(p[1]-q[1])*dy>0&&
+      distanceToSegment(...q,...a,...b)<.002&&distanceToSegment(...b,...p,...q)<.002);
+    const jambs=paired?[a]:[a,b];
     function swing(degrees){
       const r=angle+side*degrees*Math.PI/180;
       const tip=degrees?[a[0]+len*Math.cos(r),a[1]+len*Math.sin(r)]:b;
       const leaf=corners(...a,r*180/Math.PI,-.012,-.0225,len+.012,.0225);
-      doorPoses.set(door,{tip,zones:[doorClearance(door),leaf]});
+      doorPoses.set(door,{tip,jambs,zones:[doorClearance(door),leaf]});
       return corners(...a,r*180/Math.PI,-.025,-.035,len+.025,.035);
     }
     return {a,len,pass,swing,exterior,leaf:swing(exterior?0:90)};
@@ -3901,7 +3922,7 @@ function walkScene(f){
   for(const door of f.visibleDoors){
     const [a,,b]=door;partition(a,openDoorTip(door),.045,.02,2.035,'#b38963');
     partition(a,b,.12,2.12,2.85,'#c3d0db');partition(a,b,.14,2.06,2.12,'#6e543d');
-    for(const [x,y] of [a,b])box(corners(x,y,0,-.035,-.035,.035,.035),0,2.06,'#6e543d','#cfaf89');
+    for(const [x,y] of doorJambs(door))box(corners(x,y,0,-.035,-.035,.035,.035),0,2.06,'#6e543d','#cfaf89');
   }
   const [x,y,u,v]=f.arch.lift.shaft,[lo,hi]=f.arch.lift.entry,mid=(lo+hi)/2;
   box([[x,y],[u,y],[u,v],[x,v]],0,2.85,'#788fa1','#aabcca');
@@ -4089,7 +4110,8 @@ function renderWalk(leg,distance,scene,pose=guidedView(leg,distance)){
 }
 let walkFrame=0,paused=false,elapsed=0,previousTime=0,walkScenes=[];
 function walkTick(now){
-  if(!tour.open||paused||!routeLegs.length)return;
+  walkFrame=0;
+  if(!tour.open||paused||!routeLegs.length||!walkScenes.length)return;
   elapsed+=Math.min((now-previousTime)/1000,.1);previousTime=now;
   const first=routeLegs[0],second=routeLegs[1],speed=1.35;
   const firstTime=first.length/speed,transfer=second?2.4:0;
@@ -4114,26 +4136,31 @@ function walkTick(now){
 }
 walkButton.onclick=()=>{
   if(!routeLegs.length||tour.open)return;
+  releaseWalk();
   screen.width=Math.min(1280,Math.max(640,Math.round(innerWidth*.92*Math.min(devicePixelRatio,2))));
   screen.height=Math.round(screen.width*9/16);
   walkScenes=routeLegs.map(leg=>walkScene(floors.get(leg.floor)));
-  paused=false;elapsed=0;pauseWalk.disabled=false;pauseWalk.textContent='Пауза';
+  paused=false;elapsed=0;walkProgress.value=0;pauseWalk.disabled=false;pauseWalk.textContent='Пауза';
   tour.showModal();previousTime=performance.now();walkFrame=requestAnimationFrame(walkTick);
 };
 pauseWalk.onclick=()=>{
   paused=!paused;pauseWalk.textContent=paused?'Продолжить':'Пауза';
-  cancelAnimationFrame(walkFrame);
+  cancelAnimationFrame(walkFrame);walkFrame=0;
   if(!paused){previousTime=performance.now();walkFrame=requestAnimationFrame(walkTick)}
 };
 el('.walk-exit').onclick=()=>tour.close();
-tour.onclose=()=>{
-  cancelAnimationFrame(walkFrame);walkScenes=[];
+// Dialog close events are queued. Dispose of the old session before a
+// rapid reopen, and never let a late event clear the new scene.
+tour.onclose=()=>{if(!tour.open)releaseWalk()};
+function releaseWalk(){
+  if(!player&&!walkScenes.length&&!tour.classList.contains('exploring'))return;
+  cancelAnimationFrame(walkFrame);walkFrame=0;walkScenes=[];
   if(locked())document.exitPointerLock();
   stairHint.hidden=transit.hidden=liftMenu.hidden=true;liftUse.hidden=false;
   renderer?.release();world.hidden=true;
   stopControls();player=null;tour.classList.remove('exploring');
   tour.setAttribute('aria-label','Проход от первого лица');
-};
+}
 const explore=action('Прогулка',()=>{if(smallScreen.matches)compact();startExplore()},'explore nav-command');
 explore.append(dom('span','Бета','walk-beta'));
 explore.title='Демонстрационная прогулка по офису. Для поиска пути используйте «Маршрут».';
@@ -4406,8 +4433,8 @@ function createWorld(){
   }
   return {drawScene,release};
 }
-world.onwebglcontextlost=e=>{e.preventDefault();renderer=null;world.hidden=true;if(player)wake()};
-world.onwebglcontextrestored=()=>{renderer=undefined;if(player)wake()};
+world.addEventListener('webglcontextlost',e=>{e.preventDefault();renderer=null;world.hidden=true;if(player)wake()});
+world.addEventListener('webglcontextrestored',()=>{renderer=undefined;if(player)wake()});
 const locked=()=>document.pointerLockElement===screen;
 function lockLook(){
   if(!player||locked()||!screen.requestPointerLock)return;
@@ -4461,6 +4488,7 @@ function arriveByStairs(lane){
 }
 function startExplore(){
   if(editing||tour.open)return;
+  releaseWalk();
   liftMenu.hidden=true;liftUse.hidden=false;
   const f=floors.get(state.floor||plans[0].n);
   level.value=f.n;
@@ -4563,9 +4591,8 @@ function showExplore(){
     for(const [a,b,u,v,width] of p.scene.walls)limit(a,b,u,v,width);
     for(const [a,b,w,h] of p.scene.floor.arch.columns)limit(a-w/2,b,a+w/2,b,h);
     for(const door of p.scene.floor.visibleDoors){
-      const [a,,b]=door;
-      limit(...a,...openDoorTip(door),.045);
-      for(const [cx,cy] of [a,b])limit(cx-.035,cy,cx+.035,cy,.07);
+      limit(...door[0],...openDoorTip(door),.045);
+      for(const [cx,cy] of doorJambs(door))limit(cx-.035,cy,cx+.035,cy,.07);
     }
     limit(l,t,r,t,0);limit(r,t,r,b,0);limit(r,b,l,b,0);limit(l,b,l,t,0);
   }

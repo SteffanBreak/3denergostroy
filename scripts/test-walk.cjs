@@ -142,8 +142,59 @@ function run(mode){
    const r=node.getBoundingClientRect();
    check(r.width>0&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight,'clipped '+node.className);
   }
+  // Exercise the real CSS viewport of the mobile fixture in both orientations.
+  const exit=el('.walk-exit'),resize=(w,h)=>{
+   frameElement.width=w;frameElement.height=h;frameElement.getBoundingClientRect();
+   check(innerWidth===w&&innerHeight===h,'mobile size '+w);
+   if(player)resizeExplore();
+  };
+  const faults=[];
+  function reachableButton(e,name){
+   const b=e.getBoundingClientRect();
+   if(!b.width||b.left<0||b.top<0||b.bottom>innerHeight||b.right>innerWidth||
+      !e.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)))faults.push(name+' '+innerWidth);
+  }
+  const f=player.scene.floor;
+  enterFloor(f,{...liftLobby(f),floor:f.n});liftUse.click();
+  for(const [w,h] of [[320,568],[360,640],[390,780],[568,320]]){
+   resize(w,h);
+   for(const node of [level,cameraButton,pad,runButton,jumpButton,squat,exit,...liftMenu.children])reachableButton(node,node.className||node.textContent);
+   const p=pad.getBoundingClientRect(),l=transit.getBoundingClientRect();
+   if(Math.min(p.right,l.right)>Math.max(p.left,l.left)&&Math.min(p.bottom,l.bottom)>Math.max(p.top,l.top))faults.push('lift overlaps pad '+w);
+  }
+  liftMenu.lastElementChild.click();
+  // Native dialog close events can arrive after a new session opens.
+  exit.click();explore.click();tour.dispatchEvent(new Event('close'));
+  if(!tour.open||!player||!tour.classList.contains('exploring'))faults.push('reopened exploration lost');
+  exit.click();routeToggle.click();
+  originSelect.value='lift:3';originSelect.onchange();
+  destinationSelect.value=roomSites.find(o=>o.label==='301').id;destinationSelect.onchange();
+  const scheduled=new Set(),request=window.requestAnimationFrame,cancel=window.cancelAnimationFrame;
+  window.requestAnimationFrame=fn=>{const id=request(fn);if(fn===walkTick)scheduled.add(id);return id};
+  window.cancelAnimationFrame=id=>{scheduled.delete(id);cancel(id)};
+  try{
+   for(let i=0;i<4;i++){
+    walkButton.click();tour.dispatchEvent(new Event('close'));
+    if(!tour.open||!walkScenes.length||player||scheduled.size!==1)faults.push('reopened tour '+i);
+    reachableButton(pauseWalk,'pause');reachableButton(exit,'exit');
+    exit.click();
+   }
+   tour.dispatchEvent(new Event('close'));
+   if(scheduled.size||freeFrame||walkScenes.length||player)faults.push('leaked animation');
+  }finally{window.requestAnimationFrame=request;window.cancelAnimationFrame=cancel}
+  check(!faults.length,faults.join(', '));
+  routeToggle.click();resize(390,780);explore.click();
  }
  if(mode==='test'){
+  // Context events are dispatched by the canvas itself. An idle player
+  // needs a frame both to paint the fallback and to resume WebGL.
+  const lost=new Event('webglcontextlost',{cancelable:true});
+  world.dispatchEvent(lost);
+  check(lost.defaultPrevented&&renderer===null&&world.hidden&&freeFrame,'WebGL loss');
+  stopControls();
+  world.dispatchEvent(new Event('webglcontextrestored'));
+  check(renderer===undefined&&freeFrame,'WebGL restoration');
+  stopControls();
   for(const n of [3,4,5]){
    level.value=n;level.onchange();check(player.scene.floor.n===n,'floor');
    const f=player.scene.floor;

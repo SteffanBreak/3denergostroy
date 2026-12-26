@@ -167,6 +167,17 @@ async function checks(){
    check(connected===(!exterior&&!isolated[n].includes(i)),'Lobby access '+name);
    if(open)N.open++;if(connected)N.connected++;
   }
+  // Opposed leaves overlap at the meeting edge. Only the two outside
+  // hinges have a jamb. The two central ends must stay walkable.
+  const paired={3:[[10,40],[15,41],[16,42]],4:[[5,6],[15,17],[16,46],[23,47],[24,48]],5:[[9,42],[13,43],[14,44]]};
+  N.doubleDoors=paired[n].length;
+  for(const pair of paired[n])for(const i of pair){
+   const [hinge,,edge]=f.arch.doors[i];
+   const planPost=p=>solids.some(s=>s.mat===palette.jamb&&inside(p,s.corners));
+   const walkPost=p=>scene.faces.some(s=>s.color==='#cfaf89'&&inside(p,s.points));
+   check(planPost(hinge)&&walkPost(hinge),'Missing hinge post '+n+'/'+i);
+   check(!planPost(edge)&&!walkPost(edge)&&free(edge),'Post in double doorway '+n+'/'+i);
+  }
   for(const seat of seats().filter(s=>s.floor===n&&s.profile.chair)){
    const outline=chairOutline(seat.x,seat.y,seat.angle,seat.profile);
    const shape=stationMesh(seat).filter(s=>s.chairOf===seat.id);
