@@ -167,7 +167,9 @@ window.addEventListener('message',async e=>{
   if(!downloads.includes('atlas.csv')||!downloads.includes('atlas-2.json'))throw Error('export controls');
   if(!document.querySelector('#preview svg'))throw Error('preview missing');
   document.querySelector('#preview button').click();document.getElementById('logout').click();
-  const f=document.querySelector('form');f.username.value='staff@example.invalid';f.password.value='test';f.requestSubmit();
+  const f=document.querySelector('form');
+  if(f.username.value||f.password.value||f.password.type!=='password'||f.querySelector('details').open)throw Error('login details visible after logout');
+  f.username.value='staff@example.invalid';f.password.value='test';f.requestSubmit();
   for(let i=0;i<100&&!document.getElementById('staff');i++)await new Promise(r=>setTimeout(r,40));
   const view=document.getElementById('staff'),q=view.querySelector('input');
   q.value='513';q.dispatchEvent(new Event('input'));view.querySelector('.way-list button').click();
@@ -189,11 +191,24 @@ window.addEventListener('message',async e=>{
 window.onload=async()=>{
  try{
   const f=document.querySelector('form'),reveal=document.getElementById('reveal'),reset=document.getElementById('resetPassword'),notice=document.getElementById('notice');
+  if(!f.querySelector('#capsLock')?.hidden)throw Error('caps lock notice before typing');
+  f.password.dispatchEvent(new KeyboardEvent('keydown',{key:'a',modifierCapsLock:true}));
+  if(f.querySelector('#capsLock').hidden)throw Error('caps lock indicator');
+  f.password.dispatchEvent(new Event('blur'));
+  if(!f.querySelector('#capsLock').hidden)throw Error('caps lock indicator remains');
+  f.username.value='wrong-format';f.password.value='example';f.requestSubmit();
+  if(!notice.textContent.includes('рабочую почту')||f.username.getAttribute('aria-invalid')!=='true')throw Error('bad username hint');
+  f.username.dispatchEvent(new Event('input',{bubbles:true}));
+  if(notice.textContent||f.username.hasAttribute('aria-invalid'))throw Error('stale validation');
+  f.username.value='offline@example.invalid';f.requestSubmit();
+  for(let i=0;i<80&&f.querySelector('[aria-busy=true]');i++)await new Promise(r=>setTimeout(r,25));
+  if(!notice.textContent.includes('соединение')||notice.textContent.includes('private-fragment'))throw Error('network message');
   reveal.click();if(f.password.type!=='text')throw Error('reveal');reveal.click();if(f.password.type!=='password')throw Error('hide password');
   f.username.value='admin';reset.click();if(!notice.textContent.includes('рабочую почту'))throw Error('shared password hint');
   f.username.value='staff@example.invalid';reset.click();
   for(let i=0;i<80&&reset.disabled;i++)await new Promise(r=>setTimeout(r,25));
   if(!notice.textContent.includes('придёт ссылка'))throw Error('reset mock');
+  f.querySelector('details').open=true;reveal.click();
   f.username.value='admin';f.password.value='test';f.requestSubmit();
  }catch(e){real('/result',{method:'POST',body:'FAIL '+e.message})}
 };
@@ -209,6 +224,7 @@ const server=http.createServer(async(req,res)=>{
  if(['/site.css','/directory.css'].includes(p))return send(pub(p.slice(1)),'text/css');
  if(p==='/project.json')return send({projectId:'demo',apiKey:'demo',ticketTemplate:'https://tickets.invalid/#/card/{id}'});
  if(p.includes('sendOobCode')){if(JSON.parse(body).requestType!=='PASSWORD_RESET')res.statusCode=400;return send({})}
+ if(p.includes('signInWithPassword')&&body.includes('offline@')){res.statusCode=503;return send({details:'private-fragment'})}
  if(p.includes('signInWithPassword'))return send(body.includes('staff@')?{localId:'staff',idToken:body.includes('bad-staff@')?'bad-staff':'staff'}:{localId:'admin',idToken:'test'});
  if(p.endsWith('/atlasUsers/staff'))return send({fields:{role:{stringValue:'employee'}}});
  if(p.endsWith('/directory')){

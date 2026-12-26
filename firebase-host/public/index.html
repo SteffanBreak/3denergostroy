@@ -1,14 +1,81 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Энергострой · Атлас офиса</title><link rel="stylesheet" href="/site.css"><link rel="stylesheet" href="/directory.css"></head>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Энергострой · Атлас офиса</title>
+  <link rel="stylesheet" href="/site.css">
+  <link rel="stylesheet" href="/directory.css">
+</head>
 <body>
-<main id="gate"><form id="login"><small>Энергострой</small><h1>Атлас офиса</h1>
-<label>Логин или рабочая почта<input name="username" required autocomplete="username" autocapitalize="none" spellcheck="false"></label>
-<label>Пароль<input name="password" type="password" required autocomplete="current-password"></label>
-<label class="reveal"><input type="checkbox" id="reveal">Показать пароль</label>
-<button type="submit">Войти</button><p id="notice" role="status"></p>
-<details class="access-help"><summary>Как получить доступ или восстановить пароль?</summary>
-<p>Для первого входа обратитесь в ИТ и подтвердите рабочую почту. Используйте пароль атласа. Доступные разделы определяются вашей ролью.</p>
-<p>Для личной учётной записи введите почту выше и запросите ссылку для смены пароля. По вопросам общих учётных записей обратитесь к администратору.</p>
-<button type="button" id="resetPassword">Запросить ссылку на почту</button></details></form></main>
-<section id="workspace" hidden><header><strong>Энергострой</strong><span id="role"></span><button id="logout">Выйти</button></header><iframe title="Интерактивная карта офиса" sandbox="allow-scripts allow-pointer-lock" allowfullscreen referrerpolicy="no-referrer"></iframe></section>
-<script type="module" src="/site.js"></script></body></html>
+  <main id="gate">
+    <div class="access-card">
+      <div class="access-intro">
+        <div class="company"><img alt="" width="34" height="36" src="data:image/webp;base64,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">Энергострой</div>
+        <h1>Атлас офиса</h1>
+        <p>Найдите кабинет или коллегу и посмотрите, как пройти от лифта.</p>
+        <svg class="access-art" viewBox="0 0 400 258" aria-hidden="true" focusable="false">
+          <defs>
+            <linearGradient id="level" x1="0" x2="1" y1="0" y2="1">
+              <stop stop-color="#fff"/><stop offset="1" stop-color="#c5dbff"/>
+            </linearGradient>
+            <linearGradient id="marker" x1=".2" x2="1" y1="0" y2="1">
+              <stop stop-color="#3787f6"/><stop offset="1" stop-color="#1045a6"/>
+            </linearGradient>
+            <g id="plate" stroke-linejoin="round" stroke-width="1.5">
+              <path d="M25 102 192 22 375 109 208 190Z" fill="url(#level)" stroke="#82ace6"/>
+              <path d="M25 102 208 190V198L25 110Z" fill="#9dbde5" stroke="#719ed2"/>
+              <path d="M208 190 375 109V117L208 198Z" fill="#709bdb" stroke="#6492d0"/>
+            </g>
+          </defs>
+          <g stroke="#91b5e3" stroke-width="1.2" stroke-dasharray="4 5" opacity=".8">
+            <path d="M4 175 357 6M44 241 395 73M4 66 354 234M57 7 397 170"/>
+          </g>
+          <use href="#plate" y="49" opacity=".52"/>
+          <use href="#plate" y="25" opacity=".81"/>
+          <use href="#plate"/>
+          <path d="M43 102 192 31 357 109 208 181Z" fill="white" stroke="#a2c2eb"/>
+          <path d="m43 102 61-29 46 22-61 29Zm84 40 56-27 56 26-55 28Zm112-88 61 29-52 25-61-29Z" fill="#d9eaff"/>
+          <g fill="none" stroke="#7ea9df" stroke-width="4" stroke-linejoin="round">
+            <path d="M43 102 192 31 357 109 208 181 43 102ZM105 73l45 22-22 10m-16 8-23 11m38 18 27-13m14-7 15-7 56 26-55 28M239 54l-52 25 19 9m17 8 25 12 52-25m-47 76 41-20 21-10"/>
+          </g>
+          <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m97 99 42 21 41-20 73 35 50-24" stroke="white" stroke-width="10"/>
+            <path d="m97 99 42 21 41-20 73 35 50-24" stroke="#008b7b" stroke-width="4.5"/>
+          </g>
+          <circle cx="97" cy="99" r="7" fill="#008b7b" stroke="white" stroke-width="3"/>
+          <ellipse cx="303" cy="111" rx="18" ry="7" fill="#2467cf" opacity=".18"/>
+          <path d="M303 111C294 102 273 78 273 60a30 30 0 1 1 60 0c0 18-21 42-30 51Z" fill="url(#marker)" stroke="white" stroke-width="2.5"/>
+          <circle cx="303" cy="60" r="11" fill="white"/>
+        </svg>
+      </div>
+      <form id="login" aria-labelledby="login-title">
+        <h2 id="login-title">Вход</h2>
+        <label>Рабочая почта или логин
+          <input name="username" required autocomplete="username" autocapitalize="none" spellcheck="false" aria-describedby="notice">
+        </label>
+        <label>Пароль от атласа
+          <input name="password" type="password" required autocomplete="current-password" aria-describedby="capsLock notice">
+        </label>
+        <div class="password-options">
+          <label class="reveal"><input type="checkbox" id="reveal">Показать пароль</label>
+          <span id="capsLock" role="status" hidden>Включён Caps Lock</span>
+        </div>
+        <button type="submit">Войти</button>
+        <p id="notice" role="status" aria-atomic="true"></p>
+        <details class="access-help">
+          <summary>Как получить доступ или сменить пароль?</summary>
+          <p>Для первого входа обратитесь в ИТ и подтвердите рабочую почту.</p>
+          <p>Чтобы сменить личный пароль, укажите почту в поле входа и запросите ссылку. Пароль общей учётной записи меняет администратор.</p>
+          <button type="button" id="resetPassword">Запросить ссылку на почту</button>
+        </details>
+      </form>
+    </div>
+  </main>
+  <section id="workspace" hidden>
+    <header><strong>Энергострой</strong><span id="role"></span><button id="logout">Выйти</button></header>
+    <iframe title="Интерактивная карта офиса" sandbox="allow-scripts allow-pointer-lock" allowfullscreen referrerpolicy="no-referrer"></iframe>
+  </section>
+  <script type="module" src="/site.js"></script>
+</body>
+</html>
