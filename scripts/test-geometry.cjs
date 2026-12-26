@@ -121,9 +121,14 @@ async function checks(){
    const x=(c[0]-a[0])/length,y=(c[1]-a[1])/length;
    const exterior=outside[n].includes(i),tip=shown?openDoorTip(d):a;
    N.doors++;
-   if(!ink(a,pdf,0)){
+   const [pa,pt,pc]=raw.arch.doors[i];
+   if(name==='5-d39'){
+    check(distance(a,pc)<1e-6&&distance(c,pa)<1e-6&&tip[1]>a[1]&&pt[1]>a[1],'505 door 40 must hinge on the right from the hall (6345)');
+    check(distance(pdf,[pa[0]+pc[0]-pt[0],pt[1]])<1e-6,'505 door 40 mirrored tip');
+   }else check(distance(a,pa)<1e-6&&distance(c,pc)<1e-6&&distance(pdf,pt)<1e-6,'Unexpected door change '+name);
+   if(!ink(pa,pt,0)){
     N.offsetSymbols.push(i);
-    check(ink(a,pdf,.12),'Drawing door '+name);
+    check(ink(pa,pt,.12),'Drawing door '+name);
    }
    check(distance(a,pdf)>0&&length>.3&&length<1.5,'Opening width '+name);
    if(name==='5-d35')check(a[1]>c[1]&&tip[0]<a[0],'East-facing 512 doorway hinge or swing changed');
