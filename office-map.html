@@ -2491,7 +2491,7 @@ function renderInspector(){
   const o=selectedObject(),seat=o?.kind==='seat',outlet=movableOutlet(o);
   const panel=el('.inspector'),visible=editing||seat||outlet||o?.kind==='printer'||o?.kind==='room'||o?.kind==='door';
   if(!visible){root.classList.remove('folded');reopen.hidden=true}
-  el('.workarea').classList.toggle('with-panel',!!visible);panel.hidden=!visible;
+  el('.workarea').classList.toggle('with-panel',!!visible);panel.hidden=!visible;syncPanelFocus();
   if(!visible)return;
   if(lastObject!==o?.id){
     lastObject=o?.id;selectedUnit=0;panel.scrollTop=0;
@@ -2875,7 +2875,7 @@ function startEditing(){
   if(!state.floor)changeFloor(5);
   baseline=JSON.stringify(snapshotLayout(committed.rev));
   state.quietPorts=true;state.marks=false;status('');update();updateEditHistoryUI();
-  if(matchMedia('(max-width:700px)').matches&&!selectedObject())foldPanel();
+  if(phoneScreen.matches&&!selectedObject())foldPanel();
 }
 el('[data-edit=cancel]').onclick=()=>{
   if(!editing)return;
@@ -6014,10 +6014,16 @@ function showCamera(open){
 }
 document.addEventListener('pointerdown',e=>{if(!cameraList.hidden&&!dock.contains(e.target))showCamera(false)});
 dock.addEventListener('focusout',e=>{if(e.relatedTarget&&!dock.contains(e.relatedTarget))showCamera(false)});
-const reopen=icon(action('',()=>{root.classList.remove('folded');reopen.hidden=true;el('.panelhead button')?.focus({preventScroll:true})}),'menu','Карточка',true);
+const reopen=icon(action('',()=>{root.classList.remove('folded');reopen.hidden=true;syncPanelFocus();el('.panelhead button')?.focus({preventScroll:true})}),'menu','Карточка',true);
 reopen.classList.add('details-toggle');reopen.hidden=true;stage.append(reopen);
 for(const panel of root.querySelectorAll('.head,.nav,.inspector,.modes,.tools,.quick,.caption,.hint,.route-bar,.edit-actions,.survey-note,.status,.details-toggle,.desk-return'))panel.classList.add('macos-glass');
-function foldPanel(){root.classList.add('folded');reopen.hidden=false}
+function syncPanelFocus(){
+ // Only the phone inspector covers the entire work area. Keep the separate
+ // search and save controls above it available to keyboard users.
+ const covered=phoneScreen.matches&&!el('.inspector').hidden&&!root.classList.contains('folded');
+ nav.inert=covered;el('.scene-column').inert=covered;
+}
+function foldPanel(){root.classList.add('folded');reopen.hidden=false;syncPanelFocus()}
 function roomInfo(panel,o){
  const desks=seats().filter(s=>s.room===o.id),pcs=hosts.filter(h=>hostRoom(h)===o);
  const facts=dom('dl',null,'seat-summary');
@@ -8490,7 +8496,7 @@ function openDrawingCheck(initial=selectedObject(),questionId=''){
  dialog.addEventListener('close',()=>{generation++;clearPhoto()});
  let reviewer='';
  function showFinding(q){
-  finding.replaceChildren();finding.hidden=!q;
+  dialog.applyDraft=null;finding.replaceChildren();finding.hidden=!q;
   if(!q){
    const related=relatedDrawingIssues(object.value);
    if(!related.length)return;
@@ -8552,6 +8558,11 @@ function openDrawingCheck(initial=selectedObject(),questionId=''){
     summary();
    };
    who.oninput=date.oninput=notes.oninput=outcome.oninput=change;
+   dialog.applyDraft=()=>{
+    if(incomplete){incomplete.focus();return}
+    message.textContent='Запись остаётся в черновике. Закройте сверку и сохраните карту.';
+    message.scrollIntoView({block:'nearest'});
+   };
   }else{
    const text=[labels[saved.status],saved.by,saved.date,saved.note].filter(Boolean).join(' · ');
    finding.append(dom('p',text));
@@ -8797,6 +8808,7 @@ roomTour.setAttribute('aria-label','Выбрать кабинет или под�
 nav.setAttribute('aria-label','Этажи и инструменты');
 const navToggle=navHead.querySelector('button');
 const phoneScreen=matchMedia('(max-width:700px)');
+phoneScreen.addEventListener('change',syncPanelFocus);
 const editingBar=el('.edit-actions');
 const expandTools=action('Инструменты',()=>{
  const open=editingBar.classList.toggle('show-edit-tools');

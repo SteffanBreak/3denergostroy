@@ -203,8 +203,11 @@ async function runInterface(role,shot){
   el('[data-edit=start]').click();await tick();
   check(!visible(el('.inspector')),'empty object list covers the editor');
   fits(navToggle,'menu in edit mode');fits(reopen,'object list toggle');
-  reopen.click();check(visible(el('.inspector')),'could not reopen empty list');
-  el('.panelhead .jump').click();endEdit();update();
+  reopen.click();await tick();check(visible(el('.inspector')),'could not reopen empty list');
+  check(nav.inert&&el('.scene-column').inert,'keyboard lands on controls behind mobile panel');
+  el('.panelhead .jump').click();await tick();
+  check(!nav.inert&&!el('.scene-column').inert&&document.activeElement===reopen,'focus not restored on return to map');
+  endEdit();update();
  }
  openDrawingCheck(null,'4-green-405');
  const drawing=el('.drawing-check[open]'),input=k=>drawing.querySelector('[data-check="'+k+'"]');
@@ -220,6 +223,12 @@ async function runInterface(role,shot){
  }else{
   check(editing&&drawing.open&&input('object').value==='4-green-405'&&input('reviewer')===document.activeElement,'edit finding in context');
   check(!dirty&&!editUndo.length,'starting field review changed the draft');
+  const notes=input('finding');
+  notes.focus();notes.scrollIntoView({block:'center'});
+  key(notes,'s',{code:'KeyS',ctrlKey:true});await tick();
+  check(document.activeElement===notes&&!drawing.querySelector('.save-guidance'),'shortcut displaced the field note');
+  check(drawing.querySelector('.drawing-finding [role=status]').textContent.includes('черновик'),'missing save feedback at field');
+  fits(notes,'finding after save shortcut');
  }
 }
 function trial(cases){
