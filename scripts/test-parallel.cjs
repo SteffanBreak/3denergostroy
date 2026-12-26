@@ -1,0 +1,301 @@
+/**
+ * Проверка переездов в 3denergostroy
+ *
+ * node scripts/test-parallel.cjs /путь/к/3denergostroy
+ * Из корня репозитория аргумент можно опустить. Проверено с Node 22 и Chrome.
+ * Для другого расположения Chrome / Chromium задайте переменную ATLAS_BROWSER.
+ *
+ * Четыре проверки. В каждом S сохраняет тестовый набор через интерфейс.
+ * A и B готовят переезды до первого сохранения. Затем A и B по очереди
+ * сохраняют, а чистый профиль C заново загружает карту. Все имена условные.
+ * Используются обработчики карты и код сайта с диска, без правок в репозитории.
+ * Вместо облака здесь локальное хранилище в памяти и сервер на 127.0.0.1.
+ * Учётные записи, ключи и сторонние модули не нужны. Проверка не заменяет
+ * отдельный тест правил Firestore в эмуляторе.
+ *
+ * Код завершения 0 — все проверки пройдены. 1 — нарушено ожидаемое поведение.
+ * 2 — проверка не завершилась (например, изменились элементы интерфейса).
+ */
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const http = require('node:http');
+const os = require('node:os');
+const {spawn} = require('node:child_process');
+const zlib = require('node:zlib');
+const assert = require('node:assert/strict');
+const usage='node scripts/test-parallel.cjs [путь к локальной папке 3denergostroy]';
+if (process.argv.includes('--help')) {
+  console.log(usage+'\nПроверяет переезды в двух профилях Chrome без доступа к рабочей базе.');
+  process.exit(0);
+}
+const repo = path.resolve(process.argv[2] || '.');
+function stop(message) {
+  console.error(message+'\n'+usage);
+  process.exit(2);
+}
+for(const file of ['office-map.html','firebase-host/public/index.html','firebase-host/public/site.js']){
+  if(!fs.existsSync(path.join(repo,file)))stop('В указанной папке не найден файл '+file);
+}
+const read = file => fs.readFileSync(path.join(repo,file),'utf8');
+const app = file => read('firebase-host/public/'+file);
+const atlas = read('office-map.html');
+const anchor='new ResizeObserver(draw).observe(canvas);update();';
+if(atlas.split(anchor).length!==2)stop('Точка запуска изменилась. Сверьте scripts/test-host.cjs.');
+const chrome = process.env.ATLAS_BROWSER || ([
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/Applications/Chromium.app/Contents/MacOS/Chromium',
+  '/usr/bin/google-chrome','/usr/bin/chromium','/usr/bin/chromium-browser',
+  ...[process.env.ProgramFiles,process.env['ProgramFiles(x86)'],process.env.LOCALAPPDATA]
+    .filter(Boolean).map(base=>path.join(base,'Google','Chrome','Application','chrome.exe'))
+].find(p=>fs.existsSync(p)));
+if(!chrome || !fs.existsSync(chrome))stop('Задайте ATLAS_BROWSER с путём к Chrome/Chromium.');
+function seedFor(scenario){
+  return {
+    rev:3, rows:[], stock:[],
+    profiles:Object.fromEntries(['513-01','513-02','513-03','513-04'].map((id,i)=>{
+      const n=i===0?1:i===3?2:0;
+      return [id,{
+        uid:'test-desk-'+i,employee:n?'Тест '+n:'',employeeCode:n&&scenario!=='no-code'?'TEST-00'+n:'',
+        width:1.48,depth:.74,height:.76,chair:true,finish:'pale',
+        devices:n?[{id:1,uid:'test-screen-'+n,type:'monitor',u:0,v:-.12,turn:0,asset:'TEST-0'+n}]:[]
+      }];
+    }))
+  };
+}
+// Эту функцию запускает только локальная копия карты в памяти браузера.
+function simulate(client,scenario) {
+  const send = data=>parent.postMessage({probe:data},hosted.origin);
+  const hard = (v,msg)=>{if(!v)throw Error(msg)};
+  const withEquipment=scenario==='independent'||scenario==='same';
+  const summary=()=>{
+    const places=seats(),rows=inventoryList();
+    // В случае без табельного номера отслеживаем имя лишь внутри тестового набора.
+    const byPerson=n=>places.filter(s=>scenario==='no-code'
+      ? s.profile.employee===(n===1?'Тестовый сотрудник':'Тест 2')
+      : s.profile.employeeCode==='TEST-00'+n).map(s=>s.id).sort();
+    const byMonitor=n=>rows.filter(r=>r.values[16]==='test-screen-'+n).map(r=>r.o.id).sort();
+    return {rev:committed.rev, person1:byPerson(1),monitor1:byMonitor(1),
+      person2:byPerson(2),monitor2:byMonitor(2),editing,dirty,status:el('.status').textContent};
+  };
+  const guard=fn=>async e=>{try{await fn(e)}catch(err){send({error:err.message})}};
+  guard(async()=>{
+    await new Promise(r=>setTimeout(r,5));
+    if(client==='S'){
+      el('[data-edit=start]').click();
+      choose(siteById.get('513-01'),true);
+      const input=el('[data-record=employee]');
+      input.value='Тестовый сотрудник';
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+      if(scenario!=='no-code'){
+        // A different name deliberately resets the old employee's identifier.
+        const code=el('[data-record=employeeCode]');
+        hard(code&&!code.value,'Прежний табельный номер остался у нового сотрудника');
+        code.value='TEST-001';code.dispatchEvent(new Event('input',{bubbles:true}));
+      }
+      await new Promise(r=>setTimeout(r,25));
+      el('[data-edit=commit]').click();
+      for(let i=0; i<500&&root.inert; ++i)await new Promise(r=>setTimeout(r,30));
+      hard(!editing&&committed.rev===4,'Сбой штатного сохранения начальных данных');
+      send({done:summary()});return;
+    }
+    if(client==='C'){send({done:summary()});return}
+    hard(committed.rev===4,'У редактора другая базовая версия');
+    el('[data-edit=start]').click();
+    hard(editing,'Не открыт редактор');
+    const other=scenario==='independent' && client==='B';
+    const src=siteById.get(other?'513-04':'513-01'),dest=client==='A'?'513-02':'513-03';
+    choose(src,true);
+    const click=(group,title)=>{
+      const b=[...group.querySelectorAll('button')].find(x=>x.textContent.trim()===title);
+      hard(b&&!b.disabled,'Нет действия «'+title+'»');b.click();
+    };
+    click(el('.inspector'),'Переселить сотрудника');
+    const dialog=root.querySelector('dialog.employee-move[open]');
+    hard(dialog,'Нет окна переезда');
+    const target=[...dialog.querySelectorAll('select')].at(-1);
+    target.value=dest;target.dispatchEvent(new Event('change',{bubbles:true}));
+    hard(target.value===dest,'Место назначения недоступно');
+    const checkbox=dialog.querySelector('input[type=checkbox]');
+    hard(checkbox,'Нет выбора монитора');
+    if(checkbox.checked!==withEquipment)checkbox.click();
+    click(dialog,'Перенести сотрудника');
+    hard(confirmBox.open,'Нет подтверждения');
+    accept.click();
+    await new Promise(r=>setTimeout(r,25));
+    const before=summary();
+    const n=other?'2':'1';
+    hard(before['person'+n].join()===dest,'Не удалось подготовить переезд сотрудника');
+    hard(before['monitor'+n].join()===(withEquipment?dest:src.id),'Ошибка в выборе монитора');
+    window.addEventListener('message',guard(async e=>{
+      if(e.source!==parent||e.data?.step!=='save')return;
+      el('[data-edit=commit]').click();
+      for(let i=0; i<500&&root.inert; ++i)await new Promise(r=>setTimeout(r,30));
+      hard(!root.inert,'Сохранение не завершилось');
+      send({done:summary()});
+    }));
+    send({ready:before});
+  })();
+}
+function transport(client) {
+  const loopback=window.fetch.bind(window);
+  const local='/test/'+client+'/';
+  window.fetch=(url,options={})=>{
+    const u=new URL(url,location.href);
+    if(u.origin===location.origin)return loopback(u,options);
+    if(!['identitytoolkit.googleapis.com','firestore.googleapis.com'].includes(u.hostname))
+      throw Error('Во время проверки запрещены внешние запросы');
+    return loopback(local+'api'+u.pathname,options);
+  };
+  window.addEventListener('message',async e=>{
+    const target=document.querySelector('iframe');
+    if(!e.data?.probe||target.contentWindow!==e.source)return;
+    const r=await loopback(local+'result',{method:'POST',body:JSON.stringify(e.data.probe)});
+    if(await r.text()==='save')target.contentWindow.postMessage({step:'save'},'*');
+  });
+  window.onload=()=>{
+    const f=document.querySelector('form');
+    f.username.value='admin';f.password.value='local-sample';f.requestSubmit();
+    setTimeout(()=>{const n=document.getElementById('notice');if(n?.textContent)loopback(local+'result',{method:'POST',body:JSON.stringify({error:n.textContent})})},5500)
+  };
+}
+const prefix='projects/demo-atlas/databases/(default)/documents/atlas/layout';
+const envelope=(data,rev)=>({name:prefix,updateTime:'2026-01-01T00:00:0'+rev+'Z',fields:{rev:{integerValue:String(rev)},json:{stringValue:JSON.stringify(data)}}});
+// Проверяем условия записи и сохранность архива, имитируя только нужные запросы.
+function localStorageMock(scenario){
+  const seed=seedFor(scenario);
+  let current=envelope(seed,seed.rev);
+  const history = new Map();
+  const mockDB=async(client,p,method,body)=>{
+    if(p.endsWith('/layout'))return [200,current];
+    if(p.includes('/layout/history/')){
+      const h=history.get(p.split('/').pop());return h?[200,h]:[404,{}];
+    }
+    if(p.endsWith('/documents:commit')&&method==='POST'){
+      const [archive,save]=JSON.parse(body).writes;
+      const rev=Number(current.fields.rev.integerValue);
+      assert.equal(archive.update.name,prefix+'/history/'+rev);
+      assert.equal(save.update.name,prefix);
+      assert.equal(save.currentDocument.updateTime,current.updateTime);
+      assert.equal(archive.currentDocument.exists,false);
+      assert.equal(archive.update.fields.json.stringValue,current.fields.json.stringValue);
+      assert.equal(Number(save.update.fields.rev.integerValue),rev+1);
+      assert(!history.has(String(rev)));
+      history.set(String(rev),{...archive.update,fields:{...archive.update.fields,savedAt:{timestampValue:current.updateTime}}});
+      current=envelope(JSON.parse(save.update.fields.json.stringValue),rev+1);
+      return [200,{}];
+    }
+    return [404,{}];
+  };
+  return mockDB;
+}
+async function runScenario(scenario,db=localStorageMock(scenario)){
+  const withEquipment=scenario==='independent'||scenario==='same';
+  const work=fs.mkdtempSync(path.join(os.tmpdir(),'atlas-pair-'));
+  const procs=[],exits=[],ready={},reports={};
+  let finish,fail,stopping=false;
+  const end=new Promise((resolve,reject)=>{finish=resolve;fail=reject});
+  const timer=setTimeout(()=>fail(Error('Локальная проверка не уложилась в 60 с.')),60000);
+  function launch(client){
+    const url='http://127.0.0.1:'+server.address().port+'/session/'+client;
+    const args=['--headless=new','--disable-background-networking','--disable-gpu','--no-first-run','--no-default-browser-check','--user-data-dir='+path.join(work,client),url];
+    const p=spawn(chrome,args,{windowsHide:true,stdio:'ignore'});
+    procs.push(p);
+    p.on('error',fail);
+    exits.push(new Promise(res=>p.on('close',code=>{res();if(!stopping&&!reports[client])fail(Error('Chrome '+client+' завершился, код '+code))})));
+  }
+  const server=http.createServer(async(req,res)=>{
+    try{
+      const p=req.url.split('?')[0];
+      let body='';for await(const chunk of req)body+=chunk;
+      function send(x,type='application/json',status=200){
+        res.writeHead(status,{'Content-Type':type+';charset=utf-8','Cache-Control':'no-store'});
+        res.end(type==='application/json'?JSON.stringify(x):x);
+      }
+      if(p.startsWith('/session/')){
+        const id=p.split('/').pop();assert(['S','A','B','C'].includes(id));
+        const boot='<script>('+transport.toString()+')('+JSON.stringify(id)+')</script>';
+        res.setHeader('Content-Security-Policy',"default-src 'none'; connect-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src data: blob:; frame-src 'self' about:; form-action 'none'");
+        return send(app('index.html').replace('</head>',boot+'</head>'),'text/html');
+      }
+      if(['/site.js','/layout.mjs','/directory.mjs'].includes(p))return send(app(p.slice(1)),'text/javascript');
+      if(['/site.css','/directory.css'].includes(p))return send(app(p.slice(1)),'text/css');
+      if(p==='/project.json')return send({projectId:'demo-atlas',apiKey:'demo'});
+      const test=p.match(/^\/test\/([SABC])\/(result|api)(.*)$/);
+      if(!test)return send({},'application/json',404);
+      const [,id,op,part]=test;
+      if(op==='result'){
+        const report=JSON.parse(body);
+        if(report.error)throw Error(id+' · '+report.error);
+        if(report.ready){
+          ready[id]=res;
+          assert.equal(report.ready.rev,4);
+          if(ready.A&&ready.B)ready.A.end('save');
+        }else{
+          reports[id]=report.done;
+          res.end('ok');
+          if(id==='S'){launch('A');launch('B')}
+          if(id==='A'){assert.equal(report.done.rev,5);ready.B.end('save')}
+          if(id==='B')launch('C');
+          if(id==='C')finish(reports);
+        }
+        return;
+      }
+      if(part.endsWith('signInWithPassword'))return send({localId:id,idToken:'local-'+id});
+      if(part.endsWith('/model')){
+        const injected=atlas.replace(anchor,()=>anchor+';('+simulate.toString()+')('+JSON.stringify(id)+','+JSON.stringify(scenario)+');');
+        return send({fields:{gzip:{bytesValue:zlib.gzipSync(injected).toString('base64')}},updateTime:'2026-01-01T00:00:00Z'});
+      }
+      const [code,data]=await db(id,part,req.method,body);return send(data,'application/json',code);
+    }catch(e){if(!res.headersSent)res.writeHead(500);res.end('error');fail(e)}
+  });
+  try{
+    server.on('error',fail);
+    server.listen(0,'127.0.0.1',()=>launch('S'));
+    const r=await end;
+    assert.deepEqual(r.A.person1,['513-02'],'Первый редактор не перенёс сотрудника');
+    assert.deepEqual(r.A.monitor1,[withEquipment?'513-02':'513-01'],'Неожиданное место монитора после первого сохранения');
+    const independent=scenario==='independent';
+    const expected={
+      person1:'513-02',monitor1:withEquipment?'513-02':'513-01',
+      person2:independent?'513-03':'513-04',monitor2:independent?'513-03':'513-04'
+    };
+    const names={person1:'Сотрудник 1',monitor1:'Монитор 1',person2:'Сотрудник 2',monitor2:'Монитор 2'};
+    const problems=[];
+    for(const [k,desk] of Object.entries(expected)){
+      if(r.C[k].join()!==desk)problems.push(names[k]+' — ожидалось '+desk+', получено '+(r.C[k].join(', ')||'нет записи'));
+    }
+    if(independent){
+      if(r.B.editing||r.B.dirty||r.C.rev!==6)problems.push('Должны сохраниться обе независимые правки');
+    }else{
+      if(r.C.rev!==5)problems.push('Ожидалась только версия 5, получена '+r.C.rev);
+      if(!r.B.editing||!r.B.dirty||r.B.person1.join()!=='513-03'||r.B.monitor1.join()!==(withEquipment?'513-03':'513-01'))problems.push('У второго редактора нет открытого черновика с его переездом');
+    }
+    console.log('  A — '+r.A.status+'\n  B — '+r.B.status);
+    console.log('  После повторного входа — версия '+r.C.rev);
+    if(problems.length){
+      console.log('  ОШИБКА\n    '+problems.join('\n    '));
+      process.exitCode=1;
+    }else console.log(independent?'  ОК — оба переезда сохранены':'  ОК — сохранился один переезд, второй остался в черновике');
+    return r;
+  }finally{
+    clearTimeout(timer);stopping=true;
+    for(const p of procs)if(p.exitCode===null)p.kill();
+    server.close();server.closeAllConnections();
+    await Promise.all(exits);
+    fs.rmSync(work,{recursive:true,force:true,maxRetries:5,retryDelay:180});
+  }
+}
+async function main(){
+  const tests=[
+    ['independent','Разные сотрудники с мониторами переезжают с двух разных мест'],
+    ['same','Два администратора переносят одного сотрудника и его монитор на разные места'],
+    ['person','Два администратора переносят одного сотрудника без техники на разные места'],
+    ['no-code','Тот же конфликт без техники и без табельного номера']
+  ];
+  for(const [key,name] of tests){
+    console.log('\n'+name);
+    await runScenario(key);
+  }
+}
+if(require.main===module)main().catch(e=>{console.error('Проверка прервана.',e);process.exitCode=2});
