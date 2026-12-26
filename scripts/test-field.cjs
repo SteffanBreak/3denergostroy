@@ -35,6 +35,26 @@ function inspect(){
  check(green===7&&count>=20,'field coverage '+green+' / '+count);
  set(get('floor'),3);set(get('object'),'3-m122');
  check(dialog().textContent.includes('8-07,08'),'unsigned label in 303');
+ // Changing the type on a known object must not jump to the first question
+ // on that floor. The user may also choose another related question.
+ const selectSource=(type,id)=>{
+  set(get('floor'),id[0]);set(get('kind'),type);set(get('object'),id);
+  check(get('object').value===id,'source missing '+id);
+ };
+ const links=()=>[...dialog().querySelectorAll('[data-question]')];
+ for(const [type,id,question] of [['door','5-d39','5-d39'],['room','3-r17','3-r24'],
+   ['door','3-d14','3-r5'],['door','5-d35','5-r23'],['room','4-r6','4-green-405'],
+   ['room','3-r25','3-m71'],['outlet','513-Б3','5-r5'],['outlet','5-m49','5-m41'],
+   ['outlet','3-m132','3-m130'],['outlet','3-m70','3-m71']]){
+  selectSource(type,id);
+  check(links().some(link=>link.dataset.question===question),'no question link '+id);
+  set(get('kind'),'field');check(get('object').value===question,'unrelated question on '+id);
+ }
+ selectSource('room','5-r5');
+ check(links().length===2,'513 and separate space must remain distinct');
+ links().find(link=>link.dataset.question==='5-m41')?.click();
+ check(get('kind').value==='field'&&get('object').value==='5-m41'&&!links().length,'choose adjacent room question');
+ selectSource('room','3-r2');check(!links().length,'unrelated source has question');
  dialog().close();
  check(JSON.stringify(base)===JSON.stringify(snapshotLayout(1)),'review changed inventory');
  startEditing();start();set(get('floor'),4);set(get('object'),'4-green-405');

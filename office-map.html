@@ -8076,6 +8076,35 @@ const drawingIssues=[
  {id:'5-r5',title:'513 · пять блоков обследования',ask:'На снимках только вход. Сопоставьте Б1…Б5 с шестью парами на плане. Запишите полные номера и число гнёзд. Близость не доказывает совпадение.',also:['513-Б1','513-Б2','513-Б3','513-Б4','513-Б5']},
  {id:'5-m41',title:'За перегородкой 513 · номер и PP',ask:'Уточните номер помещения с отдельным входом. Проверьте PP11.5.6 и PP11.3.4, число гнёзд и восемь подписанных разъёмов рядом. Сохраните точки и запятые.',also:['5-m42','5-m49','5-m50','5-m39','5-m40']}
 ];
+// Nearby doors, rooms and printed symbols give access to the question.
+// No inventory entries or room assignments are inferred from these links.
+const drawingLandmarks={
+ '3-r5':['3-d5','3-d6','3-d9','3-d14'],
+ '3-m122':['3-r3'],
+ '3-m71':['3-r25','3-r26','3-d38','3-d39'],
+ '3-r24':['3-d32','3-d36'],
+ '4-m0':['4-r22','4-r26'],
+ '4-d40':['4-r29','4-m8','4-m17','4-m21'],
+ '4-green-405':['4-r6'],
+ '4-green-400':['4-r0'],
+ '4-green-408':['4-r8','4-r11'],
+ '4-green-417':['4-r14'],
+ '4-green-401':['4-r4'],
+ '4-green-412':['4-r26'],
+ '4-green-415':['4-r29'],
+ '5-m61':['5-r0'],
+ '5-d39':['5-r6'],
+ '5-d10':['5-r6','5-r11'],
+ '5-m58':['5-r26'],
+ '5-m29':['5-r25'],
+ '5-r23':['5-d35','5-d38'],
+ '5-m23':['5-r23'],
+ '5-r5':['5-d5','5-m43','5-m44','5-m45','5-m46','5-m47','5-m48'],
+ '5-m41':['5-r5','5-d11']
+};
+function relatedDrawingIssues(id){
+ return drawingIssues.filter(q=>q.id===id||q.also?.includes(id)||drawingLandmarks[q.id]?.includes(id));
+}
 function drawingPixel(f,[x,y]){
  const [l,t,r,b]=f.bounds;
  return [l+x*(r-l)/(f.n===3?2437:2436),t+y*(b-t)/(f.n===3?2095:2096)];
@@ -8223,7 +8252,19 @@ function openDrawingCheck(initial=selectedObject(),questionId=''){
  let reviewer='';
  function showFinding(q){
   finding.replaceChildren();finding.hidden=!q;
-  if(!q)return;
+  if(!q){
+   const related=relatedDrawingIssues(object.value);
+   if(!related.length)return;
+   finding.hidden=false;
+   finding.append(dom('small','Проверка на месте'));
+   for(const issue of related){
+    const link=action(drawingOption(issue),()=>{
+     kind.value='field';fill(issue.id);dialog.scrollTop=0;object.focus({preventScroll:true});
+    },'drawing-link');
+    link.dataset.question=issue.id;finding.append(link);
+   }
+   return;
+  }
   const saved=drawingFinding(q.id),key='drawing:'+q.id;
   const labels={pending:'Не проверено',issue:'Есть расхождение',checked:'Проверено'};
   const count=dom('small'),message=dom('small');
@@ -8361,7 +8402,12 @@ function openDrawingCheck(initial=selectedObject(),questionId=''){
   render(preservePhoto);
  }
  dialog.refreshLayout=()=>fill(object.value,true);
- object.onchange=()=>render();kind.onchange=floor.onchange=()=>fill();
+ object.onchange=()=>render();floor.onchange=()=>fill();
+ kind.onchange=()=>{
+  const items=kind.value==='field'?relatedDrawingIssues(object.value):[];
+  const best=items.find(q=>q.id===object.value)||items.find(q=>drawingFinding(q.id).status!=='checked')||items[0];
+  fill(best?.id);
+ };
  fill(questionId||origin?.id);
 }
 function unresolvedSurveys(){
@@ -8761,6 +8807,7 @@ toolsStyle.textContent+=`
  & .drawing-photo small:empty{display:none}
  & .drawing-finding:not([hidden]){display:grid;gap:6px}
  & .drawing-finding small{color:var(--soft);overflow-wrap:anywhere}
+ & .drawing-finding .drawing-link{text-align:left;justify-content:flex-start;white-space:normal;line-height:1.3;color:var(--accent);min-height:44px}
  & .finding-progress{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
  & .finding-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,142px),1fr));gap:8px}
  & .drawing-finding label.stack{margin:0;font-size:.92em;min-width:0}
