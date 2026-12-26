@@ -136,6 +136,44 @@ function run(mode){
  check(!tour.querySelector('.walk-avatar'),'old picker');
  if(mode==='gpu'||sceneRoom)check(!world.hidden,'WebGL renderer unavailable');
  if(sceneRoom){check(!stairHint.hidden&&stairHint.textContent.includes(sceneRoom),'WebGL room number');check(!player.third&&player.scene.floor.n===Number(sceneRoom[0]),'room walk in first person');showExplore();return}
+ if(mode==='test'||mode==='mobile'){
+  // Space activates the focused button. Jumping belongs to the scene.
+  const press=(target,key,code,mods={})=>target.dispatchEvent(new KeyboardEvent('keydown',{key,code,bubbles:true,cancelable:true,...mods}));
+  check(tour.querySelector('.walk-help').getBoundingClientRect().width>0,'no first-walk gesture hint');
+  cameraButton.focus();
+  check(press(cameraButton,' ','Space')&&!held.has('Space')&&!player.jumpQueued,'camera button stole Space for jump');
+  check(press(cameraButton,'v','KeyV',{ctrlKey:true})&&!player.third,'browser shortcut changed camera');
+  screen.focus();
+  check(!press(screen,' ','Space')&&held.has('Space')&&player.jumpQueued,'scene Space');
+  stopControls();
+  const requestLock=screen.requestPointerLock,angle=player.angle;
+  let locks=0;
+  try{
+   screen.requestPointerLock=()=>{locks++};
+   screen.onpointerdown({pointerType:'mouse',button:0,pointerId:71,clientX:40,clientY:50});
+   screen.onpointermove({pointerId:71,clientX:62,clientY:50});
+   check(!locks&&player.angle!==angle,'ordinary drag should look without locking the cursor');
+  }finally{screen.requestPointerLock=requestLock;stopControls()}
+  const exitLock=document.exitPointerLock;
+  let released=false;
+  try{
+   Object.defineProperty(document,'pointerLockElement',{value:screen,configurable:true});
+   document.exitPointerLock=()=>{released=true};
+   check(!press(screen,'Escape','Escape')&&released&&tour.open,'Escape closed walk with locked cursor');
+  }finally{delete document.pointerLockElement;document.exitPointerLock=exitLock}
+  const guide=el('.walk-guide');
+  press(screen,'w','KeyW');
+  check(held.has('KeyW')&&!press(screen,'F1','F1')&&guide?.open&&!held.size&&!freeFrame,'F1 did not pause movement');
+  check(guide.textContent.includes(matchMedia('(pointer:coarse)').matches?'круг':'WASD'),'guide input methods');
+  guide.querySelector('.walk-resume').click();
+  check(tour.open&&!guide.open&&document.activeElement===screen,'resume exploration');
+  const f=player.scene.floor;
+  enterFloor(f,{...liftLobby(f),floor:f.n});
+  check(!press(screen,'e','KeyE')&&!liftMenu.hidden&&document.activeElement===liftMenu.firstElementChild,'lift focus');
+  check(!press(document.activeElement,'Escape','Escape')&&liftMenu.hidden&&tour.open&&document.activeElement===screen,'Escape left the lift and walk');
+  openLift();
+  check(!tour.dispatchEvent(new Event('cancel',{cancelable:true}))&&liftMenu.hidden&&tour.open,'mobile back in lift');
+ }
  if(mode==='mobile'){
   check(innerWidth===390,'viewport');
   for(const node of [walkBar,posture,pad,el('.walk-exit')]){
@@ -148,30 +186,43 @@ function run(mode){
    check(innerWidth===w&&innerHeight===h,'mobile size '+w);
    if(player)resizeExplore();
   };
-  const faults=[];
+  const faults=[],guideButton=tour.querySelector('.walk-guide-button'),guide=el('.walk-guide');
+  const sizes=[[320,420],[420,320],[320,568],[360,640],[390,780],[480,300],[568,320],[640,360],[768,820]];
   function reachableButton(e,name){
    const b=e.getBoundingClientRect();
    if(!b.width||b.left<0||b.top<0||b.bottom>innerHeight||b.right>innerWidth||
       !e.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)))faults.push(name+' '+innerWidth);
   }
   const f=player.scene.floor;
-  enterFloor(f,{...liftLobby(f),floor:f.n});liftUse.click();
-  for(const [w,h] of [[320,568],[360,640],[390,780],[568,320]]){
+  enterFloor(f);showWalkHint();
+  for(const [w,h] of sizes){
    resize(w,h);
-   for(const node of [level,cameraButton,pad,runButton,jumpButton,squat,exit,...liftMenu.children])reachableButton(node,node.className||node.textContent);
+   const h1=el('.walk-help'),b=h1.getBoundingClientRect(),p=pad.getBoundingClientRect();
+   check(b.width>0&&b.top>=0&&h1.scrollWidth<=h1.clientWidth+1&&(b.left>=p.right||b.bottom<=p.top),'clipped controls hint '+w);
+   reachableButton(guideButton,'controls');
+   guideButton.click();
+   check(guide.open&&guide.scrollWidth<=guide.clientWidth+1,'walk guide too wide '+w);
+   reachableButton(guide.querySelector('.walk-resume'),'resume');
+   guide.querySelector('.walk-resume').click();
+  }
+  enterFloor(f,{...liftLobby(f),floor:f.n});liftUse.click();
+  for(const [w,h] of sizes){
+   resize(w,h);
+   for(const node of [level,cameraButton,pad,runButton,jumpButton,squat,exit,guideButton,...liftMenu.children])reachableButton(node,node.className||node.textContent);
    const p=pad.getBoundingClientRect(),l=transit.getBoundingClientRect();
    if(Math.min(p.right,l.right)>Math.max(p.left,l.left)&&Math.min(p.bottom,l.bottom)>Math.max(p.top,l.top))faults.push('lift overlaps pad '+w);
   }
   check(stairHint.hidden,'room number in lift');
   liftMenu.lastElementChild.click();
   enterFloor(floors.get(3),siteById.get('3-r24'));
-  for(const [w,h] of [[320,568],[360,640],[390,780],[568,320]]){
+  for(const [w,h] of sizes){
    resize(w,h);
    for(const third of [false,true]){
     player.third=third;showExplore();
     const p=stairHint.getBoundingClientRect();
     check(p.width>0&&p.x>=0&&p.right<=w&&p.bottom<=h&&stairHint.textContent.includes('313'),'room hint '+w);
-    for(const node of [walkBar,posture,pad,exit,transit]){
+    for(const node of [level,cameraButton,...(faceButton.hidden?[]:[faceButton]),runButton,jumpButton,squat,exit,guideButton])reachableButton(node,node.textContent);
+    for(const node of [walkBar,posture,pad,exit,guideButton,transit]){
      const b=node.getBoundingClientRect();
      if(Math.min(p.right,b.right)>Math.max(p.left,b.left)&&Math.min(p.bottom,b.bottom)>Math.max(p.top,b.top))faults.push('hint overlaps '+node.className+' '+w);
     }
@@ -190,7 +241,7 @@ function run(mode){
    for(let i=0;i<4;i++){
     walkButton.click();tour.dispatchEvent(new Event('close'));
     if(!tour.open||!walkScenes.length||player||scheduled.size!==1)faults.push('reopened tour '+i);
-    if(!stairHint.hidden)faults.push('room hint in guided tour');
+    if(!stairHint.hidden||guideButton.getClientRects().length||guide.open)faults.push('walk controls in guided tour');
     reachableButton(pauseWalk,'pause');reachableButton(exit,'exit');
     exit.click();
    }

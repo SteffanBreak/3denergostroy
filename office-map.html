@@ -502,46 +502,89 @@
 #office-atlas[data-theme] .employee-move .stack{display:grid;gap:6px;margin-bottom:12px}
 #office-atlas[data-theme] .employee-move :is(select,input){width:100%;min-width:0}
 #office-atlas .employee-move-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-#office-atlas .walk-bar,#office-atlas .walk-pad,#office-atlas .walk-help{display:none}
+#office-atlas .walk-actions{display:contents}
+#office-atlas .walk-bar,#office-atlas .walk-pad,#office-atlas .walk-help,#office-atlas .walk-guide-button{display:none}
 #office-atlas[data-theme] dialog.exploring{width:100vw;height:100dvh;max-width:none;max-height:none;padding:0;border:0;border-radius:0;background:#152439;overflow:hidden;color:white}
 #office-atlas .exploring :is(.walk-pause,.walk-progress,.walk-info){display:none}
 #office-atlas .exploring .walk-screen{width:100%;height:100%;max-height:none;touch-action:none;margin:0;cursor:grab;outline:none;border-radius:0}
-#office-atlas .exploring :is(.walk-bar,.walk-help,.walk-exit,.walk-pad){display:flex;position:absolute;align-items:center;gap:6px;border-radius:20px;background:#10243bd9;color:white;border:1px solid #ffffff50}
+#office-atlas .exploring :is(.walk-bar,.walk-help,.walk-pad){display:flex;position:absolute;align-items:center;gap:6px;border-radius:20px;background:#10243bd9;color:white;border:1px solid #ffffff50}
 #office-atlas .exploring .walk-bar{top:12px;left:12px;padding:4px}
-#office-atlas .exploring .walk-exit{right:12px;top:12px;padding:12px}
-#office-atlas .exploring .walk-help{bottom:18px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:9px 16px}
+#office-atlas .exploring .walk-actions{display:flex;position:absolute;right:12px;top:12px;gap:6px}
+#office-atlas .exploring .walk-guide-button{display:inline-flex;align-items:center;justify-content:center}
+#office-atlas .exploring .walk-help{bottom:18px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);text-align:center;padding:9px 16px;line-height:1.4}
 #office-atlas .exploring .walk-pad{bottom:24px;left:24px;width:108px;height:108px;justify-content:center;touch-action:none;border-radius:50%;background:#10243b77}
 #office-atlas .walk-posture{display:none}
 #office-atlas .walk-beta{display:inline-flex;align-items:center;padding:3px 7px;border-radius:20px;font-size:11px;font-weight:650;line-height:1.35;background:#fbeac2;color:#684707;white-space:nowrap}
 #office-atlas .explore .walk-beta{margin-left:5px}
 #office-atlas .walk-bar .walk-beta{margin:0 3px}
-@media(max-width:600px){#office-atlas .exploring .walk-exit{top:auto;bottom:22px}#office-atlas .exploring .walk-bar{max-width:calc(100% - 24px);flex-wrap:wrap}}
+@media(max-width:600px){
+  #office-atlas .exploring .walk-actions{top:auto;bottom:16px}
+  #office-atlas .exploring .walk-bar{max-width:calc(100% - 24px);flex-wrap:wrap}
+}
 @media(max-height:360px){#office-atlas .exploring .walk-pad{bottom:8px;width:86px;height:86px}}
 @media(any-pointer:coarse),(max-width:930px){
   #office-atlas dialog.exploring .walk-posture{display:grid;position:absolute;right:12px;top:64px;gap:7px}
   #office-atlas[data-theme] dialog.exploring .walk-posture button{border-radius:22px;background:#10243bea;color:white;min-height:44px}
-  #office-atlas[data-theme] dialog.exploring .walk-posture button[aria-pressed=true]{background:#2dd4bf;color:#082338}
 }
 #office-atlas .walk-pad span{width:38px;height:38px;border-radius:50%;background:#ffffffdb;pointer-events:none}
-@media(max-width:930px){#office-atlas .exploring .walk-help{display:none}#office-atlas .exploring .walk-exit{font-size:12px;padding:9px}#office-atlas .exploring .walk-bar :is(button,select){font-size:12px;padding:7px}}
-@media(max-width:420px){#office-atlas .exploring .walk-exit{top:auto;bottom:22px}}
 @media(pointer:fine) and (hover:hover) and (min-width:931px){#office-atlas .exploring .walk-pad{display:none}}
-#office-atlas .exploring .walk-help{max-width:calc(100% - 32px);white-space:normal;text-align:center}
 #office-atlas .exploring .walk-bar [hidden]{display:none}
-#office-atlas[data-theme] dialog.exploring button.walk-exit{background:#10243be8;color:white;border-radius:22px;padding:10px 14px}
+#office-atlas[data-theme] dialog.exploring{
+  & .walk-actions button{background:#10243bea;border:1px solid #ffffff60;color:white;border-radius:12px;padding:9px 14px;min-height:44px}
+  & :is(.walk-bar,.walk-posture) button[aria-pressed=true]{background:#185ac6;border-color:#bfdbfe;color:white}
+  & :is(button,select):focus-visible{outline:2px solid white;outline-offset:1px;box-shadow:0 0 0 4px #185ac6}
+  & .walk-screen:active{cursor:grabbing}
+  & .walk-bar{border-radius:14px}
+  & .walk-bar :is(button,select){min-height:40px;border-radius:10px;border-color:#ffffff85}
+  & .walk-help{pointer-events:none;background:#10243bea;border-radius:12px}
+  &:has(.transit:not([hidden])) .walk-help{display:none}
+  & .transit button{min-height:40px}
+}
+@media(max-width:930px){
+  #office-atlas[data-theme] dialog.exploring{
+    & .walk-actions button,& .walk-bar :is(button,select){font-size:13px;padding:7px 9px}
+    & .walk-help{bottom:146px;font-size:13px;max-width:min(320px,calc(100% - 24px))}
+  }
+}
+@media(max-width:530px){
+  #office-atlas .exploring .walk-actions{flex-direction:column}
+  #office-atlas[data-theme] dialog.exploring .walk-bar :is(button,select){padding:7px 6px;font-size:12px}
+}
+@media(max-width:930px) and (max-height:430px){
+  #office-atlas .exploring .walk-actions{flex-direction:row;top:auto;bottom:8px}
+  #office-atlas[data-theme] dialog.exploring .walk-help{bottom:64px;max-width:calc(100% - 246px);padding:6px 10px}
+}
+@media(max-width:410px) and (max-height:430px){
+  #office-atlas[data-theme] dialog.exploring .walk-help{left:12px;bottom:140px;max-width:calc(100% - 126px);transform:none}
+}
+#office-atlas[data-theme] dialog.walk-guide[open]{
+  width:min(470px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);
+  display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:12px;padding:18px;overflow:hidden;
+  background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:14px;
+  & h3{font-size:18px;line-height:1.3}
+  & dl{display:grid;grid-template-columns:auto 1fr;gap:12px;line-height:1.45;font-size:14px;margin:0;overflow:auto;overscroll-behavior:contain}
+  & dt{font-weight:600}
+  & dd{margin:0;color:var(--soft)}
+  & div{display:flex;gap:8px;justify-content:flex-end}
+  & button{min-height:44px;line-height:1.3;border-radius:10px}
+  & .walk-resume{color:white;background:#185ac6;border:1px solid #185ac6}
+  @media(max-width:430px){
+    padding:14px;
+    & dl{grid-template-columns:1fr;gap:3px}
+    & dd{margin-bottom:8px}
+    & div{flex-direction:column}
+  }
+}
 #office-atlas dialog.exploring .walk-world{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #office-atlas dialog.exploring .walk-world:not([hidden])+.walk-screen{position:relative;background:transparent}
-#office-atlas dialog.exploring :is(.walk-bar,.walk-exit,.walk-posture,.walk-pad,.walk-help,.transit,.stair-hint){z-index:3}
-#office-atlas dialog.exploring .walk-help{pointer-events:none}
+#office-atlas dialog.exploring :is(.walk-bar,.walk-actions,.walk-posture,.walk-pad,.walk-help,.transit,.stair-hint){z-index:3}
 #office-atlas dialog.exploring .transit{position:absolute;left:50%;bottom:clamp(72px,12vh,130px);transform:translateX(-50%);background:#10243bea;padding:6px;border-radius:20px;color:white;text-align:center}
 #office-atlas .lift-menu{display:flex;gap:4px;width:max-content}
 #office-atlas dialog.exploring .transit button{color:white;border-color:#ffffff60;white-space:nowrap}
 #office-atlas dialog.exploring .stair-hint{position:absolute;left:12px;top:68px;border-radius:16px;background:#10243bea;padding:8px 14px;color:white;pointer-events:none}
-#office-atlas[data-theme] dialog.exploring .walk-bar button[aria-pressed=true]{background:#2dd4bf;color:#082338}
 @media(max-width:530px){
   #office-atlas dialog.exploring .transit{bottom:144px}
   #office-atlas dialog.exploring .stair-hint{max-width:calc(100% - 130px)}
-  #office-atlas dialog.exploring .walk-bar:has(button:last-child:not([hidden]))~.stair-hint{top:104px}
 }
 @media(max-width:530px) and (max-height:430px){
   #office-atlas dialog.exploring .transit{left:10px;transform:none}
@@ -4751,7 +4794,8 @@ pauseWalk.onclick=()=>{
   cancelAnimationFrame(walkFrame);walkFrame=0;
   if(!paused){previousTime=performance.now();walkFrame=requestAnimationFrame(walkTick)}
 };
-el('.walk-exit').onclick=()=>tour.close();
+const walkExit=el('.walk-exit');
+walkExit.onclick=()=>tour.close();
 // Dialog close events are queued. Dispose of the old session before a
 // rapid reopen, and never let a late event clear the new scene.
 tour.onclose=()=>{if(!tour.open)releaseWalk()};
@@ -4759,6 +4803,9 @@ function releaseWalk(){
   if(!player&&!walkScenes.length&&!tour.classList.contains('exploring'))return;
   cancelAnimationFrame(walkFrame);walkFrame=0;walkScenes=[];
   if(locked())document.exitPointerLock();
+  if(walkGuide.open)walkGuide.close();
+  walkExit.textContent='Вернуться к карте';
+  screen.setAttribute('aria-label','Вид по ходу маршрута');
   stairHint.hidden=transit.hidden=liftMenu.hidden=true;liftUse.hidden=false;
   renderer?.release();world.hidden=true;
   stopControls();player=null;tour.classList.remove('exploring');
@@ -4778,7 +4825,53 @@ walkBar.append(dom('span','Бета','walk-beta'),level,cameraButton,faceButton)
 
 const pad=dom('div',null,'walk-pad'),knob=dom('span');
 pad.append(knob);
-const help=dom('div','WASD · Shift — бег · Пробел — прыжок · C — присесть · стрелки или перетаскивание — обзор · V — камера · Esc — выход','walk-help');
+const help=dom('div',null,'walk-help');
+const walkGuide=dom('dialog',null,'walk-guide'),walkActions=dom('div',null,'walk-actions');
+const controlsButton=action('Управление',showWalkGuide,'walk-guide-button');
+controlsButton.setAttribute('aria-haspopup','dialog');
+controlsButton.setAttribute('aria-keyshortcuts','F1');
+walkExit.before(walkActions);
+walkActions.append(controlsButton,walkExit);
+walkGuide.setAttribute('aria-label','Управление прогулкой');
+const walkKeys=dom('dl');
+function describeWalk(touch){
+  walkKeys.replaceChildren();
+  for(const [label,detail] of [
+    ['Идти',touch?'Тяните круг слева. Отпустите, чтобы остановиться.':'Нажимайте WASD (ЦФЫВ).'],
+    ['Осмотреться',touch?'Проведите пальцем по сцене.':'Тяните мышью с зажатой левой кнопкой или нажимайте стрелки.'],
+    [touch?'Бег':'Действия',touch?'Чтобы вернуться к шагу, нажмите «Бег» ещё раз.':'Удерживайте Shift для бега. Пробел — прыжок, C — присесть или встать.'],
+    ['Камера',(touch?'Кнопка вида рядом с этажом меняет камеру.':'V меняет камеру.')+' В тесном месте временно включается вид от первого лица.'],
+    ['Этаж',touch?'Выберите этаж вверху или нажмите «Лифт» у дверей лифта.':'Выберите этаж вверху или нажмите E у лифта.'],
+    ['Выйти',touch?'Нажмите «К карте».':'Нажмите «К карте» или Esc. В меню лифта Esc отменяет выбор.']
+  ])walkKeys.append(dom('dt',label),dom('dd',detail));
+}
+walkKeys.tabIndex=0;
+const walkFooter=dom('div'),resumeWalk=action('Продолжить',closeWalkGuide,'walk-resume');
+const mouseLook=action('Обзор без удержания мыши',()=>{closeWalkGuide();lockLook()},'walk-lock');
+walkFooter.append(mouseLook,resumeWalk);
+walkGuide.append(dom('h3','Управление прогулкой'),walkKeys,walkFooter);
+root.append(walkGuide);
+walkGuide.oncancel=e=>{e.preventDefault();closeWalkGuide()};
+walkGuide.onkeydown=e=>{if(e.key==='F1'){e.preventDefault();if(!e.repeat)closeWalkGuide()}};
+function closeWalkGuide(){
+  walkGuide.close();
+  if(tour.open&&player)(liftMenu.hidden?screen:liftMenu.firstElementChild).focus();
+}
+function showWalkGuide(){
+  if(!player||walkGuide.open)return;
+  if(locked())document.exitPointerLock();
+  stopControls();
+  describeWalk(matchMedia('(pointer:coarse)').matches);
+  mouseLook.hidden=!screen.requestPointerLock||!matchMedia('(any-pointer:fine)').matches||!liftMenu.hidden;
+  walkGuide.showModal();walkKeys.scrollTop=0;
+}
+function showWalkHint(){
+  help.hidden=false;
+  help.textContent=locked()?'Двигайте мышью для обзора · Esc — освободить курсор':
+    matchMedia('(pointer:coarse)').matches?
+    'Тяните круг, чтобы идти. Проведите по сцене для обзора.':
+    'WASD — идти · Тяните мышью для обзора · F1 — управление · Esc — к карте';
+}
 const posture=dom('div',null,'walk-posture');
 const squat=action('Присесть',toggleCrouch),runButton=action('Бег',()=>{
   player.running=!player.running;
@@ -5040,14 +5133,16 @@ world.addEventListener('webglcontextrestored',()=>{renderer=undefined;if(player)
 const locked=()=>document.pointerLockElement===screen;
 function lockLook(){
   if(!player||locked()||!screen.requestPointerLock)return;
-  try{screen.requestPointerLock()?.catch(()=>{help.textContent='Для обзора перетаскивайте мышь или нажмите на сцену ещё раз'})}
-  catch{help.textContent='Для обзора перетаскивайте мышь'}
+  const fallback=()=>{
+    if(!player||locked())return;
+    help.hidden=false;help.textContent='Обзор без удержания недоступен. Тяните мышью по сцене.';
+  };
+  try{screen.requestPointerLock()?.catch(fallback)}catch{fallback()}
 }
 document.addEventListener('pointerlockchange',()=>{
   if(!player)return;
   stopControls();
-  help.textContent=locked()?'WASD · Shift — бег · Пробел — прыжок · C — присесть · мышь — обзор · V — камера · Esc — освободить курсор':
-    'Shift — бег · Пробел — прыжок · C — присесть · Нажмите на сцену для обзора мышью · Esc — выход';
+  showWalkHint();
 });
 document.addEventListener('mousemove',e=>{
   if(!player||!locked())return;
@@ -5066,6 +5161,15 @@ function nearLift(){
   return Math.hypot(x-lobby.x,y-lobby.y)<1.45&&
     grid.clearLine(grid.index(x,y),grid.index(lobby.x,lobby.y),grid.free);
 }
+function dismissLift(){
+  liftMenu.hidden=true;liftUse.hidden=false;screen.focus();
+}
+function cancelWalkAction(e){
+  if(!player)return;
+  if(locked()){e.preventDefault();document.exitPointerLock()}
+  else if(!liftMenu.hidden){e.preventDefault();dismissLift()}
+}
+tour.addEventListener('cancel',cancelWalkAction);
 function openLift(){
   if(!nearLift())return;
   if(locked())document.exitPointerLock();
@@ -5074,10 +5178,11 @@ function openLift(){
     if(f.n===player.scene.floor.n)continue;
     liftMenu.append(action(f.n+' этаж',()=>{
       level.value=f.n;enterFloor(f,{...liftLobby(f),floor:f.n});
-      liftMenu.hidden=true;liftUse.hidden=false;screen.focus();
+      dismissLift();
     }));
   }
-  liftMenu.append(action('Отмена',()=>{liftMenu.hidden=true;liftUse.hidden=false;screen.focus()}));
+  liftMenu.append(action('Отмена',dismissLift));
+  liftMenu.firstElementChild.focus();
 }
 function arriveByStairs(lane){
   const p=player,next=floors.get(p.scene.floor.n+lane.sign);
@@ -5094,6 +5199,9 @@ function startExplore(){
   liftMenu.hidden=true;liftUse.hidden=false;
   const f=floors.get(state.floor||plans[0].n);
   level.value=f.n;
+  walkExit.textContent='К карте';
+  screen.setAttribute('aria-label','Прогулка по офису. Управление — F1.');
+  showWalkHint();
   tour.classList.add('exploring');
   tour.setAttribute('aria-label','Прогулка по офису · бета');
   tour.showModal();
@@ -5131,7 +5239,7 @@ function enterFloor(f,source){
   walkInfo.textContent='Прогулка · бета';
   resizeExplore();
 }
-level.onchange=()=>{enterFloor(floors.get(Number(level.value)));screen.focus()};
+level.onchange=()=>{enterFloor(floors.get(Number(level.value)));dismissLift()};
 function resizeExplore(){
   if(!player)return;
   const scale=Math.min(1.5,devicePixelRatio,1440/Math.max(screen.clientWidth,screen.clientHeight,1));
@@ -5225,8 +5333,7 @@ function showExplore(){
     if(stairHint.textContent!==text)stairHint.textContent=text;
   }
   p.height=(lane?lane.sign*lane.progress*1.6:0)+p.air;
-  if(cameraButton.dataset.third!==String(p.third))cameraButton.textContent=p.third?'Камера · 3-е лицо':'Камера · 1-е лицо';
-  cameraButton.dataset.third=String(p.third);cameraButton.setAttribute('aria-pressed',String(p.third));cameraButton.setAttribute('aria-label',p.third?'Переключить на вид от первого лица':'Переключить на вид от третьего лица');
+  cameraButton.dataset.third=String(p.third);cameraButton.setAttribute('aria-pressed',String(p.third));
   const label=p.facing?'Спиной':'Лицом';
   if(faceButton.textContent!==label)faceButton.textContent=label;
   let back=0;
@@ -5266,6 +5373,13 @@ function showExplore(){
   p.nearWall=p.third&&!showEmployee;
   if(!showEmployee)back=0;
   faceButton.hidden=!showEmployee;
+  const cameraLabel=p.nearWall?'1-е лицо · авто':showEmployee?'3-е лицо':'1-е лицо';
+  if(cameraButton.textContent!==cameraLabel){
+    cameraButton.textContent=cameraLabel;
+    const next=p.nearWall?'Оставить вид от первого лица':
+      showEmployee?'Переключить на вид от первого лица':'Переключить на вид от третьего лица';
+    cameraButton.setAttribute('aria-label',cameraLabel+'. '+next);
+  }
   cameraButton.title=p.third&&!showEmployee?'У препятствия временно включён вид от первого лица':'Переключить камеру';
   const cx=p.x-back*Math.cos(p.angle),cy=p.y-back*Math.sin(p.angle);
   let eye=(showEmployee?2.45-.12*back:1.6)-.48*p.crouch;
@@ -5517,31 +5631,37 @@ function stopControls(){
 }
 window.addEventListener('blur',stopControls);
 tour.addEventListener('keydown',e=>{
-  if(!player||e.target===level)return;
-  if(!liftMenu.hidden)return;
+  if(!player||walkGuide.open||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.key==='F1'){e.preventDefault();if(!e.repeat)showWalkGuide();return}
+  if(e.key==='Escape'){cancelWalkAction(e);return}
+  if(e.target===level||!liftMenu.hidden)return;
+  // Keep native button activation and scene shortcuts separate.
+  if(e.code==='Space'&&e.target.closest?.('button'))return;
   if(e.code==='KeyE'&&nearLift()){e.preventDefault();openLift();return}
   if(e.code==='Space'){e.preventDefault();if(!e.repeat)startJump('Space');return}
-  if(e.code==='KeyC'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();if(!e.repeat)toggleCrouch();return}
+  if(e.code==='KeyC'){e.preventDefault();if(!e.repeat)toggleCrouch();return}
   if(e.code==='KeyV'){e.preventDefault();if(!e.repeat)switchCamera();return}
   if(!['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','ShiftLeft','ShiftRight'].includes(e.code))return;
+  if(!locked()&&!e.code.startsWith('Shift'))help.hidden=true;
   e.preventDefault();held.add(e.code);wake();
 });
 window.addEventListener('keyup',e=>held.delete(e.code));
 screen.tabIndex=0;
 screen.onpointerdown=e=>{
-  if(!player||look||locked())return;
-  if(e.pointerType==='mouse')lockLook();
+  if(!player||look||locked()||e.button!==0||!liftMenu.hidden)return;
   screen.focus();try{screen.setPointerCapture(e.pointerId)}catch{}look={id:e.pointerId,x:e.clientX,y:e.clientY};
 };
 screen.onpointermove=e=>{
   if(!player||locked()||look?.id!==e.pointerId)return;
+  help.hidden=true;
   player.angle+=(e.clientX-look.x)*.006;
   player.pitch=clamp(player.pitch+(e.clientY-look.y)*.005,-.45,.55);
   look.x=e.clientX;look.y=e.clientY;wake();
 };
 screen.onlostpointercapture=()=>{look=null};
 pad.onpointerdown=e=>{
-  if(stick)return;
+  if(stick||!player||!liftMenu.hidden||e.button!==0)return;
+  help.hidden=true;
   try{pad.setPointerCapture(e.pointerId)}catch{}stick={id:e.pointerId,x:0,y:0};pad.onpointermove(e);wake();
 };
 pad.onpointermove=e=>{
