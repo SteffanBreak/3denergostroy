@@ -220,13 +220,19 @@ export function showDirectory(root,input,stamp,options={}){
   const [x,y,d]=gesture(),[u,v,old]=drag;
   if(!moved&&Math.hypot(x-u,y-v,d-old)<4)return;
   moved=true;drawing.setPointerCapture(e.pointerId);
-  const k=drawing.getScreenCTM().a,box=drawing.viewBox.baseVal;
-  scale=Math.max(1,Math.min(8,scale*d/old));
-  center=scale===1?null:[box.x+box.width/2+(u-x)/k,box.y+box.height/2+(v-y)/k];
-  drag=[x,y,d];frame();
+  // Keep the map point under the old midpoint beneath the moving fingers, even off centre.
+  const inverse=drawing.getScreenCTM().inverse(),box=drawing.viewBox.baseVal;
+  const anchor=new DOMPoint(u,v).matrixTransform(inverse),at=new DOMPoint(x,y).matrixTransform(inverse);
+  const next=Math.max(1,Math.min(8,scale*d/old));
+  center=next===1?null:[anchor.x+(box.x+box.width/2-at.x)*scale/next,anchor.y+(box.y+box.height/2-at.y)*scale/next];
+  scale=next;drag=[x,y,d];frame();
  };
  drawing.addEventListener('click',e=>{if(moved)e.stopPropagation();else if(!e.target.closest('.way-pin'))clear(true)},true);
- drawing.onpointerup=drawing.onpointercancel=drawing.onlostpointercapture=e=>{contacts.delete(e.pointerId);drag=gesture()};
+ drawing.onpointerup=drawing.onpointercancel=drawing.onlostpointercapture=e=>{
+  // Transferring implicit touch capture from an SVG child also bubbles a loss event.
+  if(e.type==='lostpointercapture'&&drawing.hasPointerCapture(e.pointerId))return;
+  if(contacts.delete(e.pointerId))drag=gesture();
+ };
  for(const [text,factor] of [['− Уменьшить',.5],['+ Приблизить',2],['Весь этаж',0]])controls.append(button(text,()=>{scale=factor?Math.max(1,Math.min(8,scale*factor)):1;if(scale===1)center=null;frame()}));
  function render(fit=false){
   choices(tabs,[['','Все'],...available],category,k=>{category=k;render()});

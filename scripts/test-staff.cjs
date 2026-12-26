@@ -102,6 +102,38 @@ function staff(css){
   if(id==='3-r24')check(!app.get('polyline')&&!app.info.textContent.includes('МФУ')&&app.info.textContent.includes('не подтверждён'),'unverified corner or wrong printer');
   app.close();
  }
+ for(const [w,h] of [[390,844],[1024,600]]){
+  const app=open(w,h,departure.roomId),map=app.get('svg'),shape=app.get('polygon');
+  app.click(by(app.view,'Весь этаж'));
+  const r=box(map),x=Math.round(r.left+r.width*.31),y=Math.round(r.top+r.height*.42);
+  const initial=map.getScreenCTM(),anchor=new DOMPoint(x,y).matrixTransform(initial.inverse());
+  // Synthetic touches do not get native capture. Chrome hands it from the polygon to the SVG.
+  const captured=new Set();
+  map.setPointerCapture=id=>captured.add(id);map.hasPointerCapture=id=>captured.has(id);
+  const send=(type,id,dx,dy=0,target=map)=>{
+   if(type==='pointerup'||type==='pointercancel'||type==='lostpointercapture'&&target===map)captured.delete(id);
+   target.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerType:'touch',pointerId:id,clientX:x+dx,clientY:y+dy}));
+  };
+  const verify=(label,scale,dx=0,dy=0)=>{
+   const m=map.getScreenCTM(),p=anchor.matrixTransform(m),error=Math.hypot(p.x-x-dx,p.y-y-dy);
+   check(error<.1&&Math.abs(m.a/initial.a-scale)<.001,label+' '+w+' drift '+error.toFixed(1)+'px at '+(m.a/initial.a).toFixed(2)+'x');
+  };
+  send('pointerdown',1,-25,0,shape);send('pointerdown',2,25,0,shape);
+  send('pointermove',2,36,0,shape);send('pointermove',1,-36,0,shape);
+  verify('off-center pinch',1.44);
+  for(const id of [1,2])send('lostpointercapture',id,0,0,shape);
+  send('pointermove',2,50);send('pointermove',1,-50);verify('capture transfer',2);
+  send('pointermove',2,65,12);send('pointermove',1,-35,12);verify('two-finger pan',2,15,12);
+  send('pointerup',2,65,12);send('pointermove',1,-25,20);verify('one finger left',2,25,20);
+  send('pointercancel',1,-25,20);send('pointermove',1,0);verify('cancel',2,25,20);
+  send('pointerdown',3,0);send('pointermove',3,10);send('lostpointercapture',3,10);send('pointermove',3,30);
+  verify('lost capture',2,35,20);
+  const pin=app.get('.way-pin'),tap=()=>pin.dispatchEvent(new MouseEvent('click',{bubbles:true}));
+  const title=()=>app.info.querySelector('strong').textContent,prior=title();
+  tap();check(title()===prior,'accidental tap after drag '+w);
+  send('pointerdown',4,0,0,pin);send('pointerup',4,0,0,pin);tap();
+  check(title()!==prior,'pin blocked after gesture '+w);app.close();
+ }
  const stale=open(320,568,'3-r999');
  check(stale.view.querySelector('aside').textContent.includes('Ссылка устарела')&&!stale.get('polyline'),'stale link hidden below results');
  stale.search('каб. 313');check(!stale.view.textContent.includes('Ссылка устарела'),'stale warning remained after search');
