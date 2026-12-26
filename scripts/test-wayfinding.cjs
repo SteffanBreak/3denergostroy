@@ -74,21 +74,60 @@ function checks(){
   check(p?.path.length>1&&!p.toRoom&&Math.hypot(p.path.at(-1)[0]-x,p.path.at(-1)[1]-y)<1,'Direct approach '+(stand?'stand':'printer'));
  }
  applyLayout({rows:[]});
+ // Fill every workstation, printer, device and known patch port. A narrow
+ // fixture wouldn't exercise UTF-8 limits, read-back or a full publication.
+ const day=surveyToday(),internal='Только для ИТ';
+ let people=0,devices=0,printers=0,ports=0,edges=0;
  for(const s of seats()){
-  if(!isStand(s))s.profile.publicTitle='Sample contact';
-  for(const d of s.profile.devices)if(d.type==='printer')d.publicTitle='Sample printer';
+  const p=s.profile;
+  if(!isStand(s)){
+   people++;
+   Object.assign(p,{employee:internal+' '+people,employeeCode:'USER-'+people,publicTitle:'Коллега '+people,publicPhone:String(2000+people)});
+  }
+  p.survey={by:internal,date:day,status:'checked',note:'Выполнена проверка оборудования'};
+  for(const d of p.devices){
+   devices++;
+   Object.assign(d,{uid:'unit-'+devices,asset:'IT-'+devices,serial:'SN-'+devices,life:'В эксплуатации',checkedOn:day,checkedBy:internal,notes:'Для внутреннего тестирования оборудования'});
+   if(d.type==='printer')d.publicTitle='Принтер '+(++printers);
+  }
  }
+ for(const id of outletOrigins.keys())for(const p of siteById.get(id).ports){
+  Object.assign(p,{switchName:'SW-'+(1+Math.floor(ports/48)),switchPort:'GE1/0/'+(ports%48+1),vlan:'110',condition:'Исправен',verified:day});
+  ports++;
+ }
+ const layout=snapshotLayout(42),size=o=>new TextEncoder().encode(JSON.stringify(o)).length;
+ const layoutBytes=size(layout);
+ check(people===103&&devices===354&&printers===21&&ports===388,'Incomplete load test');
+ check(layoutBytes<=750000,'Layout size exceeds host limit');
  const start=performance.now(),full=directoryData(staffPlans()),time=Math.round(performance.now()-start);
- const bytes=new TextEncoder().encode(JSON.stringify(full)).length;
- check(bytes<750000,'Directory size exceeds host limit');
+ const bytes=size(full),publicText=JSON.stringify(full);
+ check(bytes<=750000,'Directory size exceeds host limit');
+ check(![internal,'GE1/0/','USER-','SN-','unit-'].some(s=>publicText.includes(s)),'Technical data in publication');
+ check(full.flatMap(f=>f.places).length===roomSites.length+people+printers,'Missing public destinations');
  for(const data of full){
   const grid=routeGrid(floors.get(data.floor));
   const cells=[...new Set([...data.places.flatMap(p=>p.path),...data.via].map(p=>grid.index(...p)))];
+  const pass=(a,b)=>{edges++;return grid.free[a]&&grid.free[b]&&grid.clearLine(a,b,grid.free)};
+  for(const p of data.places){
+   const path=p.path.map(xy=>grid.index(...xy));
+   check(!!path.length===(p.roomId!=='3-r24'),'Unexpected reachability '+p.title);
+   check(path.every((b,i)=>!i||pass(path[i-1],b)),'Blocked public path '+p.title);
+  }
   check(data.links.length<=4096,'Too many links on floor '+data.floor);
-  check(data.links.every(([a,b])=>grid.free[cells[a]]&&grid.free[cells[b]]&&grid.clearLine(cells[a],cells[b],grid.free)),
+  check(data.links.every(([a,b])=>pass(cells[a],cells[b])),
    'Invalid public segment on floor '+data.floor);
  }
- return {errors,bytes,time,links:full.map(f=>f.links.length)};
+ applyLayout(JSON.parse(JSON.stringify(layout)));
+ const restored=snapshotLayout(42);
+ check(!missingLayoutObjects(layout)&&size(restored)<=750000,'Cannot restore full layout');
+ check(JSON.stringify(restored.ports)===JSON.stringify(layout.ports),'Port settings changed on reload');
+ for(const [id,before] of Object.entries(layout.profiles)){
+  const after=restored.profiles[id];
+  check(after?.survey?.status==='checked'&&after?.employeeCode===before.employeeCode&&
+   before.devices.every((d,i)=>['uid','asset','serial','checkedOn','checkedBy','notes'].every(k=>after.devices[i]?.[k]===d[k])),'Device data changed on reload '+id);
+ }
+ check(JSON.stringify(directoryData(staffPlans()))===publicText,'Publication changed on reload');
+ return {errors,people,devices,printers,ports,layoutBytes,bytes,edges,time,links:full.map(f=>f.links.length)};
 }
 
 run(checks);
