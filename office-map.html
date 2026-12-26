@@ -641,7 +641,7 @@ themeChoice.value=preferences.theme==='dark'?'dark':'light';
 root.dataset.theme=themeChoice.value;
 function savePreferences(){
   root.dataset.theme=themeChoice.value;
-  applyStyle();
+  applyStyle();syncThemeButton();
   Object.assign(preferences,{theme:themeChoice.value,firstPerson:firstPerson.checked,glowColor:glowInput.value});
   if(hosted)parent.postMessage({type:'atlas-preferences',preferences},hosted.origin);
   else try{localStorage.setItem(prefKey,JSON.stringify(preferences))}catch{}
@@ -653,6 +653,10 @@ const appearanceToggle=el('.appearance-toggle'),appearancePanel=el('.appearance'
 appearanceToggle.onclick=()=>{
   appearancePanel.hidden=!appearancePanel.hidden;
   appearanceToggle.setAttribute('aria-expanded',String(!appearancePanel.hidden));
+  if(!appearancePanel.hidden){
+    closeProfile();
+    appearancePanel.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+  }
 };
 
 const encoded=document.getElementById('office-directory-data').textContent.trim();
@@ -2721,7 +2725,7 @@ function editUI(){
   el('[data-edit=rotate-left]').disabled=el('[data-edit=rotate]').disabled=selected?.kind!=='seat';
   placeButton.disabled=standButton.disabled=!state.floor;
   if(placingPrinter&&(!editing||!state.floor))printerMode(false);
-  el('.hint').textContent='Клик — карточка · двойной клик — приблизить · правая кнопка — действия · колесо — масштаб';
+  el('.hint').textContent='Нажмите на объект, чтобы открыть карточку. Двойной щелчок приблизит его.';
   const locked=editLevel!=='full';
   el('.placement-tools').hidden=locked;
   el('.new-workplace').hidden=!locked;
@@ -2736,14 +2740,14 @@ function editUI(){
   }
   gridLabel.hidden=locked;
   if(locked&&placingPrinter)printerMode(false);
-  if(editing)el('.hint').textContent=locked?'Мебель закреплена. Для перемещения включите режим «Расстановка». Ctrl+S — сохранить.':'Выберите объект, затем перетащите. Delete — удалить · Ctrl+Z — отменить · Ctrl+S — сохранить.';
+  if(editing)el('.hint').textContent=locked?'Столы закреплены. Чтобы переместить стол, выберите «Расстановка».':'Выберите объект и перетащите его. Для отмены нажмите Ctrl+Z.';
   canvas.classList.toggle('editing',editing&&!locked);
 }
 el('.to-props').onclick=()=>el('.inspector').scrollIntoView({block:'start'});
 function caption(){
   const o=siteById.get(state.selection),roomView=state.mode==='room';
   const base=state.mode==='survey'?photoZones.get(state.zone).title:roomView?'Кабинет 513':state.floor?'Этаж '+state.floor+' · '+(state.mode==='plan'?'Чертёж':'3D'):'Здание · этажи 3–5';
-  const target=state.mode==='survey'&&o?.kind==='room'?'':o&&(o.kind==='seat'||o.kind==='printer'||movableOutlet(o))?objectTitle(o):o&&!(roomView&&o===fieldRoom)?(o.kind==='room'?'Помещение '+o.label+(o.label==='500'?' · Отдел кадров':''):o.label||kindName(o)):'';
+  const target=state.mode==='survey'&&o?.kind==='room'?'':o&&(o.kind==='seat'||o.kind==='printer'||movableOutlet(o))?objectTitle(o):o&&!(roomView&&o===fieldRoom)?(o.kind==='room'?roomTitle(o):o.label||kindName(o)):'';
   const pc=foundPC||(o?.kind==='seat'&&hosts.find(h=>h.seat===o.id));
   let info=pc?[pc.name,pc.status==='ok'?pc.os:'Запись AD недоступна',pc.dns,pc.status==='ok'?(pc.enabled?'Учётная запись включена':'Учётная запись отключена'):''].filter(Boolean).join(' · '):'';
   if(!pc&&o?.kind==='room')info=hosts.filter(h=>hostRoom(h)===o).map(h=>h.seat+' '+h.name).join(', ');
@@ -3034,12 +3038,13 @@ function editFromDialog(dialog,resume){
  if(hosted)ready();
 }
 function startEditing(){
+  suggestions.hidden=true;
   if(deskVisit){const desk=deskVisit.desk;leaveDesk();state.floor=desk.floor;state.selection=desk.id;if((state.mode==='survey'&&zoneFor(desk)?.key!==state.zone)||(state.mode==='room'&&!belongsToSurvey(desk)))state.mode='model'}
   root.classList.remove('folded');reopen.hidden=true;adoptLayout(readLocal());editUndo.length=0;editRedo.length=0;editActionBefore=null;editLevel='basic';el('.edit-level').value=editLevel;editing=true;state.rooms=true;state.marks=true;
   if(!state.floor)changeFloor(5);
   baseline=JSON.stringify(snapshotLayout(committed.rev));
   state.quietPorts=true;state.marks=false;status('');update();updateEditHistoryUI();
-  if(phoneScreen.matches&&!selectedObject())foldPanel();
+  if(smallScreen.matches&&!selectedObject())foldPanel();
 }
 el('[data-edit=cancel]').onclick=()=>{
   if(!editing)return;
@@ -4013,6 +4018,8 @@ function drawSceneLabels(cam){
   const selected=selectedObject(),width=canvas.clientWidth,height=canvas.clientHeight;
   const bounds=canvas.getBoundingClientRect(),boxes=hits.filter(h=>h.marker).concat(sceneBlocks);
   const controls=[...stage.querySelectorAll('.tools,.modes,.details-toggle,.quick')];
+  // The closed route button can float over the canvas. The open form has its own row or column.
+  if(!routing||root.dataset.design==='liquid')controls.push(el('.route-bar'));
   if(root.classList.contains('compact'))controls.push(nav);
   if(smallScreen.matches&&!phoneScreen.matches&&!root.classList.contains('folded'))controls.push(el('.inspector'));
   for(const item of controls){
@@ -5559,7 +5566,7 @@ function clearMapSelection(){
 }
 function routeMode(open){
   if(open&&!routing)routeReturn={...captureVisit(),folded:root.classList.contains('folded'),cleanView};
-  if(!open)routeReturn=null;
+  if(!open){routeReturn=null;suggestions.hidden=true}
   routing=open;pickingStart=open;pickingEnd=false;routeStart=null;routeDesk=null;routeLegs=[];
   routeToggle.setAttribute('aria-pressed',String(open));
   el('.route-heading strong').hidden=!open;
@@ -6082,7 +6089,7 @@ function update(){
   if(routing){syncRouteTools();routeDirections()}
   for(const b of routePanel.querySelectorAll('[data-leg]'))b.setAttribute('aria-pressed',String(+b.dataset.leg===state.floor));
   for(const b of root.querySelectorAll('button[data-floor]'))b.setAttribute('aria-pressed',String(Number(b.dataset.floor)===state.floor));
-  for(const b of root.querySelectorAll('[data-mode]')){b.disabled=!state.floor&&b.dataset.mode==='plan';b.setAttribute('aria-pressed',String(b.dataset.mode===state.mode))}
+  for(const b of root.querySelectorAll('[data-mode]')){b.disabled=!state.floor&&b.dataset.mode==='plan';b.setAttribute('aria-pressed',String(b.dataset.mode===(state.mode==='plan'?'plan':'model')))}
   el('.compare-option').hidden=state.mode!=='plan';
   for(const c of root.querySelectorAll('.bottom input,.layers input')){c.checked=c.value==='quietPorts'?!!state.marks&&!state.quietPorts:!!state[c.value];c.disabled=!state.floor}
   const zone=state.mode==='survey'?photoZones.get(state.zone):null;
@@ -6143,7 +6150,8 @@ const paths={
  desk_headphones:'M3 15v-3a9 9 0 0 1 18 0v3M3 13h4v8H3zm14 0h4v8h-4z',desk_printer:'M7 9V3h10v6M7 17H3V9h18v8h-4M7 14h10v7H7z',
  room:'M4 21h16M6 21V3h12v18M14 12h1',
  menu:'M3 5h18v14H3zM9 5v14',search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0zm-2 5 6 6',
- theme:'M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20M12 2v20M8 4v16M5 6v12',
+ theme:'M20.7 14a9 9 0 0 1-10.9-11 9.3 9.3 0 1 0 10.9 11Z',
+ sun:'M17 12a5 5 0 1 0-10 0 5 5 0 0 0 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4.2 4.2l1.5 1.5m12.6 12.6 1.5 1.5m0-15.6-1.5 1.5M5.7 18.3l-1.5 1.5',
  prefs:'M3 6h4m4 0h10M3 12h11m4 0h3M3 18h4m4 0h10M7 4h4v4H7zM14 10h4v4h-4zM7 16h4v4H7z',
  edit:'M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4',download:'M12 3v13m-5-5 5 5 5-5M4 17v4h16v-4',
  user:'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0',
@@ -6168,8 +6176,11 @@ function icon(b,key,label,show=false){
 }
 const head=el('.head'),stage=el('.stage'),bar=el('.head .group'),spotlight=el('.field'),query=spotlight.querySelector('input');
 routeToggle.prepend(symbol('route'));routeToggle.title='Маршрут между кабинетами, местами и принтерами';
+for(const [mode,key,label] of [['model','cube','3D · показать этаж'],['plan','top','Показать чертёж этажа']]){
+ const b=el('[data-mode='+mode+']');b.prepend(symbol(key));b.title=label;
+}
 const brand=dom('span','Энергострой');
-brand.append(dom('small','Интерактивный атлас офиса'));el('h2').lastChild.replaceWith(brand);
+brand.append(dom('small','Атлас офиса'));el('h2').lastChild.replaceWith(brand);
 head.insertBefore(spotlight,bar);spotlight.prepend(icon(spotlight.querySelector('button'),'search','Найти'));
 spotlight.append(dom('kbd',/Mac|iPhone|iPad/.test(navigator.platform)?'⌘ K':'Ctrl K'));query.removeAttribute('list');query.autocomplete='off';
 query.placeholder='Кабинет, сотрудник, техника или порт';
@@ -6186,14 +6197,43 @@ spotlight.addEventListener('focusout',e=>{if(e.relatedTarget&&!spotlight.contain
 icon(appearanceToggle,'prefs','Настройки оформления');
 icon(el('[data-edit=start]'),'edit','Редактировать',true);
 icon(el('[data-edit=download]'),'download','Скачать карту',true);
-bar.prepend(icon(action('',()=>{themeChoice.value=themeChoice.value==='dark'?'light':'dark';savePreferences()}),'theme','Сменить тему'));
+const themeButton=icon(action('',()=>{themeChoice.value=themeChoice.value==='dark'?'light':'dark';savePreferences()},'theme-toggle'),'theme','Сменить тему');
+function syncThemeButton(){
+ const dark=themeChoice.value==='dark';
+ themeButton.replaceChildren(symbol(dark?'sun':'theme'));
+ themeButton.setAttribute('aria-pressed',String(dark));
+ themeButton.title=dark?'Включить светлую тему':'Включить тёмную тему';
+}
+bar.prepend(themeButton);syncThemeButton();
 head.append(appearancePanel);
+appearanceToggle.setAttribute('aria-controls',appearancePanel.id);
+appearanceToggle.setAttribute('aria-expanded','false');
+appearancePanel.setAttribute('role','group');appearancePanel.setAttribute('aria-label','Оформление карты');
+const appearanceTitle=dom('div',null,'appearance-title');
+appearanceTitle.append(dom('strong','Оформление карты'),icon(action('',()=>{appearanceToggle.click();appearanceToggle.focus()}),'close','Закрыть настройки'));
+appearancePanel.addEventListener('focusout',e=>{
+ if(e.relatedTarget&&!appearancePanel.hidden&&!appearancePanel.contains(e.relatedTarget)&&!appearanceToggle.contains(e.relatedTarget))appearanceToggle.click();
+});
+let closeProfile=()=>{};
 if(hosted){
- const menu=dom('div',null,'profile-menu');menu.hidden=true;
- const profile=icon(action('',()=>{menu.hidden=!menu.hidden;appearancePanel.hidden=true;appearanceToggle.setAttribute('aria-expanded','false')}),'user','Профиль');
- menu.append(dom('strong',hosted.role==='admin'?'Администратор':'Наблюдатель'),action('Выйти',()=>parent.postMessage({type:'atlas-logout'},hosted.origin)));
+ const role=hosted.role==='admin'?'Администратор':'Наблюдатель';
+ const menu=dom('div',null,'profile-menu');menu.hidden=true;menu.id='atlas-profile';
+ const profile=icon(action('',()=>{
+   if(!appearancePanel.hidden)appearanceToggle.click();
+   menu.hidden=!menu.hidden;profile.setAttribute('aria-expanded',String(!menu.hidden));
+ },'profile-toggle'),'user','Профиль');
+ profile.title='Профиль · '+role;profile.setAttribute('aria-controls',menu.id);
+ profile.setAttribute('aria-expanded','false');
+ profile.setAttribute('aria-label','Профиль · '+role);
+ menu.append(dom('strong',role),action('Выйти',()=>parent.postMessage({type:'atlas-logout'},hosted.origin)));
  bar.append(profile,menu);
- document.addEventListener('click',e=>{if(!profile.contains(e.target)&&!menu.contains(e.target))menu.hidden=true});
+ closeProfile=(focus=false)=>{
+  if(menu.hidden)return;
+  menu.hidden=true;profile.setAttribute('aria-expanded','false');
+  if(focus)profile.focus();
+ };
+ const outside=e=>{if(!profile.contains(e.target)&&!menu.contains(e.target))closeProfile()};
+ document.addEventListener('click',outside);document.addEventListener('focusin',outside);
 }
 const defaults={chosen:'#007aff',opacity:76,blur:24,size:14,scene:'soft',still:false,simple:false};
 const controls={};
@@ -6225,7 +6265,7 @@ const designs={
 };
 const designPicker=dom('fieldset',null,'design-picker');
 designPicker.append(dom('legend','Дизайн интерфейса'));
-appearancePanel.prepend(designPicker);
+appearancePanel.prepend(appearanceTitle,designPicker);
 function selectDesign(key){
  preferences.design=key;root.dataset.skin=key;root.dataset.design=key==='office'?'ios':key;
  for(const button of designPicker.querySelectorAll('button'))button.setAttribute('aria-pressed',String(button.dataset.style===key));
@@ -6441,11 +6481,19 @@ function roomInfo(panel,o){
  if(o.id==='3-r24')panel.append(dom('p','Вход в эту часть 313-го не обозначен на исходном чертеже. Нужна сверка на месте.','room-caution'));
  const actions=dom('div',null,'room-actions');
  if(!editing){
-  const from=action('От лифта · Бета',()=>fromLift(o),'room-primary');
-  from.prepend(symbol('route'));from.title='Проложить маршрут от лифта';
-  actions.append(from,action('Маршрут отсюда · Бета',()=>{
+  if(o.id!=='3-r24'){
+   const journey=dom('div',null,'room-actions room-journey');
+   const label=dom('strong','Маршрут');
+   label.prepend(symbol('route'));label.append(dom('span','Бета','walk-beta'));
+   const from=action('От лифта',()=>fromLift(o),'room-primary');
+   const onward=action('Отсюда',()=>{
     routeMode(true);clearMapSelection();showLeg(o.floor);setEndpoint(o,true);
-  }));
+   });
+   from.title='Проложить маршрут от лифта до этого помещения';
+   onward.title='Начать маршрут из этого помещения';
+   for(const b of [from,onward])b.setAttribute('aria-label',b.textContent+' · '+b.title);
+   journey.append(label,from,onward);panel.append(journey);
+  }
  }else{
   const add=action('Место в этом кабинете',newWorkplace,'room-primary');
   add.prepend(symbol('in'));add.title='Добавить рабочее место в этот кабинет';actions.append(add);
@@ -6455,7 +6503,7 @@ function roomInfo(panel,o){
    const detail=action('Подробная модель',()=>{state.mode='model';choose(o,true)});
    detail.prepend(symbol('cube'));actions.append(detail);
   }
-  actions.append(action('Весь этаж',()=>changeFloor(o.floor)));
+  const all=action('Весь этаж',()=>changeFloor(o.floor));all.prepend(symbol('fit'));actions.append(all);
  }else actions.append(action('Показать на этаже',()=>showRoomOnMap(o)));
  panel.append(actions);
  roomCheck(panel,o);
@@ -6606,6 +6654,8 @@ document.addEventListener('keydown',e=>{
   }
   return;
  }
+ if(e.key==='Escape'&&!appearancePanel.hidden){e.preventDefault();appearanceToggle.click();appearanceToggle.focus();return}
+ if(e.key==='Escape'&&el('.profile-menu:not([hidden])')){e.preventDefault();closeProfile(true);return}
  if(e.key==='Escape'&&!cameraList.hidden){e.preventDefault();showCamera(false);cameraMore.focus();return}
  if(e.key==='Escape'&&!suggestions.hidden){e.preventDefault();suggestions.hidden=true;query.focus();suggestions.hidden=true;return}
  if(e.key==='Escape'&&routing){e.preventDefault();routeToggle.click();routeToggle.focus();return}
@@ -6627,7 +6677,6 @@ document.addEventListener('keydown',e=>{
   if(selected&&(selected.kind==='seat'||selected.kind==='printer'||selected.kind==='furniture'||movableOutlet(selected))){e.preventDefault();el('[data-edit=delete]').click();return}
  }
  if((e.ctrlKey||e.metaKey)&&e.code==='KeyK'){e.preventDefault();query.focus();query.select();showSearch()}
- if(e.key==='Escape'){suggestions.hidden=true;if(!appearancePanel.hidden)appearanceToggle.click();el('.profile-menu')?.setAttribute('hidden','')}
 });
 for(const type of ['click','input','change'])document.addEventListener(type,e=>{
  if(!editing||restoringEditState||!root.contains(e.target))return;
@@ -8817,27 +8866,57 @@ function updateLayerSummary(){
  resetLayers.disabled=!state.floor;
 }
 function guide(){
- const dlg=toolDialog('Как пользоваться картой');
+ suggestions.hidden=true;
+ if(document.activeElement===query)query.blur();
+ const dlg=toolDialog('Как пользоваться картой');dlg.classList.add('map-guide');
  const steps=dom('ol',null,'help-steps');
  const admin=!hosted||hosted.role==='admin';
- const links=dom('div',null,'review-actions');
- links.append(action('Найти на карте',()=>{dlg.close();compact();query.focus();query.select()},'primary-action'),
-  action('Сверка с чертежом',()=>{dlg.close();openDrawingCheck()},'quick-compare'));
+ const links=dom('div',null,'review-actions guide-actions');
+ const link=(key,title,run,style)=>{
+  const b=action(title,run,style);b.prepend(symbol(key));links.append(b);
+ };
+ link('search','Найти на карте',()=>{dlg.close();compact();query.focus();query.select();showSearch()},'primary-action');
+ if(!editing)link('route',routing?'К маршруту':'Построить маршрут',()=>{
+   dlg.close();compact();if(!routing)routeToggle.click();
+   if(pickingStart&&!routeLift.hidden)routeLift.focus();else routeToggle.focus();
+ },'quick-route');
+ else link('people','Сотрудники и места',()=>{dlg.close();peopleList()},'quick-people');
+ if(admin)link('in','Добавить место',()=>{
+  const ready=()=>{dlg.close();compact();newWorkplace()};
+  if(editing)ready();else editFromDialog(dlg,ready);
+ },'quick-add');
+ link('review','Сверка с чертежом',()=>{dlg.close();openDrawingCheck()},'quick-compare');
+ if(!admin)link('people','Сотрудники и места',()=>{dlg.close();peopleList()},'quick-people');
  for(const [name,text] of [
-  ['Поиск','Нажмите Ctrl+K или ⌘K. Введите кабинет, фамилию, имя ПК или порт. Выберите результат стрелками и нажмите Enter. Если у кабинета две зоны, проверьте ориентир.'],
-  ['Маршрут','В карточке кабинета выберите путь от лифта. Для другого старта откройте «Маршрут». В меню «Ещё» есть «Прогулка». Оба режима в бета-тестировании.'],
+  ['Найти кабинет, сотрудника или устройство','В строке поиска введите номер кабинета, фамилию, имя ПК или номер порта. Стрелками выберите результат и нажмите Enter. Поиск работает на всех этажах. В 313 и 323 есть по две зоны, смотрите ориентир рядом с номером.'],
+  ['Карта и управление','Нажмите на подпись или объект, чтобы открыть карточку. Двойной щелчок приближает объект. Масштаб меняют колесо мыши и кнопки + и −. Нажмите «Вид», чтобы повернуть карту или скрыть подписи. Esc закрывает активную панель. Быстрый поиск открывается по Ctrl+K или ⌘K.'],
+  ['Маршрут и прогулка','В карточке кабинета выберите «От лифта» или «Отсюда». Чтобы задать обе точки, откройте «Маршрут» на карте. Переход на другой этаж показывается по частям. В меню «Ещё» есть «Прогулка». Оба режима в бета-тестировании.'],
   ['Сверка с чертежом','В «Проверке данных» выберите помещение, дверь или розетку. Снять наложение можно галочкой, рассмотреть соседние комнаты — кнопкой «Показать вокруг». Снимок остаётся на устройстве.'],
   ['Обход кабинета','В «Проверке данных» откройте рабочие места и принтеры. Результаты видны в слое «Обход кабинетов». Для спорных мест на плане выберите «Проверить на месте по чертежам».'],
   ['Техника и сеть','Откройте карточку места. На вкладке «Сеть» проверьте, куда идёт кабель от розетки — прямо к ПК или через телефон. «Назад» вернёт к выборке.'],
   ...(admin?[
    ['Новое место','Нажмите «Редактировать» → «+ Рабочее место» и выберите этаж, кабинет и комплект. В режиме «Расстановка» можно переместить или удалить выбранный стол.'],
    ['Переезд','В режиме «Данные» откройте место и нажмите «Переселить сотрудника». Выберите свободный стол или обмен местами. Укажите, какую технику взять с собой.'],
-   ['Сохранение','Ctrl+Z отменяет последнее изменение. Примените правки в открытом окне и нажмите «Сохранить» или Ctrl+S. Справочник сотрудников публикуется отдельно.']
+   ['Сохранение и отмена','Ctrl+Z отменяет последнее изменение. Примените правки в открытом окне и нажмите «Сохранить» или Ctrl+S. Справочник сотрудников публикуется отдельно.'],
+   ['Что увидят сотрудники','В режиме «Данные» откройте «Ещё» → «Справочник сотрудников». Выберите имена, добавочные номера и общие принтеры. Сохраните изменения. Снова откройте справочник для предпросмотра и публикации. В локальном файле доступен только предпросмотр.']
   ]:[['Просмотр','Передайте исправления администратору карты.']])
  ]){
-  const line=dom('li');line.append(dom('b',name+'. '),text);steps.append(line);
+  const line=dom('li'),topic=dom('details');
+  topic.append(dom('summary',name),dom('p',text));line.append(topic);steps.append(line);
  }
- dlg.append(links,steps);
+ dlg.append(links,dom('h4','Частые вопросы'),steps);
+ if(admin&&!editing){
+  const view=action(hosted?'Проверить справочник сотрудников':'Открыть вид сотрудника',()=>{
+   if(hosted){dlg.close();staffDialog();return}
+   try{offlineDirectory(staffPlans())}
+   catch(e){
+    let error=dlg.querySelector('.link-error');
+    if(!error){error=dom('p',null,'link-error');error.setAttribute('role','alert');dlg.append(error)}
+    error.textContent=e.message;
+   }
+  },'guide-preview');
+  view.prepend(symbol('user'));dlg.append(view);
+ }
 }
 // The result belongs to the visited place, independently of device and port checks.
 function surveyToday(){
@@ -9783,7 +9862,9 @@ navCommand('help','Как пользоваться',guide,moreTools);
 if(!hosted||hosted.role==='admin')navCommand('publish','Справочник сотрудников',staffDialog,moreTools);
 moreTools.append(versionButton,explore);
 versionButton.prepend(symbol('history'));versionButton.classList.add('nav-command');versionButton.onclick=()=>{compact();versions()};
-const helpButton=icon(action('',guide,'help-button'),'help','Как пользоваться картой');bar.prepend(helpButton);
+const helpButton=icon(action('',guide,'help-button'),'help','Помощь');
+helpButton.title='Как пользоваться картой (F1)';helpButton.setAttribute('aria-keyshortcuts','F1');
+helpButton.append(dom('span','Помощь'));bar.prepend(helpButton);
 const draftState=dom('span','','draft-state');draftState.setAttribute('role','status');el('.save-actions').prepend(draftState);
 el('[data-edit=commit]').prepend(symbol('save'));
 el('.status').setAttribute('role','status');
@@ -9798,12 +9879,20 @@ nav.addEventListener('click',e=>{
 },true);
 const phoneScreen=matchMedia('(max-width:700px)');
 phoneScreen.addEventListener('change',syncPanelFocus);
+smallScreen.addEventListener('change',syncMenu);
 const editingBar=el('.edit-actions');
 function showLayoutTools(open){
  editingBar.classList.toggle('show-edit-tools',open);
  expandTools.setAttribute('aria-expanded',String(open));expandTools.textContent=open?'Скрыть':'Действия';
  if(!open)el('.placement-tools').scrollTop=0;
 }
+document.addEventListener('keydown',e=>{
+ if(e.key!=='Escape'||e.defaultPrevented||!editingBar.classList.contains('show-edit-tools')||root.querySelector('dialog[open]'))return;
+ if(editingBar.contains(e.target)){e.preventDefault();e.stopPropagation();showLayoutTools(false);expandTools.focus()}
+},true);
+document.addEventListener('pointerdown',e=>{
+ if(!phoneScreen.matches&&editingBar.classList.contains('show-edit-tools')&&!editingBar.contains(e.target)&&!root.querySelector('dialog[open]'))showLayoutTools(false);
+});
 const expandTools=action('Действия',()=>showLayoutTools(!editingBar.classList.contains('show-edit-tools')),'expand-tools');
 expandTools.setAttribute('aria-expanded','false');expandTools.setAttribute('aria-controls','atlas-placement-tools');
 editingBar.querySelector('.new-workplace').after(expandTools);
@@ -9816,7 +9905,7 @@ for(const [name,key] of [['undo','undo'],['redo','redo'],['rotate-left','left'],
  if(name==='undo'||name==='redo')button.setAttribute('aria-label',button.title);
 }
 editingBar.addEventListener('click',e=>{
- if(phoneScreen.matches&&editingBar.classList.contains('show-edit-tools')&&e.target.closest('[data-edit=add],[data-edit=empty],[data-edit=stand],[data-edit=printer]')){
+ if(smallScreen.matches&&editingBar.classList.contains('show-edit-tools')&&e.target.closest('[data-edit=add],[data-edit=empty],[data-edit=stand],[data-edit=printer]')){
   expandTools.click();if(placingPrinter)foldPanel();
  }
 });
@@ -9826,6 +9915,8 @@ function adaptSearch(){
  query.setAttribute('aria-label',query.placeholder);
 }
 adaptSearch();phoneScreen.addEventListener('change',adaptSearch);
+const sideRoute=matchMedia('(min-width:540px) and (max-width:700px) and (max-height:500px)');
+sideRoute.addEventListener('change',syncMenu);
 function syncMenu(){
  const expanded=!root.classList.contains('compact');
  const floorFocus=floorButtons.contains(document.activeElement)?document.activeElement:null;
@@ -9834,12 +9925,16 @@ function syncMenu(){
  if(!expanded){moreTools.open=false;layerBox.open=false;nav.scrollTop=0}
  if(onMap&&floorButtons.parentElement!==quick)quick.append(floorButtons);
  if(!onMap&&floorButtons.previousElementSibling!==navHead)navHead.after(floorButtons);
- if(onMap&&routing&&quick.parentElement!==stage)stage.append(quick);
- if(!routing&&quick.parentElement!==footer)el('.route-bar').before(quick);
+ if(onMap&&routing&&!sideRoute.matches&&quick.parentElement!==stage)stage.append(quick);
+ if((!routing||sideRoute.matches)&&quick.parentElement!==footer)el('.route-bar').before(quick);
  // Moving the real floor selector between parents drops focus in Chrome.
  if(floorFocus&&document.activeElement===document.body)floorFocus.focus({preventScroll:true});
  navToggle.setAttribute('aria-expanded',String(expanded));
- navToggle.title=expanded?'Свернуть меню':'Этажи и инструменты';
+ const dismiss=expanded&&smallScreen.matches;
+ if(navToggle.classList.contains('dismiss-menu')!==dismiss){
+  navToggle.classList.toggle('dismiss-menu',dismiss);navToggle.replaceChildren(symbol(dismiss?'close':'menu'));
+ }
+ navToggle.title=dismiss?'Закрыть меню':expanded?'Свернуть меню':'Этажи и инструменты';
  navToggle.setAttribute('aria-label',navToggle.title);
 }
 new MutationObserver(syncMenu).observe(root,{attributes:true,attributeFilter:['class']});
@@ -10590,6 +10685,126 @@ toolsStyle.textContent+=`
  & .inspector .room-checks button:not(.icon):hover{border-color:var(--edit-link)}
  & .atlas-tools .people-choices{grid-auto-rows:max-content}
 }
+/* A compact application bar, consistent across the map and the employee view. */
+#office-atlas[data-theme][data-design]{
+ & .head{z-index:9}
+ & .head .group .help-button span,& .modes button svg{display:none}
+ & .appearance-title{display:flex;align-items:center;justify-content:space-between;font-size:1.04em}
+ & .appearance-title button.icon{min-width:36px;min-height:36px}
+ & .appearance{top:calc(100% + 6px);max-height:calc(100dvh - 138px);overscroll-behavior:contain}
+ & .head .profile-menu{right:12px;min-width:182px;gap:14px}
+ & .head .profile-menu button{width:100%;border-radius:8px;min-height:40px}
+ & .bottom:has(:is(.caption,.compare-option):not([hidden])) .hint{display:none}
+ & .room-journey strong{display:flex;align-items:center;gap:6px;grid-column:1/-1;font-size:.95em}
+ & .room-journey strong svg{color:var(--edit-link)}
+ & .room-journey strong .walk-beta{margin:0}
+ & .inspector .panelhead h3:focus-visible{outline:2px solid var(--edit-link);outline-offset:3px;border-radius:4px}
+ & .map-guide .guide-actions{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:20px}
+ & .map-guide .guide-actions button,& .map-guide button.guide-preview{
+  display:flex;align-items:center;gap:9px;justify-content:flex-start;padding:10px 12px;border-radius:10px;min-width:0;
+  white-space:normal;overflow-wrap:anywhere;line-height:1.35;font-weight:550;text-align:left;
+ }
+ & .map-guide :is(.guide-actions,.guide-preview) svg{width:18px;height:18px;flex:none}
+ & .map-guide h4{margin:0 0 6px;font-size:1.04em}
+ & .map-guide .help-steps{list-style:none;padding:0;margin:0;line-height:1.42}
+ & .map-guide .help-steps li{margin:0;border-bottom:1px solid var(--edge)}
+ & .map-guide summary{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:42px;padding:8px 4px;cursor:pointer;font-weight:500;list-style:none}
+ & .map-guide summary::-webkit-details-marker{display:none}
+ & .map-guide summary:after{content:'';flex:none;width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin-right:6px}
+ & .map-guide details[open] summary:after{transform:rotate(-135deg)}
+ & .map-guide .help-steps :is(summary:hover,details[open] summary){color:var(--accent)}
+ & .map-guide .help-steps p{margin:0;padding:0 20px 14px 4px;color:var(--soft)}
+ & .map-guide button.guide-preview{margin-top:14px}
+ @media(max-width:480px){
+  & .map-guide .guide-actions{gap:6px}
+  & .map-guide .guide-actions button{display:grid;align-content:start;gap:5px;font-size:14px;padding:10px}
+ }
+ @media(min-width:701px) and (max-width:1000px) and (max-height:500px){
+  & .edit-actions .edit-mode .expand-tools:not([hidden]){display:inline-flex!important}
+  & .edit-actions:not(.show-edit-tools) .placement-tools{display:none}
+  & .edit-actions:not([hidden]){padding:5px 7px;gap:5px}
+  & .edit-actions .placement-tools:not([hidden]){padding-top:4px;max-height:calc(100dvh - 186px)}
+  & .edit-actions.show-edit-tools .placement-tools:not([hidden]){grid-column:1/-1;position:absolute;left:0;right:0;top:calc(100% + 5px);
+   padding:8px;background:var(--edit-bg);border-radius:10px;box-shadow:0 4px 14px #06173330;z-index:5}
+  & .edit-actions.show-edit-tools{overflow:visible;position:relative;z-index:5}
+ }
+}
+#office-atlas[data-theme][data-skin=office]{
+ & .head{
+  margin:calc(-1 * var(--gap)) calc(-1 * var(--gap)) 0;border:none;border-bottom:1px solid var(--edge);
+  border-radius:0!important;box-shadow:none!important;padding:9px 20px;align-items:center;
+ }
+ & .head .brand-logo{width:35px;height:37px;border-radius:9px}
+ & .head .group button.icon,& .head .appearance-title button.icon{
+  color:var(--ink);border-radius:9px;background:transparent;border:1px solid transparent;box-shadow:none;
+ }
+ & .head .group button.icon:is(:hover,[aria-expanded=true]),& .head .appearance-title button.icon:hover{background:var(--tint);color:var(--accent)}
+ & .head .group .profile-toggle.icon{background:var(--base);border-color:var(--edge);border-radius:50%}
+ & .head .group button[data-edit=start]{border:1px solid transparent;box-shadow:none}
+ & .head .group button[data-edit=start]:hover{background:#104da8!important}
+ & .field{background:color-mix(in srgb,var(--paper) 50%,var(--base));border-color:var(--edge)}
+ & .field:focus-within{background:var(--paper)}
+ & .modes button[data-mode],& .modes select.room-tour{border-radius:9px;font-weight:550;border-color:transparent}
+ & .modes select.room-tour{border-left:1px solid var(--edge);padding-inline:10px}
+ & .modes button[data-mode]:hover,& .modes select.room-tour:hover{background:var(--tint)}
+ & .hint{opacity:1;color:var(--soft);font-size:13px;line-height:1.3}
+ & .bottom{justify-content:center;text-align:center;padding:1px 3px}
+ & .bottom .caption{background:none!important;color:var(--soft);box-shadow:none;border:0;padding:2px 6px}
+ & .map-footer .route-toggle[aria-pressed=false]{font-weight:600;box-shadow:var(--shadow);border:1px solid var(--edge);border-radius:12px}
+ & .map-footer .route-toggle[aria-pressed=false]:hover{color:var(--accent);border-color:currentColor}
+ & .stage .tools{bottom:6px}
+ @media(min-width:701px) and (max-width:1000px){
+  &:not(.folded) .workarea.with-panel .inspector{
+   position:relative;inset:auto;width:auto;height:100%;max-height:100%;min-width:0;flex:0 0 clamp(294px,39vw,342px);
+  }
+  & .inspector:before{display:none}
+  & .stage .modes{left:50%;right:auto;transform:translateX(-50%);max-width:100%;width:max-content}
+ }
+ @media(min-width:701px){
+  & .scene-column{container:scene / inline-size;position:relative;min-width:0}
+  & .map-footer:has(.route-toggle[aria-pressed=false]) .bottom:has(.caption[hidden]):has(.compare-option[hidden]){max-width:100%}
+  @container scene (min-width:555px){
+   &:not(:has(.route-toggle[aria-pressed=true])) .stage .modes{left:4px;right:auto;top:3px;transform:none;width:max-content}
+   & .map-footer .route-bar:has(.route-toggle[aria-pressed=false]){position:absolute;top:3px;right:4px;z-index:2}
+   & .map-footer .route-toggle[aria-pressed=false]{min-height:48px;min-width:144px}
+  }
+  @container scene (min-width:665px){
+   & .stage .modes button svg{display:block;width:17px;height:17px;flex:none}
+   & .stage .modes button{display:inline-flex;align-items:center;gap:6px}
+  }
+  @container scene (max-width:554px){
+   & .stage .modes{padding:3px;gap:1px;left:50%;right:auto;width:max-content;max-width:100%;transform:translateX(-50%)}
+   & .stage .modes button,& .stage .modes select.room-tour{padding-inline:8px;font-size:13px}
+   & .stage .modes select.room-tour{max-width:clamp(125px,45cqw,180px)}
+   & .map-footer .hint{display:none}
+   & .stage .tools{max-width:100%;gap:0;padding:4px}
+   & .stage .tools>button{padding-inline:7px;min-width:36px}
+   & .stage .tools>button.icon{width:37px}
+   & .map-footer{gap:4px}
+   & .map-footer .route-toggle[aria-pressed=false]{padding-inline:8px;font-size:13px}
+   & .map-footer .bottom .caption{font-size:12px}
+
+   & .map-footer .bottom:has(.caption[hidden]):has(.compare-option[hidden]){display:none}
+  }
+ }
+ @media(min-width:1230px){
+  & .head .group .help-button.icon{display:inline-flex;gap:7px;width:auto;align-items:center;padding:7px 10px}
+  & .head .group .help-button.icon span{display:inline;font-size:14px;font-weight:550}
+ }
+ @media(max-width:1000px){
+  & .head{padding:7px 12px}
+ }
+ @media(max-width:700px){
+  & .head .brand-logo{width:28px;height:30px}
+  & .head{padding:7px 12px 9px}
+  & .stage .modes select.room-tour{padding-inline:6px}
+ }
+ @media(max-width:389px){
+  & .head{padding:6px 9px 8px}
+  & .head .brand-logo{width:22px;height:23px}
+  & .stage .modes select.room-tour{padding-inline:3px}
+ }
+}
 /* A single floor selector, a short map toolbar and contextual search results. */
 #office-atlas[data-theme][data-design]{
  & .nav{gap:5px}
@@ -10703,7 +10918,7 @@ toolsStyle.textContent+=`
   & .scene-column{position:relative}
   & .modes{left:0;transform:none}
   &[data-design=liquid] .modes{left:68px}
-  & .map-footer .route-bar:has(.route-toggle[aria-pressed=false]){position:absolute;right:0;top:6px}
+  &:is(.folded,:not(:has(.with-panel))) .map-footer .route-bar:has(.route-toggle[aria-pressed=false]){position:absolute;right:0;top:6px}
  }
  @media(min-width:701px) and (max-width:1000px){
   & .head{flex-wrap:nowrap;gap:10px}
@@ -10741,6 +10956,27 @@ toolsStyle.textContent+=`
   & .stage .tools{left:calc(50% - 62px)}
   & .map-footer .quick:not(:empty){position:absolute;right:0;top:0}
   & .map-footer .route-bar:has(.route-toggle[aria-pressed=false]){position:absolute;right:0;bottom:10px}
+  & .scene-column:has(.route-toggle[aria-pressed=true]){
+   display:grid;grid-template-columns:minmax(0,1fr) clamp(230px,42%,275px);grid-template-rows:minmax(0,1fr);gap:4px;
+   & .map-footer{display:flex;flex-flow:column nowrap;justify-content:center;align-items:stretch;gap:4px;min-height:0}
+   & .map-footer .quick:not(:empty){position:relative;inset:auto;align-self:center;gap:4px}
+   & .quick .floors{grid-auto-columns:38px}
+   & .quick .floors button{min-height:35px}
+   & .route-bar{flex-wrap:wrap;justify-content:center;padding:5px;max-height:100%;gap:2px;min-height:0;overflow:auto}
+   & .route-heading{flex-direction:row;flex:1}
+   & .route-heading strong{display:block;font-size:13px}
+   & .route-heading strong .walk-beta{display:none}
+   & .route-heading .route-lift{font-size:12px;padding-inline:4px}
+   & .route-heading button{min-height:34px}
+   & .route-controls:not([hidden]){flex:1 0 100%;max-height:calc(100dvh - 186px);gap:4px}
+   & .route-controls summary{padding:6px 5px;font-size:13px}
+   & .route-controls .route-message{padding:2px 3px;flex-basis:100%;font-size:13px}
+   & .route-controls button{min-height:34px;padding:4px}
+   & .stage .tools{left:50%;bottom:3px;gap:0;max-width:100%}
+   & .stage .tools>button{padding-inline:6px;min-width:34px}
+   & .stage .tools>button.icon{width:34px}
+  }
+
  }
  @media(max-width:389px){
   & .head h2{font-size:12px}

@@ -61,6 +61,24 @@ async function runInterface(role,shot){
   try{verify()}catch(e){throw Error(style+' '+e.message)}
  }
  selectDesign('office');
+ const profileButton=el('.profile-toggle'),themeButton=el('.theme-toggle');
+ check(!!profileButton===(role!=='local'),'unexpected profile control');
+ if(profileButton){
+  profileButton.click();await tick();
+  check(profileButton.getAttribute('aria-expanded')==='true','profile button state');
+  const exit=el('.profile-menu button');
+  fits(exit,'exit in profile');
+  key(exit,'Escape');await tick();
+  check(profileButton.getAttribute('aria-expanded')==='false'&&document.activeElement===profileButton,'close profile and return focus');
+ }
+ check(themeButton?.getAttribute('aria-pressed')===String(root.dataset.theme==='dark'),'theme state before click');
+ const light=root.dataset.theme==='light';
+ themeButton.click();
+ check(themeButton.getAttribute('aria-pressed')===String(light)&&light===(root.dataset.theme==='dark'),'theme state after click');
+ themeButton.click();appearanceToggle.click();
+ key(appearanceToggle,'Escape');await tick();
+ check(appearancePanel.hidden&&document.activeElement===appearanceToggle,'return to appearance button');
+ if(innerWidth>=1200)check(box(routeToggle).top<=box(modes).top+20,'route far from map modes');
  if(root.classList.contains('compact'))navToggle.click();
  await tick();
  check(new Set(floorsOnMap().map(e=>box(e).top)).size===1,'expanded floor menu needs one row');
@@ -101,6 +119,7 @@ async function runInterface(role,shot){
  level5.click();await tick();verify();
  check(state.floor===5&&[...roomTour.options].some(o=>o.value==='model-513'),'detailed 513 missing');
  roomTour.value='model-513';roomTour.onchange();check(state.mode==='room','open detailed room');
+ check(el('[data-mode=model]').getAttribute('aria-pressed')==='true','3D mode for detailed room');
  if(innerWidth===390&&role==='admin'){
   // A pair of pointermove events represents one two-finger pan. At
   // either zoom limit the first event must not permanently rescale it.
@@ -213,13 +232,53 @@ async function runInterface(role,shot){
  clearSearch.click();check(!query.value&&suggestions.hidden,'clear search');
  search('513');key(query,'Enter');check(state.floor===5,'keyboard navigation');
  if(innerWidth>1000)check(visible(el('[data-command=inventory]')),'inspector hides first command');
+ key(document.body,'F1');await tick();
+ const entry=el('dialog[open] .guide-actions');
+ check(entry&&!!entry.querySelector('.quick-add')===(role!=='viewer'),'guide permissions');
+ const via=entry.querySelector('.quick-route');check(via,'shortcut to route');
+ via.click();await tick();
+ check(routing&&!root.querySelector('dialog[open]'),'route from help');
+ routeToggle.click();await tick();
+ check(selectedObject()?.label==='513','restore selection after help');
  guide();await tick();
+ if(role!=='viewer'){
+  el('dialog[open] .quick-add').click();await tick();
+  if(role==='local'){
+   check(editLogin.open&&!editing,'guide needs local password');
+   editLogin.close();await tick();
+   check(el('dialog[open] .guide-actions')&&!editing,'cancel login should preserve guide');
+  }else{
+   const creation=el('dialog.new-seat[open]');
+   check(editing&&creation,'create from guide');
+   creation.close();endEdit();update();
+   guide();await tick();
+  }
+ }
  const help=root.querySelector('dialog[open] .help-steps');
  check(help&&help.textContent.includes('Обход кабинета')&&help.textContent.includes('Сверка с чертежом'),'survey and drawing missing from help');
  check(help.closest('dialog').scrollWidth<=help.closest('dialog').clientWidth+1,'help too wide');
  help.closest('dialog').querySelector('.quick-compare').click();
  check(!root.querySelector('dialog[open] .help-steps')&&root.querySelector('.drawing-check[open] [data-check=object]').value===selectedObject().id,'lost selection from help');
  el('.drawing-check[open]').close();
+ changeFloor(3);
+ // A card can change the map width without changing the viewport. Floating
+ // controls must still be clickable, especially on short landscape screens.
+ showRoomOnMap(roomSites.find(r=>r.label==='301'));await tick();
+ if(visible(reopen))reopen.click();
+ await tick();appearanceToggle.click();await tick();
+ const dismiss=el('.appearance-title button');
+ fits(dismiss,'appearance above the open card');dismiss.click();
+ if(innerWidth>700){
+  fits(roomTour,'room selection with card');fits(routeToggle,'route with card');
+  const roomBox=box(roomTour),viaBox=box(routeToggle);
+  check(roomBox.bottom<=viaBox.top||viaBox.bottom<=roomBox.top||roomBox.right<=viaBox.left||viaBox.right<=roomBox.left,'room and route overlap');
+ }
+ el('.room-journey .room-primary').click();await tick();
+ check(routing&&routeLegs.length===1&&routeStart.lobby,'route from the card');
+ fits(walkButton,'start journey');fits(routeToggle,'leave journey');fits(cameraMore,'camera on journey');
+ routeToggle.click();await tick();
+ showRoomOnMap(siteById.get('3-r24'));await tick();
+ check(el('.room-caution')&&!el('.room-journey'),'route through an unconfirmed door');
  changeFloor(3);
  if(role==='admin'&&innerWidth<=700){
   check(!selectedObject(),'expected a clear map');
