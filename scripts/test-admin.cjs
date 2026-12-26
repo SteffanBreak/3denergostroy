@@ -26,6 +26,19 @@ async function checkEditor(dark){
  const idle=()=>!placingPrinter&&canvas.style.cursor!=='crosshair'&&['printer','stand'].every(key=>edit(key).getAttribute('aria-pressed')==='false');
  root.classList.add('still');
  if(dark){themeChoice.value='dark';savePreferences()}
+ // Search on floor 5, try a new seat on floor 4, then return to the second
+ // jack. A surviving focus class is not sufficient if the row is off screen.
+ goToPort(at('5-m7'),2);startEditing();await tick();
+ const jackVisible=()=>el('.port-focus')?.dataset.portId==='2'&&visible(el('.port-focus strong'));
+ check(jackVisible(),'opening the editor hid the selected jack');
+ await click(el('.new-workplace'));
+ const trial=el('dialog.new-seat[open]');
+ await change(trial.querySelector('select'),'4');
+ await change(trial.querySelector('[data-new-room]'),roomSites.find(o=>o.label==='400').id);
+ await click(trial.querySelector('[data-create]'));check(state.floor===4,'did not move to the new desk');
+ await click(edit('undo'));
+ check(state.floor===5&&state.marks&&jackVisible(),'undo did not reveal the original jack');
+ await click(edit('cancel'));resetLayers.click();
  startEditing();choose(at('513-01'),true);
  check(editLevel==='basic'&&visible(edit('undo'))&&visible(edit('redo')),'history hidden in basic editor');
  check(visible(el('.new-workplace')),'no visible action to create a seat');

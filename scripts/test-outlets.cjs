@@ -91,6 +91,19 @@ function checkOutlets(){
  check(!cleanView&&state.mode==='plan'&&state.floor===3&&hits.some(h=>h.o===at('3-m0')),'search from clean drawing');
  open('503.4a.2');focus('5-m7',2);
  check(el('.inspector').textContent.includes('4А.1,2')&&/по чертежу/i.test(el('.inspector').textContent),'printed label and provenance');
+ // The user found the second jack. Opening the editor must not remove that
+ // marker from the plan, change layers, or send them to the first jack.
+ state.rooms=false;state.quietPorts=false;
+ startEditing();paint();
+ check(state.marks&&!state.quietPorts&&!state.rooms&&hits.some(h=>h.o===at('5-m7')),'editor hid the selected outlet or reset the visible layers');
+ focus('5-m7',2);
+ check(el('.port-focus .port-settings'),'selected jack not editable');
+ el('[data-edit=cancel]').click();
+ check(!editing&&!el('.status').textContent,'empty edit reported a discarded change');
+ routeToggle.click();routeToggle.click();focus('5-m7',2);
+ const portVisit=visitIndex;open('10-04');restoreVisit(portVisit);focus('5-m7',2);
+ choose(at('5-m7'));check(!el('.port-focus'),'selecting a whole socket kept a stale port');
+ state.rooms=true;
  const repeated=lookup('1.1,2');
  check(repeated.length===6&&new Set(repeated.map(b=>b.textContent)).size===6,'local label requires room');
  const unknown=lookup('XXX.1,2');

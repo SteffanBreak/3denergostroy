@@ -79,7 +79,8 @@
 #office-atlas .link-fold>summary{cursor:pointer;color:var(--green)}
 #office-atlas .link-fold[open]>.link-form{padding:8px 0}
 #office-atlas .link-error{color:#8a3929;font-size:13px}#office-atlas .link-error:empty{display:none}
-#office-atlas .port-focus{outline:2px solid var(--green);outline-offset:2px}
+#office-atlas .wire-row.port-focus{padding:10px;border-radius:10px;outline:2px solid var(--accent);outline-offset:-2px;background:color-mix(in srgb,var(--accent) 7%,var(--paper))}
+#office-atlas .wire-row.port-focus>strong{color:var(--accent)}
 #office-atlas .tabletop.walnut{background-color:#bfa99c}#office-atlas .survey-note{font-size:13px;line-height:1.45;color:var(--muted,#49615b);margin:9px 0 0}#office-atlas .room-tour{max-width:min(235px,100%);min-width:0}
 #office-atlas{--paper:#121933;--ink:#eef3ff;--soft:#aab8d4;--line:#394568;--green:#006f78;--stage:transparent;--panel:#111932ed;--accent:#53e0e0;--wash:#09112ab5;color-scheme:dark;max-width:none;min-height:100vh;padding:clamp(16px,3vw,44px) max(16px,calc((100vw - 1500px)/2 + 28px));background:#000;position:relative;isolation:isolate;font-family:"Segoe UI",Arial,sans-serif}
 #office-atlas[data-theme=light]{--paper:#fff;--ink:#132741;--soft:#435674;--line:#b3c5da;--panel:#f8fbffff;--green:#116978;--accent:#0b7180;--wash:#eaf3f9ce;background:#fff;color-scheme:light}
@@ -1538,7 +1539,7 @@ const HISTORY_LIMIT=100;
 function captureEditState(){
   const {floor,mode,zone,zoom,angle,elevation,overhead,panX,panY}=state;
   return {layout:structuredClone(snapshotLayout(committed.rev)),selection:state.selection,activeRoom,originalDraft,editLevel,editLevelRevision,
-    view:{floor,mode,zone,zoom,angle,elevation,overhead,panX,panY},unit:selectedUnit,tab:{...seatView}};
+    view:{floor,mode,zone,zoom,angle,elevation,overhead,panX,panY},unit:selectedUnit,port:selectedJack,tab:{...seatView}};
 }
 function historyKey(snapshot){return JSON.stringify(snapshot.layout)}
 // Preserve every draft update while treating one uninterrupted field edit as one undo step.
@@ -1581,7 +1582,7 @@ function restoreEditState(snapshot){
     // Undo the wizard's automatic switch only until the user picks a mode.
     if(snapshot.editLevelRevision===editLevelRevision&&snapshot.editLevel!==editLevel)setEditLevel(snapshot.editLevel);
     state.selection=siteById.has(snapshot.selection)?snapshot.selection:null;
-    selectedUnit=snapshot.unit||0;seatView=snapshot.tab||{};lastObject=state.selection;
+    selectedUnit=snapshot.unit||0;selectedJack=snapshot.port;seatView=snapshot.tab||{};lastObject=state.selection;
     foundPC=null;invalidateFloor();refreshTerms();update();
     trackDraft();
   }finally{restoringEditState=false}
@@ -1590,12 +1591,12 @@ function undoEdit(){
   // A toolbar click may still have a change event queued by the field losing focus.
   finishEditAction();
   if(!editing||!editUndo.length)return;
-  editRedo.push(captureEditState());restoreEditState(editUndo.pop());updateEditHistoryUI();status('Последнее действие отменено.');
+  editRedo.push(captureEditState());restoreEditState(editUndo.pop());updateEditHistoryUI();status('Последнее действие отменено.');revealJack();
 }
 function redoEdit(){
   finishEditAction();
   if(!editing||!editRedo.length)return;
-  editUndo.push(captureEditState());restoreEditState(editRedo.pop());updateEditHistoryUI();status('Действие повторено.');
+  editUndo.push(captureEditState());restoreEditState(editRedo.pop());updateEditHistoryUI();status('Действие повторено.');revealJack();
 }
 const gridsByFloor=new Map();
 let floorCache=null;
@@ -1839,7 +1840,7 @@ function choose(o,focus=false,pc=null,onFloor=false){
   if(pc)foundPC=pc;
   if(!onFloor&&focus&&state.mode==='model'&&belongsToSurvey(o)){state.mode='room';state.angle=-1.94;recenter()}
   if(editing&&(o.kind==='room'||o.kind==='seat'))activeRoom=o.room||o.id;
-  state.selection=o.id;
+  state.selection=o.id;selectedJack=null;
   if(o.kind==='room'||o.kind==='seat'&&(focus||state.mode==='room'||state.mode==='survey'))state.rooms=true;
   else if(movableOutlet(o))state.marks=true;
   if(focus)beginMove();
@@ -2146,7 +2147,7 @@ function suggestObjects(value){
   }
   show(results);
 }
-let panelTab='equipment',lastObject='',selectedUnit=0;
+let panelTab='equipment',lastObject='',selectedUnit=0,selectedJack=null;
 const selectedObject=()=>removedOutlets.has(state.selection)?undefined:siteById.get(state.selection);
 function action(label,run,cls){
   const b=dom('button',label,cls);b.type='button';b.onclick=run;return b;
@@ -2407,7 +2408,21 @@ function goToEndpoint(target,key=target.unit){
 }
 function goToPort(o,id){
   choose(o,true);
-  const row=el('.port-list [data-port-id="'+id+'"]');if(row){row.scrollIntoView({block:'nearest'});row.classList.add('port-focus')}
+  const row=el('.port-list [data-port-id="'+id+'"]');
+  if(!row||selectedObject()!==o)return;
+  selectedJack={outlet:o.id,id};
+  markJack(row);revealJack();
+}
+function revealJack(){
+  if(!selectedJack)return;
+  const row=el('.inspector .port-focus');
+  if(!row)return;
+  // In a short landscape view the jack can be taller than the visible card.
+  row.scrollIntoView({block:'center'});
+  row.querySelector('strong')?.scrollIntoView({block:'nearest'});
+}
+function markJack(row){
+  row.classList.add('port-focus');row.setAttribute('aria-current','true');
 }
 function outletPanel(body,o){
   const section=dom('section',null,'wiring port-list');section.setAttribute('aria-label','Порты розетки');
@@ -2415,6 +2430,7 @@ function outletPanel(body,o){
   if(!o.ports.length)section.append(dom('p','Порты пока не внесены.','panelnote'));
   for(const p of o.ports){
     const row=dom('div',null,'wire-row');row.dataset.portId=p.id;section.append(row);
+    if(selectedJack?.id===p.id)markJack(row);
     row.append(dom('strong',portText(p)+(byDrawing(o,p)?' · по чертежу':'')));
     networkFields(row,p);
     if(p.to){
@@ -2685,6 +2701,7 @@ function renderInspector(){
   draw();
   returnButton.hidden=!visitIndex;
   const o=selectedObject(),seat=o?.kind==='seat',outlet=movableOutlet(o);
+  if(selectedJack&&(!outlet||selectedJack.outlet!==o.id||!o.ports.some(p=>p.id===selectedJack.id)))selectedJack=null;
   const panel=el('.inspector'),visible=editing||seat||outlet||o?.kind==='printer'||o?.kind==='room'||o?.kind==='door';
   if(!visible){root.classList.remove('folded');reopen.hidden=true}
   el('.workarea').classList.toggle('with-panel',!!visible);panel.hidden=!visible;syncPanelFocus();
@@ -3137,10 +3154,12 @@ function editFromDialog(dialog,resume){
 function startEditing(){
   suggestions.hidden=true;
   if(deskVisit){const desk=deskVisit.desk;leaveDesk();state.floor=desk.floor;state.selection=desk.id;if((state.mode==='survey'&&zoneFor(desk)?.key!==state.zone)||(state.mode==='room'&&!belongsToSurvey(desk)))state.mode='model'}
-  root.classList.remove('folded');reopen.hidden=true;adoptLayout(readLocal());editUndo.length=0;editRedo.length=0;editActionBefore=null;setEditLevel('basic');editing=true;state.rooms=true;state.marks=true;
+  root.classList.remove('folded');reopen.hidden=true;adoptLayout(readLocal());editUndo.length=0;editRedo.length=0;editActionBefore=null;setEditLevel('basic');editing=true;
   if(!state.floor)changeFloor(5);
   baseline=JSON.stringify(snapshotLayout(committed.rev));
-  state.quietPorts=true;state.marks=false;status('');update();updateEditHistoryUI();
+  if(movableOutlet(selectedObject()))state.marks=true;
+  status('');update();updateEditHistoryUI();
+  revealJack();
   if(smallScreen.matches&&!selectedObject())foldPanel();
 }
 el('[data-edit=cancel]').onclick=()=>{
@@ -3152,7 +3171,11 @@ el('[data-edit=cancel]').onclick=()=>{
     return;
   }
   discard();
-  function discard(){applyLayout(committed);endEdit();adoptLayout(readLocal());update();save();status('Изменения отменены.');acceptPending()}
+  function discard(){
+    const changed=dirty;
+    applyLayout(committed);endEdit();adoptLayout(readLocal());update();save();
+    status(changed?'Изменения отменены.':'');acceptPending();
+  }
 };
 el('[data-edit=add]').onclick=()=>addDesk('ready');
 el('[data-edit=empty]').onclick=()=>addDesk('empty');
@@ -5762,7 +5785,7 @@ function closeJourney(){
   Object.assign(state,view.camera);
   if(state.selection&&!selectedObject())state.selection=null;
   query.value=view.query;clearSearch.hidden=!query.value;filter.value=view.filter;
-  activeRoom=view.room;foundPC=view.pc;
+  activeRoom=view.room;foundPC=view.pc;selectedJack=view.port;
   if(cleanView!==view.cleanView)cleanButton.click();
   root.classList.remove('folded');reopen.hidden=true;
   update();
@@ -6649,7 +6672,7 @@ function toggleMapCard(){
   const scale=camera().k/k;
   state.panX*=scale;state.panY*=scale;draw();
  }
- if(folded)reopen.focus({preventScroll:true});else focusMapResult();
+ if(folded)reopen.focus({preventScroll:true});else{revealJack();focusMapResult()}
 }
 function roomInfo(panel,o){
  const objects=[...seats(),...floorPrinters()].filter(s=>locationRoom(s)===o);
@@ -7632,7 +7655,7 @@ let visitIndex=0,restoringVisit=false,nextList=null;
 const returnButton=action('← Назад',goBack,'nav-back');
 nav.insertBefore(returnButton,floorButtons);
 function captureVisit(){
- return {tab:{...seatView},camera:{...state},unit:selectedUnit,pc:foundPC,room:activeRoom,filter:filter.value,query:query.value,scroll:el('.inspector').scrollTop,list:nextList,
+ return {tab:{...seatView},camera:{...state},unit:selectedUnit,port:selectedJack,pc:foundPC,room:activeRoom,filter:filter.value,query:query.value,scroll:el('.inspector').scrollTop,list:nextList,
   folded:root.classList.contains('folded'),cleanView};
 }
 function rememberVisit(){
@@ -7650,7 +7673,7 @@ function restoreVisit(index){
   cancelPlacement();transitionScene();leaveDesk(false);Object.assign(state,v.camera);
   if(cleanView!==v.cleanView)cleanButton.click();
   if(!siteById.has(state.selection)||removedOutlets.has(state.selection))state.selection=null;
-  activeRoom=v.room;foundPC=v.pc;filter.value=v.filter;query.value=v.query;clearSearch.hidden=!v.query;suggestions.hidden=true;
+  activeRoom=v.room;foundPC=v.pc;selectedJack=v.port;filter.value=v.filter;query.value=v.query;clearSearch.hidden=!v.query;suggestions.hidden=true;
   root.classList.toggle('folded',v.folded);reopen.hidden=!v.folded;
   update();selectedUnit=v.unit;seatView=v.tab;renderInspector();listRooms();
   el('.inspector').scrollTop=v.scroll;
