@@ -1,0 +1,92 @@
+// Check source-only locations, field notes, privacy and separation from inventory.
+'use strict';
+const run=require('./browser-probe.cjs');
+function inspect(){
+ const errors=[],check=(ok,msg)=>{if(!ok)errors.push(msg)};
+ const dialog=()=>root.querySelector('dialog.drawing-check[open]');
+ const get=k=>dialog()?.querySelector('[data-check="'+k+'"]');
+ const set=(node,value)=>{node.value=value;for(const t of ['input','change'])node.dispatchEvent(new Event(t,{bubbles:true}))};
+ const start=()=>{
+  reviewQueue();
+  const btn=root.querySelector('.review-dialog[open] .field-review');
+  if(!btn){check(false,'Missing review of uncertain drawing locations');return false}
+  btn.click();return true;
+ };
+ const base=snapshotLayout(1),before=JSON.stringify(directoryData(staffPlans()));
+ if(!start())return {errors};
+ check(get('kind').value==='field'&&!get('finding'),'field view is read-only');
+ let count=0,green=0;
+ for(const f of plans){
+  set(get('floor'),f.n);
+  const options=[...get('object').options];
+  check(options.length&&options.every(o=>o.value.startsWith(f.n+'-')),'wrong floor');
+  for(const o of options){
+   count++;set(get('object'),o.value);
+   check(!!dialog().querySelector('.drawing-alert').textContent,'no question '+o.value);
+   if(o.value.startsWith('4-green-')){
+    green++;
+    check(!get('model')&&!get('plan')&&!siteById.has(o.value)&&!outletOrigins.has(o.value),'green square promoted to inventory');
+    const [x,y]=drawingIssues.find(it=>it.id===o.value).pixel;
+    const point=drawingPixel(f,[x,y]),[l,t,r,b]=f.bounds;
+    check(Math.abs((point[0]-l)/(r-l)*2436-x)<.1&&Math.abs((point[1]-t)/(b-t)*2096-y)<.1,'pixel projection');
+   }
+  }
+ }
+ check(green===7&&count>=20,'field coverage '+green+' / '+count);
+ set(get('floor'),3);set(get('object'),'3-m122');
+ check(dialog().textContent.includes('8-07,08'),'unsigned label in 303');
+ dialog().close();
+ check(JSON.stringify(base)===JSON.stringify(snapshotLayout(1)),'review changed inventory');
+ startEditing();start();set(get('floor'),4);set(get('object'),'4-green-405');
+ const id=get('object').value;
+ check(id==='4-green-405','405 item missing');
+ set(get('outcome'),'checked');
+ check(!checks['drawing:'+id]?.status||checks['drawing:'+id].status==='pending','unchecked confirmation');
+ get('next').click();
+ check(get('object').value===id&&document.activeElement===get('reviewer'),'incomplete question skipped');
+ set(get('object'),id);
+ set(get('outcome'),'checked');
+ set(get('reviewer'),'Служебная отметка');set(get('finding'),'Внутреннее наблюдение');
+ check(checks['drawing:'+id]?.status==='checked','result lost when completing the fields in visual order');
+ set(get('outcome'),'issue');
+ finishEditAction();
+ check(dirty&&checks['drawing:'+id]?.status==='issue','draft result');
+ get('next').click();
+ check(get('object').value!==id&&!get('finding').value,'finding leaked to next location');
+ set(get('object'),id);
+ check(get('finding').value==='Внутреннее наблюдение'&&get('outcome').value==='issue','stored result');
+ set(get('outcome'),'checked');finishEditAction();
+ dialog().close();undoEdit();
+ check(checks['drawing:'+id]?.status==='issue','undo status');
+ redoEdit();check(checks['drawing:'+id]?.status==='checked','redo status');
+ const saved=snapshotLayout(2);applyLayout(JSON.parse(JSON.stringify(saved)));
+ check(checks['drawing:'+id]?.by==='Служебная отметка'&&checks['drawing:'+id].date===surveyToday(),'round trip');
+ check(before===JSON.stringify(directoryData(staffPlans())),'field notes changed employee publication');
+ check(JSON.stringify(saved.ports)===JSON.stringify(base.ports)&&JSON.stringify(saved.outlets)===JSON.stringify(base.outlets),'field notes changed outlets');
+ endEdit();start();set(get('floor'),4);set(get('object'),id);
+ check(!get('finding')&&dialog().textContent.includes('Внутреннее наблюдение'),'viewer must see but cannot edit result');
+ const updated=snapshotLayout(committed.rev+1);
+ updated.checks['drawing:'+id]={by:'Второй оператор',status:'issue',note:'Проверить ещё раз',date:surveyToday()};
+ adoptLayout(updated);
+ check(get('object').value===id&&dialog().textContent.includes('Проверить ещё раз'),'open drawing was not refreshed');
+ dialog().close();reviewQueue();
+ const total=()=>root.querySelector('.review-dialog[open] .field-review b')?.textContent;
+ const closed=snapshotLayout(committed.rev+1);
+ closed.checks['drawing:'+id].status='checked';
+ adoptLayout(closed);
+ check(total()===String(count-1),'open review queue was not refreshed');
+ const bad=snapshotLayout(committed.rev+1);
+ bad.checks['drawing:'+id].note='   ';
+ adoptLayout(bad);
+ check(total()===String(count),'import without observation must not close a question');
+ root.querySelector('.review-dialog[open]').close();start();
+ for(const q of drawingIssues)checks['drawing:'+q.id]={status:'checked',by:'Тест',note:'Проверено',date:surveyToday()};
+ checks['drawing:4-green-412'].status='issue';
+ set(get('floor'),3);set(get('floor'),4);
+ check(get('object').value==='4-green-412'&&get('next').disabled,'last outstanding result must stay selected');
+ checks['drawing:4-green-412'].status='checked';
+ set(get('floor'),5);
+ check(get('next').disabled&&dialog().textContent.includes('0 из '+count),'all checked');
+ return {errors,count,green};
+}
+run(inspect);

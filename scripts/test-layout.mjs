@@ -9,6 +9,11 @@ const base={rev:4,rows:[],profiles:{a:{name:'A'},b:{name:'B'}}};
 const mine={...base,rev:5,profiles:{...base.profiles,a:{name:'new'}}};
 const live={...base,rev:5,profiles:{...base.profiles,b:{name:'other'}}};
 assert.deepEqual(merge(base,mine,live).profiles,{a:{name:'new'},b:{name:'other'}});
+// Each drawing observation has its own key, independently of the room and outlet.
+const first={...base,rev:5,checks:{'drawing:3-m122':{status:'issue',note:'Verify 303'}}};
+const second={...base,rev:5,checks:{'drawing:4-green-405':{status:'checked',note:'Reviewed 405'}}};
+assert.deepEqual(merge(base,first,second).checks,{...first.checks,...second.checks});
+assert.throws(()=>merge(base,first,{...base,rev:5,checks:{'drawing:3-m122':{status:'checked',note:'Closed'}}}),/Конфликт/);
 assert.throws(()=>merge(base,mine,{...live,removed:['a']}),/Конфликт/);
 // A wiring change elsewhere must not block an independent desk edit.
 assert.deepEqual(merge(base,mine,{...live,ports:{p:[]}}).profiles,{a:{name:'new'},b:{name:'other'}});

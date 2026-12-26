@@ -332,6 +332,22 @@ function exerciseDrawing(mode){
  check(active()&&current(),'drawing comparison missing');
  const chooseFloor=n=>change(active().querySelector('[data-check=floor]'),String(n));
  const kind=active().querySelector('[data-check=kind]');
+ if(mode.startsWith('drawing-field')){
+  if(!editing)startEditing();
+  change(kind,'field');
+  for(const f of plans){
+   chooseFloor(f.n);
+   for(const item of [...current().options]){
+    pick(item.value);fit();
+    check(active().querySelector('[data-check=next]')&&active().querySelector('[data-check=finding]'),'field controls missing');
+   }
+  }
+  if(mode.endsWith('-mobile')){chooseFloor(4);pick('4-green-405')}
+  else if(mode.endsWith('hinge'))pick('5-d39');
+  else if(mode.endsWith('label')){chooseFloor(3);pick('3-m122')}
+  else pick('5-r5');
+  return;
+ }
  let rooms=0,doors=0,marks=0;
  for(const f of plans){
   chooseFloor(f.n);change(kind,'room');

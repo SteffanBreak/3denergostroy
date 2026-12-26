@@ -27,6 +27,7 @@ try {
   Run-Node scripts/test-interface.cjs
   Run-Node scripts/test-survey.cjs
   Run-Node scripts/test-review.cjs
+  Run-Node scripts/test-field.cjs
   Run-Node scripts/test-offline.cjs
   Run-Node scripts/test-private.mjs
   & "$PSScriptRoot/test-export.ps1"
@@ -46,6 +47,8 @@ try {
   Run-Node scripts/test-walk.cjs drawing-door
   Run-Node scripts/test-walk.cjs drawing-outlet
   Run-Node scripts/test-walk.cjs drawing-outlet-mobile
+  Run-Node scripts/test-walk.cjs drawing-field
+  Run-Node scripts/test-walk.cjs drawing-field-mobile
   Run-Node scripts/test-walk.cjs review
   Run-Node scripts/test-walk.cjs cards
   Run-Node scripts/test-walk.cjs admin-full-mobile

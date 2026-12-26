@@ -253,7 +253,7 @@ server.listen(0,'127.0.0.1',()=>{
  const args=['--headless=new','--disable-background-networking','--no-first-run','--no-default-browser-check','--user-data-dir='+dir,'--window-size='+(mode==='mobile'?'420,820':'1000,720'),'--virtual-time-budget=1500','--dump-dom'];
  if(mode!=='test')args.push('--screenshot='+png);
  if(mode.endsWith('-mobile'))args.push('--window-size=390,844');
- if(['admin','admin-tools','staff','buttons','map-wide','drawing','drawing-door','survey-layer','survey-room'].includes(mode))args.push('--window-size=1440,900');
+ if(['admin','admin-tools','staff','buttons','map-wide','drawing','drawing-door','survey-layer','survey-room'].includes(mode)||mode.startsWith('drawing-field')&&!mode.endsWith('-mobile'))args.push('--window-size=1440,900');
  if(mode==='gpu'||mode.startsWith('walk-'))args.push('--enable-unsafe-swiftshader','--use-angle=swiftshader');
  else args.push('--disable-gpu');
  const proc=spawn(exe,[...args,'http://127.0.0.1:'+server.address().port+'/'],{windowsHide:true,stdio:['ignore','pipe','ignore']});
