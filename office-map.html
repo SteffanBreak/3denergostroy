@@ -559,20 +559,31 @@
 <fieldset class="glow-palette"><legend>Подсветка стола</legend><div class="glow-options"></div><label>Свой цвет <input class="glow-color" type="color" value="#19dce8"></label></fieldset></div>
 <div class="toolbar"><div class="group floors" aria-label="Этаж"></div><div class="group modes" aria-label="Вид"><button data-mode="model">3D</button><button type="button" class="clean-view" aria-pressed="false">Без надписей</button><button data-mode="plan">Чертёж</button><select class="room-tour" aria-label="Кабинеты по фотографиям"><option value="">Кабинеты 3 этажа</option></select></div><form class="field" role="search"><input type="search" list="office-codes" placeholder="ФИО, имя ПК или номер" aria-label="Поиск по ФИО, имени ПК, названию или номеру"><datalist id="office-codes"></datalist><button>Найти</button></form></div>
 <div class="edit-actions" role="group" aria-label="Редактирование расстановки" hidden>
-  <label>Редактировать <select class="edit-level"><option value="basic">Данные · мебель закреплена</option><option value="full">Данные и расстановку</option></select></label>
-  <label>Кабинет <select class="edit-room" aria-label="Кабинет для нового рабочего места"></select></label>
-  <button data-edit="add">+ Готовое место</button>
-  <button data-edit="empty">+ Пустой стол</button>
-  <button type="button" data-edit="ghost" aria-pressed="false">Сквозь мебель</button>
-  <button data-edit="stand" aria-pressed="false">+ Тумба</button>
-  <button data-edit="printer" aria-pressed="false">+ Принтер на карте</button>
-  <button data-edit="rotate-left" aria-label="Повернуть стол влево на 90°" title="Повернуть стол влево">↶ 90°</button>
-  <button data-edit="rotate" aria-label="Повернуть стол вправо на 90°" title="Повернуть стол вправо">↷ 90°</button>
-  <button data-edit="delete" hidden>Удалить объект</button>
-  <button data-edit="undo" title="Отменить последнее действие (Ctrl+Z)" disabled>↶ Отменить</button>
-  <button data-edit="redo" title="Повторить действие (Ctrl+Y)" disabled>↷ Повторить</button>
-  <div class="save-actions"><button data-edit="commit">Сохранить</button>
-  <button data-edit="cancel">Отмена</button></div>
+  <div class="edit-mode">
+    <label><span>Режим</span><select class="edit-level"><option value="basic">Данные</option><option value="full">Расстановка</option></select></label>
+    <button type="button" class="new-workplace" aria-haspopup="dialog">Рабочее место</button>
+    <div class="edit-history" role="group" aria-label="История действий">
+      <button data-edit="undo" title="Отменить последнее действие (Ctrl+Z)" disabled>Отменить</button>
+      <button data-edit="redo" title="Повторить действие (Ctrl+Y)" disabled>Повторить</button>
+    </div>
+  </div>
+  <div class="save-actions">
+    <button data-edit="cancel">Выйти</button>
+    <button data-edit="commit">Сохранить</button>
+  </div>
+  <div class="placement-tools" id="atlas-placement-tools" role="group" aria-label="Расстановка на карте" hidden>
+    <label class="placement-room">Кабинет <select class="edit-room" aria-label="Кабинет для нового рабочего места"></select></label>
+    <button data-edit="add" title="Стол, кресло, системный блок, монитор, клавиатура, мышь и телефон">Готовое место</button>
+    <button data-edit="empty" title="Стол без кресла и техники">Пустой стол</button>
+    <button data-edit="stand" aria-pressed="false">Тумба</button>
+    <button data-edit="printer" aria-pressed="false">Принтер на карте</button>
+    <div class="turn-controls" role="group" aria-label="Поворот стола">
+      <button data-edit="rotate-left" aria-label="Повернуть стол влево на 90°" title="Повернуть стол влево">90°</button>
+      <button data-edit="rotate" aria-label="Повернуть стол вправо на 90°" title="Повернуть стол вправо">90°</button>
+    </div>
+    <button type="button" data-edit="ghost" aria-pressed="false">Сквозь мебель</button>
+    <button data-edit="delete" hidden>Удалить объект</button>
+  </div>
 </div>
 <div class="workarea"><div class="scene-column"><div class="stage"><canvas class="map" role="img" aria-label="Интерактивный разрез офиса по поэтажным планам"></canvas><span class="caption"></span><button class="desk-return" type="button">← Назад · Esc</button><div class="tools"><button data-tool="lift" title="Показать лифт на выбранном этаже">Лифт</button><button data-tool="left" aria-label="Повернуть влево" title="Повернуть влево">↶</button><button data-tool="right" aria-label="Повернуть вправо" title="Повернуть вправо">↷</button><button data-tool="reverse" title="Повернуть камеру на 180°">С другой стороны</button><button data-tool="out" aria-label="Уменьшить">−</button><button data-tool="in" aria-label="Увеличить">+</button><button data-tool="fit">Вписать</button></div></div>
 <div class="bottom"><button type="button" class="jump to-props">К свойствам ↓</button><div class="layers"><label><input type="checkbox" value="rooms" checked>Номера помещений</label><label><input type="checkbox" value="marks" checked>Отметки на плане</label></div><label class="compare-option" hidden><input type="checkbox" value="compare">Наложить контуры 3D</label><span class="hint">Перетаскивание — сдвиг · колесо — масштаб</span></div>
@@ -1316,8 +1327,9 @@ function printerMode(active){
   placingPrinter=active;
   placeButton.setAttribute('aria-pressed',String(active==='printer'));
   standButton.setAttribute('aria-pressed',String(active==='stand'));
-  placeButton.textContent=active==='printer'?'Отменить установку':'+ Принтер на карте';
-  standButton.textContent=active==='stand'?'Отменить установку':'+ Тумба';
+  for(const [button,type,name] of [[placeButton,'printer','Принтер на карте'],[standButton,'stand','Тумба']]){
+    button.replaceChildren(symbol(active===type?'close':'in'),active===type?'Отменить установку':name);
+  }
   canvas.style.cursor=active?'crosshair':'';
   status(active?'Нажмите на свободное место на плане или в 3D.':'');
 }
@@ -1493,7 +1505,9 @@ const editUndo=[],editRedo=[];
 let editActionBefore=null,restoringEditState=false;
 const HISTORY_LIMIT=100;
 function captureEditState(){
-  return {layout:structuredClone(snapshotLayout(committed.rev)),selection:state.selection,activeRoom,originalDraft};
+  const {floor,mode,zone,zoom,angle,elevation,overhead,panX,panY}=state;
+  return {layout:structuredClone(snapshotLayout(committed.rev)),selection:state.selection,activeRoom,originalDraft,
+    view:{floor,mode,zone,zoom,angle,elevation,overhead,panX,panY},unit:selectedUnit,tab:{...seatView}};
 }
 function historyKey(snapshot){return JSON.stringify(snapshot.layout)}
 function beginEditAction(){if(editing&&!restoringEditState&&!editActionBefore)editActionBefore=captureEditState()}
@@ -1516,7 +1530,10 @@ function restoreEditState(snapshot){
       const desk=siteById.get(snapshot.selection.slice(6));
       if(desk?.profile.chair)deskChair(desk);
     }
+    // A transfer can switch floors or detailed room views. Undo the context with the selection.
+    if(snapshot.view)Object.assign(state,snapshot.view);
     state.selection=siteById.has(snapshot.selection)?snapshot.selection:null;
+    selectedUnit=snapshot.unit||0;seatView=snapshot.tab||{};lastObject=state.selection;
     foundPC=null;invalidateFloor();refreshTerms();update();
     trackDraft();
   }finally{restoringEditState=false}
@@ -2334,12 +2351,12 @@ function moveEmployee(source){
   dialog.setAttribute('aria-label','Переселение сотрудника');
   const name=employee(source);
   const mode=dom('select'),floor=dom('select'),query=dom('input'),target=dom('select');
-  const message=dom('p',null,'panelnote');
+  const message=dom('p',null,'editor-feedback');
   message.setAttribute('role','status');
-  mode.add(new Option('Перенести на свободное место','move'));
-  mode.add(new Option('Поменять сотрудников местами','swap'));
-  query.type='search';query.placeholder='Имя ПК, ФИО, кабинет или номер стола';
-  floor.add(new Option('Все этажи',''));
+  mode.add(new Option('Свободный стол','move'));
+  mode.add(new Option('Обмен местами','swap'));
+  query.type='search';query.placeholder='ПК, ФИО, кабинет или место';
+  floor.add(new Option('Все',''));
   for(const plan of plans)floor.add(new Option(plan.n+' этаж',String(plan.n)));
 
   const eligible=place=>place?.kind==='seat'&&place!==source&&!isStand(place)&&
@@ -2350,13 +2367,16 @@ function moveEmployee(source){
     ...hosts.filter(h=>h.seat===place.id).map(h=>h.name)
   ].filter(Boolean))];
 
-  const kit=detailsBox(dialog,'Что забрать с собой');
+  const kit=detailsBox(dialog,'Техника с собой');
+  kit.hidden=!source.profile.devices.length;
   const options=source.profile.devices.map(d=>{
     const c=dom('input');c.type='checkbox';c.style.width='auto';
     const label=dom('label');label.append(c,document.createTextNode(' '+[deviceTitle(source,d),d.asset,d.serial].filter(Boolean).join(' · ')));
-    label.style.display='block';kit.append(label);return {d,c};
+    kit.append(label);return {d,c};
   });
-  const buttons=dom('div',null,'employee-move-actions');
+  const buttons=dom('div',null,'editor-buttons employee-move-actions');
+  const kitSummary=()=>{kit.firstChild.textContent='Техника с собой · '+options.filter(x=>x.c.checked).length+' из '+options.length};
+  kit.onchange=kitSummary;kitSummary();
   let selectedEmployee='';
   const submit=action('Перенести сотрудника',()=>{
     const destination=siteById.get(target.value);
@@ -2377,9 +2397,13 @@ function moveEmployee(source){
       Object.assign(spot,d,{id,u,v,turn,uid:d.uid||legacyId(source,d)});
       recordMove(spot,objectTitle(source),objectTitle(destination));
     }
-    askAtlas(message.textContent+'. На месте назначения уже устройств: '+destination.profile.devices.length+
-      '. Перенести: '+(moving.map(d=>deviceTitle(source,d)).join(', ')||'только сотрудника')+
-      '. Отключатся: '+(cables.join(', ')||'нет кабелей')+'. Розетки и оборудование принимающей стороны останутся на месте. Открытые добавочные номера будут сняты. Проверьте их перед публикацией.',()=>{
+    const lines=[name+' · '+source.id+' → '+destination.id];
+    if(selectedEmployee)lines.push(selectedEmployee+' · '+destination.id+' → '+source.id);
+    lines.push(moving.length?'С собой: '+moving.map(d=>deviceTitle(source,d)).join(', ')+'.':'Вся техника останется на своих местах.');
+    if(moving.length)lines.push('На новом месте останутся все устройства ('+destination.profile.devices.length+').');
+    if(cables.length)lines.push('Отключатся соединения: '+[...new Set(cables)].join(', ')+'.');
+    if(source.profile.publicPhone||destination.profile.publicPhone)lines.push('Добавочные номера для справочника будут сняты. Проверьте их перед публикацией.');
+    askAtlas(lines.join('\n'),()=>{
     for(const d of moving)freeLinks(source,diskUnit(d));
     source.profile.devices=source.profile.devices.filter(d=>!moving.includes(d));
     destination.profile.devices=trial.profile.devices;
@@ -2395,19 +2419,19 @@ function moveEmployee(source){
     choose(destination,true);
     const actionText=previous?name+' и '+previous+' поменялись местами.':
       name+' · '+source.id+' → '+destination.id+'.';
-    status(actionText+' Проверьте подключения, добавочные номера и справочник. Нажмите «Сохранить».');
-    });
-  });
-  buttons.append(submit,action('Отмена',()=>dialog.close()));
-  dialog.append(dom('h3','Переселение сотрудника'),
-    dom('p',name+' · текущее место '+source.id),
-    dom('p','Отметьте технику с исходного стола. Остальное останется на месте. При обмене техника второго сотрудника остаётся за его столом.'));
-  field(dialog,'Действие',mode);
-  field(dialog,'Этаж назначения',floor);
-  field(dialog,'Поиск места',query);
-  field(dialog,'Рабочее место назначения',target);
-  dialog.append(kit,message,buttons);
-
+    status(actionText+' Проверьте подключения и справочник перед сохранением.');
+    },{title:selectedEmployee?'Поменять сотрудников местами?':'Переселить сотрудника?',confirm:selectedEmployee?'Обменять':'Переселить'});
+  },'editor-primary');
+  buttons.append(action('Отмена',()=>dialog.close()),submit);
+  const body=dom('div',null,'editor-body'),filters=dom('div',null,'editor-locations');
+  const hint=dom('p',null,'panelnote');
+  dialog.append(dom('h3','Переселение сотрудника'),body,buttons);
+  body.append(dom('p',name+' · '+source.id,'move-origin'),filters);
+  field(filters,'Действие',mode);field(filters,'Этаж',floor);
+  field(body,'Поиск места',query);
+  field(body,'Куда переселить',target);
+  body.append(kit,hint);
+  buttons.prepend(message);
   const normalize=value=>value.toLocaleLowerCase('ru').replace(/ё/g,'е');
   function selectPlace(){
     const place=siteById.get(target.value);
@@ -2416,9 +2440,10 @@ function moveEmployee(source){
     selectedEmployee=employee(place);
     message.textContent=selectedEmployee
       ? name+' → '+place.id+' · '+selectedEmployee+' → '+source.id
-      : name+' → '+place.id;
+      : source.id+' → '+place.id;
   }
   function filterPlaces(){
+    hint.textContent=mode.value==='swap'?'Обмен касается сотрудников. Техника второго сотрудника останется на его столе.':'Без отметок вся техника останется на исходном месте.';
     const words=normalize(query.value.trim()).split(/\s+/).filter(Boolean);
     const available=seats().filter(place=>eligible(place)&&(!floor.value||String(place.floor)===floor.value))
       .map(place=>({place,title:[
@@ -2469,9 +2494,10 @@ function compactSeat(panel,seat,network){
   }
   const pcGroup=row('Сотрудник');
   input(pcGroup,'ФИО',profile,'employee',true);
-  dataField(pcGroup,profile,'employeeCode','Табельный номер (если используется)');
+  dataField(pcGroup,profile,'employeeCode','Табельный номер');
   staffFields(form,profile,true);
-  const move=action('Переселить сотрудника',()=>moveEmployee(seat),'wide');
+  const move=action('Переселить сотрудника',()=>moveEmployee(seat),'wide move-person');
+  move.prepend(symbol('reverse'));move.setAttribute('aria-haspopup','dialog');
   const employee=pcGroup.querySelector('[data-record=employee]');
   move.disabled=!employee.value.trim();
   let named=portKey(employee.value);
@@ -2531,6 +2557,7 @@ function renderInspector(){
   const panel=el('.inspector'),visible=editing||seat||outlet||o?.kind==='printer'||o?.kind==='room'||o?.kind==='door';
   if(!visible){root.classList.remove('folded');reopen.hidden=true}
   el('.workarea').classList.toggle('with-panel',!!visible);panel.hidden=!visible;syncPanelFocus();
+  panel.classList.toggle('editing-card',editing);
   if(!visible)return;
   if(lastObject!==o?.id){
     lastObject=o?.id;selectedUnit=0;panel.scrollTop=0;
@@ -2540,9 +2567,9 @@ function renderInspector(){
   const head=dom('div',null,'panelhead'),identity=dom('div',null,'object-heading');
   const heading=dom('h3',name||base),code=dom('small',base);code.hidden=!name;
   identity.append(heading,code);head.append(identity);
-  if(named){const more=action('⋯',()=>objectActions(o));more.setAttribute('aria-label','Действия с объектом');head.append(more)}
+  if(named){const more=icon(action('',()=>objectActions(o)),'more','Действия с объектом');head.append(more)}
   const collapse=action('×',()=>{if(editing){foldPanel();return}if(deskVisit){leaveDesk();return}state.selection=null;foundPC=null;update();save()});
-  collapse.title=editing?'Свернуть карточку':'Закрыть карточку';collapse.setAttribute('aria-label',collapse.title);head.append(collapse);
+  icon(collapse,'close',editing?'Свернуть карточку':'Закрыть карточку');head.append(collapse);
   const back=action('К карте',()=>{foldPanel();reopen.focus({preventScroll:true})},'jump');
   head.append(back);panel.replaceChildren(head);
   const feedback=dom('div',el('.status').textContent,'panel-feedback');
@@ -2551,8 +2578,13 @@ function renderInspector(){
    const {roomId,id,reviewer,scope,uid}=surveyReturn;
    panel.append(action('← К обходу кабинета',()=>{surveyReturn=null;renderInspector();openRoomSurvey(siteById.get(roomId),id,reviewer,scope,uid)},'survey-return'));
   }
-  if(visitIndex)panel.prepend(action('← '+(visits[visitIndex-1]?.list?'К результатам':'Назад'),goBack));
-  if(o?.room&&siteById.has(o.room))panel.append(action('Этаж '+o.floor+'  /  Кабинет '+roomLabel(siteById.get(o.room)),()=>choose(siteById.get(o.room),true)));
+  const context=dom('div',null,'inspector-context');
+  if(visitIndex){
+    const prev=action(visits[visitIndex-1]?.list?'К результатам':'Назад',goBack,'inspector-back');
+    prev.prepend(symbol('back'));context.append(prev);
+  }
+  if(o?.room&&siteById.has(o.room))context.append(action('Этаж '+o.floor+'  /  Кабинет '+roomLabel(siteById.get(o.room)),()=>choose(siteById.get(o.room),true),'inspector-room'));
+  if(context.childElementCount)panel.append(context);
   if(o?.kind==='door'){doorCard(panel,heading,o);return}
   if(o?.kind==='room')roomCheck(panel,o);
   if(seat&&!isStand(o)){
@@ -2632,16 +2664,14 @@ function editUI(){
   el('[data-edit=start]').hidden=editing||!!hosted&&hosted.role!=='admin';el('.edit-actions').hidden=!editing;
   const remove=el('[data-edit=delete]');
   const deletable=selected&&(selected.kind==='seat'||selected.kind==='printer'||selected.kind==='furniture'||movableOutlet(selected));
-  remove.hidden=!editing||!deletable;remove.textContent=selected?.kind==='seat'?'Удалить рабочее место':'Удалить объект';
+  const removeLabel=selected?.kind==='seat'&&!isStand(selected)?'Удалить рабочее место':'Удалить объект';
+  remove.title=removeLabel;remove.setAttribute('aria-label',removeLabel);
+  remove.replaceChildren(symbol('trash'),'Удалить');
   updateEditHistoryUI();
   picker.parentElement.hidden=state.mode==='room'||(state.mode==='survey'&&photoZones.get(state.zone).roomIds.length===1)||!state.floor;
-  const roomKey=state.floor+'|'+roomSites.map(r=>roomHint(r)).join('|');
+  const roomKey=state.floor+'|'+roomSites.map(r=>roomHint(r)+roomDepartment(r)).join('|');
   if(editing&&picker.dataset.floor!==roomKey){
-    const options=roomSites.filter(o=>o.floor===state.floor);
-    picker.replaceChildren(new Option('Выберите кабинет',''));
-    for(const o of options){
-      picker.add(new Option(roomLabel(o),o.id));
-    }
+    workplaceRooms(picker,state.floor);
     picker.dataset.floor=roomKey;
   }
   picker.value=room?.id||'';
@@ -2653,13 +2683,20 @@ function editUI(){
   if(placingPrinter&&(!editing||!state.floor))printerMode(false);
   el('.hint').textContent='Клик — карточка · двойной клик — приблизить · правая кнопка — действия · колесо — масштаб';
   const locked=editLevel!=='full';
-  if(locked)picker.parentElement.hidden=true;
+  el('.placement-tools').hidden=locked;
+  el('.new-workplace').hidden=!locked;
+  expandTools.hidden=locked;
+  if(locked){
+    picker.parentElement.hidden=true;
+    ghostMove=false;ghostButton.setAttribute('aria-pressed','false');
+    showLayoutTools(false);
+  }
   for(const key of ['ghost','stand','printer','rotate-left','rotate','delete','add','empty']){
    const b=el('[data-edit='+key+']');if(locked)b.hidden=true;else if(key!=='delete')b.hidden=false;
   }
   gridLabel.hidden=locked;
   if(locked&&placingPrinter)printerMode(false);
-  if(editing)el('.hint').textContent=locked?'Мебель закреплена. Для перемещения включите «Данные и расстановку». Ctrl+S — сохранить.':'Выберите объект, затем перетащите. Delete — удалить · Ctrl+Z — отменить · Ctrl+S — сохранить.';
+  if(editing)el('.hint').textContent=locked?'Мебель закреплена. Для перемещения включите режим «Расстановка». Ctrl+S — сохранить.':'Выберите объект, затем перетащите. Delete — удалить · Ctrl+Z — отменить · Ctrl+S — сохранить.';
   canvas.classList.toggle('editing',editing&&!locked);
 }
 el('.to-props').onclick=()=>el('.inspector').scrollIntoView({block:'start'});
@@ -2802,8 +2839,8 @@ function moveDesk(desk,x,y){
     if(Math.hypot(desk.x-oldX,desk.y-oldY)<.00001)break;
   }
 }
-function addDesk(template,copy=null){
-  const room=selectRoom();if(!editing||!room)return;
+function addDesk(template,copy=null,room=selectRoom()){
+  if(!editing||!room)return;
   const existing=seats().filter(s=>s.floor===room.floor);
   let id;
   for(let n=1;n<=99;n++){
@@ -2828,7 +2865,7 @@ function addDesk(template,copy=null){
         s.profile.uid=newId();
         for(const d of s.profile.devices)d.uid=newId();
         state.rooms=true;refreshTerms();choose(s,true);
-        status('Добавлено место '+id+'. Перетащите его в нужную точку.');return;
+        status('Добавлено место '+id+'. Проверьте положение на карте.');return s;
       }
     }
   }
@@ -2836,6 +2873,7 @@ function addDesk(template,copy=null){
 }
 function round(n){return Math.round(n*1000)/1000}
 function endEdit(){
+  showLayoutTools(false);ghostMove=false;ghostButton.setAttribute('aria-pressed','false');
   lastDrawingEdit='';offerDraftDownload=false;clearDraft();
   invalidateFloor();
   printerMode(false);editing=false;drag=null;foundPC=null;editUndo.length=0;editRedo.length=0;editActionBefore=null;updateEditHistoryUI();
@@ -2862,7 +2900,54 @@ el('.edit-room').onchange=e=>{
   if(!editing)return;activeRoom=e.target.value;
   if(activeRoom)choose(siteById.get(activeRoom),true);else{state.selection=null;update()}
 };
-el('.edit-level').onchange=e=>{editLevel=e.target.value;update()};
+el('.edit-level').onchange=e=>{editLevel=e.target.value;showLayoutTools(false);update()};
+function workplaceRooms(select,floor){
+ select.replaceChildren(new Option('Выберите кабинет',''));
+ const options=roomSites.filter(r=>r.floor===floor).sort((a,b)=>a.label.localeCompare(b.label,'ru',{numeric:true}));
+ for(const r of options){
+  const name=[roomTitle(r).replace(/^Кабинет /,''),roomDepartment(r)].filter(Boolean).join(' · ');
+  select.add(new Option(name,r.id));
+ }
+}
+function newWorkplace(){
+ if(!editing)return;
+ const current=selectRoom(),dlg=dom('dialog',null,'new-seat'),body=dom('div',null,'editor-body');
+ dlg.setAttribute('aria-label','Новое рабочее место');
+ const floor=dom('select'),room=dom('select'),choices=dom('fieldset'),feedback=dom('p',null,'editor-feedback');
+ feedback.setAttribute('role','status');room.dataset.newRoom='';
+ for(const f of plans)floor.add(new Option(f.n+' этаж',String(f.n)));
+ floor.value=String(current?.floor||state.floor||plans[0].n);
+ const locations=dom('div',null,'editor-locations');
+ field(locations,'Этаж',floor);field(locations,'Кабинет',room);
+ choices.append(dom('legend','Что добавить'));
+ for(const [value,title,info] of [
+  ['ready','Готовое место','Стол, кресло, системный блок, монитор, клавиатура, мышь и телефон.'],
+  ['empty','Пустой стол','Без кресла и техники.']
+ ]){
+  const label=dom('label'),option=dom('input');option.type='radio';option.name='desk-template';option.value=value;option.checked=value==='ready';
+  label.append(option,dom('b',title),dom('small',info));choices.append(label);
+ }
+ const footer=dom('div',null,'editor-buttons');
+ const add=action('Добавить место',()=>{
+  const target=siteById.get(room.value);
+  if(!editing||!target||target.kind!=='room'||target.floor!==Number(floor.value))return;
+  const place=addDesk(choices.querySelector(':checked').value,null,target);
+  if(!place){feedback.textContent=el('.status').textContent;feedback.scrollIntoView({block:'nearest'});return}
+  dlg.close();editLevel='full';el('.edit-level').value=editLevel;update();
+  el('.inspector [data-record=employee]')?.focus({preventScroll:true});
+ },'editor-primary');
+ add.dataset.create='';footer.append(action('Отмена',()=>dlg.close()),add);
+ function refresh(){
+  workplaceRooms(room,Number(floor.value));
+  if(current?.floor===Number(floor.value))room.value=current.id;
+  room.onchange();
+ }
+ room.onchange=()=>{add.disabled=!room.value;feedback.textContent=''};
+ floor.onchange=refresh;refresh();
+ body.append(locations,choices,dom('p','Включится режим «Расстановка». Положение можно изменить до сохранения.','panelnote'),feedback);
+ dlg.append(dom('h3','Новое рабочее место'),body,footer);dlg.onclose=()=>dlg.remove();root.append(dlg);dlg.showModal();
+ (room.value?choices.querySelector(':checked'):room).focus();
+}
 const editLogin=dom('dialog'),editForm=dom('form'),editPassword=dom('input');
 const loginError=dom('p','','panelnote'),loginSubmit=dom('button','Войти');
 editLogin.className='edit-login';loginSubmit.className='login-submit';
@@ -2918,9 +3003,14 @@ function startEditing(){
 }
 el('[data-edit=cancel]').onclick=()=>{
   if(!editing)return;
-  if(dirty){askAtlas('Отменить несохранённые изменения?',discard);return}
+  finishEditAction();
+  if(dirty){
+    askAtlas('Если выйти без сохранения, все изменения этого сеанса будут потеряны.',discard,
+      {title:'Сохранить изменения?',confirm:'Выйти без сохранения',cancel:'Продолжить правку',danger:true,save:true});
+    return;
+  }
   discard();
-  function discard(){  applyLayout(committed);endEdit();adoptLayout(readLocal());update();save();status('Изменения отменены.');acceptPending()}
+  function discard(){applyLayout(committed);endEdit();adoptLayout(readLocal());update();save();status('Изменения отменены.');acceptPending()}
 };
 el('[data-edit=add]').onclick=()=>addDesk('ready');
 el('[data-edit=empty]').onclick=()=>addDesk('empty');
@@ -2945,12 +3035,20 @@ function deleteSelectedObject(){
   }
   foundPC=null;selectedUnit=0;invalidateFloor();refreshTerms();update();
   finishEditAction();
-  status((o.kind==='seat'?'Рабочее место «'+o.id+'»':o.label||objectTitle(o)||'Объект')+' удалено из черновика. «Сохранить» подтвердит изменение, «Отмена» вернёт расстановку.');
+  status((o.kind==='seat'?'Рабочее место «'+o.id+'»':o.label||objectTitle(o)||'Объект')+' удалено из черновика. Чтобы вернуть объект, отмените последнее действие.');
 }
 function requestDelete(){
  const o=selectedObject();if(!editing||editLevel!=='full'||!o)return;
  const count=o.profile?.devices?.length||0;
- askAtlas('Удалить «'+(o.label||objectTitle(o))+'» и его подключения? '+(count?'Устройств будет удалено: '+count+'. Чтобы сохранить их, сначала перенесите на склад.':''),()=>{if(selectedObject()===o)deleteSelectedObject()});
+ const name=o.kind==='furniture'?o.label:objectTitle(o);
+ const lines=[name];
+ if(o.profile?.employee)lines.push('С этого места будут удалены данные сотрудника «'+o.profile.employee+'».');
+ if(count)lines.push('Устройств к удалению: '+count+'. Чтобы сохранить технику, сначала передайте её на склад.');
+ const links=movableOutlet(o)?o.ports.filter(p=>p.to).length:linksTo(o).length;
+ if(links)lines.push('Будут отключены кабели: '+links+'.');
+ lines.push('Изменение можно отменить до сохранения.');
+ askAtlas(lines.join('\n'),()=>{if(selectedObject()===o)deleteSelectedObject()},
+   {title:o.kind==='seat'&&!isStand(o)?'Удалить рабочее место?':'Удалить объект?',confirm:'Удалить',danger:true});
 }
 el('[data-edit=delete]').onclick=requestDelete;
 el('[data-edit=undo]').onclick=undoEdit;
@@ -2972,10 +3070,10 @@ async function commitLayout(){
   if(!editing||root.inert||hosted&&hosted.role!=='admin')return false;
   if(incompatibleLayout){status('Модель не загрузила часть объектов. Сохранение остановлено. '+incompatibleLayout);return false}
   const latest=readLocal();
-  if(latest&&latest.rev>committed.rev){status('В другой вкладке сохранена новая расстановка. Нажмите «Отмена», чтобы открыть её.');return false}
+  if(latest&&latest.rev>committed.rev){status('В другой вкладке сохранена новая расстановка. Выйдите без сохранения, чтобы открыть её.');return false}
   const next=snapshotLayout(hosted?committed.rev+1:Math.max(Date.now(),committed.rev+1));
   if(hosted){
-    root.inert=true;
+    root.inert=true;draftState.textContent='Сохраняем…';editingBar.setAttribute('aria-busy','true');
     const channel=new MessageChannel();
     const slow=setTimeout(()=>status('Сервер отвечает дольше обычного. Проверяем сохранение…'),30000);
     let deadline;
@@ -3002,7 +3100,10 @@ async function commitLayout(){
       if(question)lastDrawingEdit=question.slice('drawing:'.length);
       trackDraft();status(error.message);return false;
     }
-    finally{clearTimeout(slow);clearTimeout(deadline);channel.port1.close();root.inert=false}
+    finally{
+      clearTimeout(slow);clearTimeout(deadline);channel.port1.close();root.inert=false;
+      editingBar.removeAttribute('aria-busy');updateVersion();
+    }
   }
   let durable=false;
   try{localStorage.setItem(layoutKey,JSON.stringify(next));durable=true}catch{}
@@ -5851,6 +5952,10 @@ if(hosted)adoptLayout(hosted.layout);
 window.addEventListener('openai:set_globals',e=>{if(e.detail?.globals?.widgetState){restore(e.detail.globals.widgetState);update()}});
 // Local SVG symbols keep the exported map self-contained.
 const paths={
+ undo:'M8 5 3 10l5 5M4 10h10a6 6 0 0 1 0 12',redo:'M16 5l5 5-5 5M20 10H10a6 6 0 0 0 0 12',
+ save:'M4 3h13l4 4v14H4zM8 3v6h8V3M8 21v-7h9v7',
+ trash:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
+ more:'M4 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0M11 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0M18 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0',back:'M20 12H4m7-7-7 7 7 7',
  building:'M4 21V4l10-2v19M14 9h6v12M2 21h20M8 7h2M8 11h2M8 15h2',
  floor:'M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5',
  desk_monitor:'M2 4h20v13H2zM12 17v4m-5 0h10',desk_keyboard:'M2 6h20v12H2zM5 10h1m3 0h1m3 0h1m3 0h1M6 14h12',
@@ -6098,6 +6203,8 @@ function roomInfo(panel,o){
  if(state.mode==='model'||state.mode==='plan'){
    if(zoneFor(o)||belongsToSurvey(o))panel.append(action('Открыть подробную модель',()=>{state.mode='model';choose(o,true)}));
    panel.append(action('Весь этаж',()=>changeFloor(o.floor)));
+ }else if(state.mode==='room'||state.mode==='survey'){
+  panel.append(action('Показать на этаже',()=>showRoomOnMap(o)));
  }
  if(!editing){
   if(o.id==='3-r24')panel.append(dom('p','Вход в эту часть 313-го не обозначен на исходном чертеже. Нужна сверка на месте.'));
@@ -6120,7 +6227,10 @@ function computerInfo(panel,o){
  panel.append(facts);
 }
 const confirmBox=dom('dialog'),question=dom('p');root.append(confirmBox);
-const accept=action('Подтвердить',()=>{});confirmBox.append(question,action('Отмена',()=>confirmBox.close()),accept);
+const accept=action('Подтвердить',()=>{}),decline=action('Отмена',()=>confirmBox.close());
+const confirmTitle=dom('h3'),confirmActions=dom('div',null,'editor-buttons');
+confirmTitle.id='atlas-confirm-title';confirmTitle.hidden=true;
+confirmBox.append(question,decline,accept);
 question.id='atlas-confirm-message';confirmBox.setAttribute('aria-labelledby',question.id);
 confirmBox.querySelector('button').autofocus=true;
 let cursor=-1;
@@ -6524,6 +6634,61 @@ function deskDiagram(parent,s){
    applyArrangement(p.devices,next);stationMeshes.delete(s);invalidateFloor();linkChanged('Комплект расставлен. Можно отменить изменение.');
  }));
 }
+function focusEquipment(id){
+ const summary=el('.inspector [data-equipment-card="'+id+'"] summary');
+ if(!summary)return;
+ summary.parentElement.open=true;
+ summary.focus({preventScroll:true});
+ summary.scrollIntoView({block:'center',inline:'nearest'});
+}
+function transferControls(card,s,d){
+ const key=diskUnit(d),box=detailsBox(card,'Перенести за другой стол');
+ box.classList.add('equipment-transfer');
+ const query=dom('input'),dest=dom('select'),hint=dom('small');
+ query.type='search';query.placeholder='Номер или сотрудник';
+ field(box,'Поиск места',query);field(box,'Новое место',dest);
+ hint.setAttribute('role','status');box.append(hint);
+ const submit=action('Перенести без кабелей',()=>{
+  const target=siteById.get(dest.value);
+  if(!editing||!target||target===s||isStand(target))return;
+  const cables=linksTo(s,key).map(({o,p})=>objectTitle(o)+' · '+p.label);
+  const preview=[deviceTitle(s,d)+(d.asset?' · '+d.asset:''),objectTitle(s)+' → '+objectTitle(target),
+   cables.length?'Отключатся соединения: '+cables.join(', ')+'.':'Привязанных кабелей нет.'];
+  if(target.profile.employee)preview.push('За столом: '+target.profile.employee+'.');
+  askAtlas(preview.join('\n'),()=>{
+   if(!editing||!s.profile.devices.includes(d)||siteById.get(target.id)!==target)return;
+   const items=target.profile.devices,n=items.length;
+   addDevice(target,d.type);
+   if(items.length===n){hint.textContent=el('.status').textContent;return}
+   const spot=items.at(-1),{id,u,v,turn}=spot;
+   freeLinks(s,key);s.profile.devices.splice(s.profile.devices.indexOf(d),1);
+   Object.assign(spot,d,{id,u,v,turn,uid:d.uid||legacyId(s,d)});
+   recordMove(spot,objectTitle(s),objectTitle(target));
+   stationMeshes.delete(s);stationMeshes.delete(target);invalidateFloor();refreshTerms();choose(target,true);selectedUnit=id;renderInspector();
+   status('Устройство перенесено на '+target.id+'. '+(cables.length?'Проверьте подключение. ':'')+'Сохраните изменения.');
+   focusEquipment(id);
+  },{title:'Перенести устройство?',confirm:'Перенести'});
+ },'editor-primary');
+ box.append(submit);
+ const candidates=seats().filter(x=>x!==s&&!isStand(x)).map(o=>({
+   id:o.id,title:[o.floor+' этаж',roomLabel(siteById.get(o.room)),objectTitle(o),o.profile.employee].filter(Boolean).join(' · ')
+ }));
+ const normalize=v=>v.toLocaleLowerCase('ru').replace(/ё/g,'е');
+ function sync(){
+  submit.disabled=!dest.value;
+  hint.textContent=dest.value?dest.selectedOptions[0].text:dest.disabled?'Места не найдены. Измените запрос.':'Выберите рабочее место.';
+ }
+ query.oninput=()=>{
+  const words=normalize(query.value).split(/\s+/).filter(Boolean);
+  dest.replaceChildren(new Option('Выберите место',''));
+  for(const item of candidates)if(words.every(w=>normalize(item.title).includes(w)))dest.add(new Option(item.title,item.id));
+  dest.disabled=dest.length===1;
+  if(dest.length===2)dest.selectedIndex=1;
+  sync();
+ };
+ dest.onchange=sync;query.oninput();
+ card.append(action('Передать на склад',()=>storeDevice(s,d),'to-stock'));
+}
 function equipmentCards(panel,s,overview){
  const p=s.profile;
  const brief=[s.floor+' этаж',roomLabel(locationRoom(s)),objectTitle(s),p.employee,extensionOf(p),p.computerNumber,p.ip,...p.devices.filter(isComputer).map(d=>[d.number,d.ip,d.asset].filter(Boolean).join(' · '))].filter(Boolean).join(' / ');
@@ -6534,8 +6699,17 @@ function equipmentCards(panel,s,overview){
  if(editing){
   const picker=dom('select');
   for(const [k,v] of Object.entries(catalog))picker.add(new Option(v.name,k));
-  field(box,'Тип устройства',picker);
-   box.append(action('+ Добавить устройство',()=>{const n=p.devices.length;addDevice(s,picker.value);if(p.devices.length>n){stationMeshes.delete(s);invalidateFloor();linkChanged('Проверьте состав рабочего места.')}}));
+  const add=action('+ Добавить устройство',()=>{
+   const n=p.devices.length;addDevice(s,picker.value);
+   if(p.devices.length===n){feedback.textContent=el('.status').textContent;return}
+   stationMeshes.delete(s);invalidateFloor();linkChanged('Устройство добавлено. Укажите модель и номера.');
+   focusEquipment(selectedUnit);
+  },'editor-primary');
+  const group=dom('div',null,'add-equipment'),feedback=dom('small',null,'editor-feedback');
+  feedback.setAttribute('role','status');add.dataset.addDevice='';
+  picker.onchange=()=>{feedback.textContent=''};
+  field(group,'Тип устройства',picker);
+  group.append(add,feedback);box.append(group);
  }
  if(editing&&!isStand(s))deskDiagram(box,s);
  for(const under of [false,true]){
@@ -6545,6 +6719,12 @@ function equipmentCards(panel,s,overview){
   for(const d of list){
    const card=detailsBox(box,deviceTitle(s,d)+(d.asset?' · '+d.asset:''),d.id===selectedUnit);
    card.dataset.equipmentCard=String(d.id);
+   if(editing){
+    transferControls(card,s,d);
+    card.addEventListener('input',e=>{
+     if(['name','asset'].includes(e.target.dataset.record))card.firstChild.textContent=deviceTitle(s,d)+(d.asset?' · '+d.asset:'');
+    });
+   }
    if(hosted)card.append(action('QR-код устройства',()=>showCode('device',d.uid||legacyId(s,d))));
    const pc=['tower','laptop'].includes(d.type);
    if(d.type==='printer'){dataField(card,d,'name','Название');dataField(card,d,'model','Модель')}
@@ -6572,25 +6752,18 @@ function equipmentCards(panel,s,overview){
     if(!deviceFits(test,p)||![u.valueAsNumber,v.valueAsNumber].every(Number.isFinite)){status('Проверьте координаты и размеры.');return}
     moveDevice(test,+u.value/100,+v.value/100,p);if(overlapsDevice(test,p.devices.filter(o=>o!==d))){status("Здесь уже стоит устройство.");return}Object.assign(d,test);stationMeshes.delete(s);invalidateFloor();linkChanged('Положение устройства обновлено.');
    }));
-   const transfer=detailsBox(card,'Перенести за другой стол'),dest=dom('select');
-   dest.add(new Option('Выберите место',''));
-   for(const other of seats().filter(x=>x!==s&&!isStand(x)))dest.add(new Option(objectTitle(other),other.id));
-   field(transfer,'Новое место',dest);
-   transfer.append(action('Перенести без кабелей',()=>{
-    const target=siteById.get(dest.value);if(!target)return;
-    const cables=linksTo(s,key).map(({o,p})=>objectTitle(o)+' · '+p.label);
-    askAtlas('Перенести '+deviceTitle(s,d)+' с «'+objectTitle(s)+'» на «'+objectTitle(target)+'»? '+(cables.length?'Будут отключены: '+cables.join(', ')+'.':'Привязанных кабелей нет.'),()=>{
-    const items=target.profile.devices,n=items.length;
-    addDevice(target,d.type);if(items.length===n)return;
-    const spot=items.at(-1),{id,u,v,turn}=spot;
-    freeLinks(s,key);p.devices.splice(p.devices.indexOf(d),1);
-    Object.assign(spot,d,{id,u,v,turn,uid:d.uid||legacyId(s,d)});
-    recordMove(spot,objectTitle(s),objectTitle(target));
-    stationMeshes.delete(s);stationMeshes.delete(target);invalidateFloor();refreshTerms();choose(target,true);selectedUnit=id;renderInspector();status('Устройство перенесено. Укажите новую розетку.');
-    });
+   card.append(action('Убрать устройство',()=>{
+    const links=linksTo(s,key).length;
+    const preview=[deviceTitle(s,d)+(d.asset?' · '+d.asset:''),objectTitle(s),
+     'Запись об устройстве будет удалена. Для хранения техники и её истории выберите «Передать на склад».'];
+    if(links)preview.push('Будут отключены соединения: '+links+'.');
+    askAtlas(preview.join('\n'),()=>{
+     if(!editing||!p.devices.includes(d))return;
+     freeLinks(s,key);p.devices.splice(p.devices.indexOf(d),1);selectedUnit=0;
+     stationMeshes.delete(s);invalidateFloor();linkChanged('Устройство убрано. Можно отменить последнее действие.');
+     el('.seat-tabs').children[1].click();el('.seat-tabs').children[1].focus();
+    },{title:'Убрать устройство?',confirm:'Убрать',danger:true});
    },'remove'));
-   card.append(action('Передать на склад',()=>storeDevice(s,d)));
-   card.append(action('Убрать устройство',()=>askAtlas('Убрать устройство и его подключения?',()=>{freeLinks(s,key);p.devices.splice(p.devices.indexOf(d),1);stationMeshes.delete(s);invalidateFloor();linkChanged('Устройство убрано.')}),'remove'));
   }
  }
 }
@@ -6654,7 +6827,8 @@ function storeDevice(s,d){
   d.uid=d.uid||legacyId(s,d);if(!['В ремонте','Списано'].includes(d.life))d.life='Резерв';d.publicTitle='';
   recordMove(d,objectTitle(s),'Склад');stock.push(d);
   selectedUnit=0;stationMeshes.delete(s);invalidateFloor();linkChanged('На складе. Сохраните изменения.');
- });
+  if(!isStand(s))el('.seat-tabs')?.children[1].click();
+ },{title:'Передать на склад?',confirm:'Передать'});
 }
 function stockCard(d){
  const dlg=toolDialog('Склад · '+catalog[d.type].name);dlg.addEventListener('close',()=>root.querySelector('[data-stock-search]')?.oninput());
@@ -6732,8 +6906,20 @@ function seatSections(panel,o,overview,equipment,network){
  };
  panel.append(tabs,overview,equipment,network);show(seatView.index);
 }
-function askAtlas(message,run){
- question.textContent=message;accept.onclick=()=>{confirmBox.close();run()};confirmBox.showModal();
+function askAtlas(message,run,{title='',confirm='Подтвердить',cancel='Отмена',danger=false,save=false}={}){
+ question.textContent=message;confirmTitle.textContent=title;confirmTitle.hidden=!title;
+ confirmBox.classList.toggle('editor-confirm',!!title);
+ confirmBox.setAttribute('aria-labelledby',title?confirmTitle.id:question.id);
+ if(title)confirmBox.setAttribute('aria-describedby',question.id);else confirmBox.removeAttribute('aria-describedby');
+ decline.textContent=cancel;accept.textContent=confirm;accept.className=title?(danger?'editor-danger':'editor-primary'):'';
+ if(title){
+  confirmActions.replaceChildren(decline,accept);confirmBox.replaceChildren(confirmTitle,question,confirmActions);
+ }else confirmBox.replaceChildren(question,decline,accept);
+ if(save){
+  const commit=action('Сохранить и выйти',()=>{confirmBox.close();el('[data-edit=commit]').click()},'editor-primary');
+  commit.dataset.saveExit='';confirmActions.append(commit);
+ }
+ accept.onclick=()=>{confirmBox.close();run()};confirmBox.showModal();
 }
 // QR Model 2, version 5-L, byte mode, mask 0. Single RS block (108 + 26).
 // Encode locally so room and inventory identifiers never go to an external QR service.
@@ -7778,8 +7964,8 @@ function clearDraft(){
  updateVersion();
 }
 function updateVersion(){
- el('[data-edit=commit]').textContent='Сохранить';
- draftState.textContent=dirty?'Есть изменения':'Без изменений';
+ draftState.classList.toggle('has-changes',dirty);
+ draftState.textContent=dirty?'Не сохранено':'Без изменений';
  versionButton.replaceChildren(symbol('history'),dom('span',hosted?'История · '+committed.rev:'Версии и копии'));
  versionButton.title=(dirty?'Есть несохранённые изменения. ':'')+(hosted?.version||'Локальный файл');
 }
@@ -7982,7 +8168,7 @@ function versions(){
 }
 let baseline='';
 const gridSnap=dom('input');gridSnap.type='checkbox';
-const gridLabel=dom('label');gridLabel.append(gridSnap,'Сетка 10 см');el('.edit-actions').insertBefore(gridLabel,el('.save-actions'));
+const gridLabel=dom('label',null,'placement-grid');gridLabel.append(gridSnap,'Сетка 10 см');el('.placement-tools').insertBefore(gridLabel,ghostButton);
 const versionButton=action('Версии',versions);
 const layerTitle=floorButtons.nextElementSibling;
 const layerBox=dom('details',null,'atlas-card map-layers'),layerTitleRow=dom('summary');
@@ -8017,8 +8203,9 @@ function guide(){
   ['Обход кабинета','В «Проверке данных» откройте рабочие места и принтеры. Результаты видны в слое «Обход кабинетов». Для спорных мест на плане выберите «Проверить на месте по чертежам».'],
   ['Техника и сеть','Откройте карточку места. На вкладке «Сеть» проверьте, куда идёт кабель от розетки — прямо к ПК или через телефон. «Назад» вернёт к выборке.'],
   ...(admin?[
-   ['Редактирование','Режим «Данные» закрепляет мебель. Для перемещения выберите «Данные и расстановку». Ctrl+Z отменяет последнее изменение.'],
-   ['Сохранение','Примените изменения в открытом окне и сохраните карту кнопкой «Сохранить» или Ctrl+S. Справочник сотрудников публикуется отдельно.']
+   ['Новое место','Нажмите «Редактировать» → «+ Рабочее место» и выберите этаж, кабинет и комплект. В режиме «Расстановка» можно переместить или удалить выбранный стол.'],
+   ['Переезд','В режиме «Данные» откройте место и нажмите «Переселить сотрудника». Выберите свободный стол или обмен местами. Укажите, какую технику взять с собой.'],
+   ['Сохранение','Ctrl+Z отменяет последнее изменение. Примените правки в открытом окне и нажмите «Сохранить» или Ctrl+S. Справочник сотрудников публикуется отдельно.']
   ]:[['Просмотр','Передайте исправления администратору карты.']])
  ]){
   const line=dom('li');line.append(dom('b',name+'. '),text);steps.append(line);
@@ -8933,7 +9120,6 @@ function deviceOverdue(d){
  return !(date>=Date.now()-90*86400000&&date<=Date.now()+86400000);
 }
 Object.assign(paths,{
- more:'M3 12a1.5 1.5 0 1 1 3 0 1.5 1.5 0 1 1-3 0 M10.5 12a1.5 1.5 0 1 1 3 0 1.5 1.5 0 1 1-3 0 M18 12a1.5 1.5 0 1 1 3 0 1.5 1.5 0 1 1-3 0',
  inventory:'M3 4h18v16H3z M3 9h18 M3 14h18 M10 9v11',
  people:'M15 20v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2 M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0 M16 4a3.5 3.5 0 0 1 0 7 M17 14q5 0 5 6',
  network:'M8 3h8v6H8z M12 9v4 M5 17v-4h14v4 M2 17h6v4H2z M16 17h6v4h-6z',
@@ -8972,6 +9158,7 @@ moreTools.append(versionButton,explore);
 versionButton.prepend(symbol('history'));versionButton.classList.add('nav-command');versionButton.onclick=()=>{compact();versions()};
 const helpButton=icon(action('',guide,'help-button'),'help','Как пользоваться картой');bar.prepend(helpButton);
 const draftState=dom('span','','draft-state');draftState.setAttribute('role','status');el('.save-actions').prepend(draftState);
+el('[data-edit=commit]').prepend(symbol('save'));
 el('.status').setAttribute('role','status');
 el('.edit-level').setAttribute('aria-label','Что можно редактировать');
 roomTour.setAttribute('aria-label','Выбрать кабинет или подробную модель');
@@ -8980,12 +9167,22 @@ const navToggle=navHead.querySelector('button');
 const phoneScreen=matchMedia('(max-width:700px)');
 phoneScreen.addEventListener('change',syncPanelFocus);
 const editingBar=el('.edit-actions');
-const expandTools=action('Инструменты',()=>{
- const open=editingBar.classList.toggle('show-edit-tools');
- expandTools.setAttribute('aria-expanded',String(open));expandTools.textContent=open?'Свернуть':'Инструменты';
-});
-expandTools.className='expand-tools';expandTools.setAttribute('aria-expanded','false');
-editingBar.insertBefore(expandTools,editingBar.children[1]);
+function showLayoutTools(open){
+ editingBar.classList.toggle('show-edit-tools',open);
+ expandTools.setAttribute('aria-expanded',String(open));expandTools.textContent=open?'Скрыть':'Действия';
+ if(!open)el('.placement-tools').scrollTop=0;
+}
+const expandTools=action('Действия',()=>showLayoutTools(!editingBar.classList.contains('show-edit-tools')),'expand-tools');
+expandTools.setAttribute('aria-expanded','false');expandTools.setAttribute('aria-controls','atlas-placement-tools');
+editingBar.querySelector('.new-workplace').after(expandTools);
+const createWorkplace=el('.new-workplace');
+createWorkplace.onclick=newWorkplace;createWorkplace.title='Добавить рабочее место';createWorkplace.setAttribute('aria-label',createWorkplace.title);
+createWorkplace.replaceChildren(symbol('in'),dom('span','Рабочее место'),dom('span','Место','short-label'));
+for(const [name,key] of [['undo','undo'],['redo','redo'],['rotate-left','left'],['rotate','right'],['empty','in'],['add','in'],['stand','in'],['printer','in']]){
+ const button=el('[data-edit='+name+']');
+ button.replaceChildren(symbol(key),dom('span',button.textContent));
+ if(name==='undo'||name==='redo')button.setAttribute('aria-label',button.title);
+}
 editingBar.addEventListener('click',e=>{
  if(phoneScreen.matches&&editingBar.classList.contains('show-edit-tools')&&e.target.closest('[data-edit=add],[data-edit=empty],[data-edit=stand],[data-edit=printer]')){
   expandTools.click();if(placingPrinter)foldPanel();
@@ -9278,9 +9475,6 @@ toolsStyle.textContent+=`
   & .details-toggle{top:103px}
   & .expand-tools{display:inline-flex}
   & .edit-actions{max-height:44dvh;gap:5px;padding:6px;align-items:center}
-  & .edit-actions:not(.show-edit-tools)>:not(:first-child,.expand-tools,.save-actions){display:none!important}
-  & .edit-actions>label:first-child{font-size:0;min-width:0;flex:1}
-  & .edit-actions>label:first-child select{width:100%;font-size:14px}
   & .edit-actions .save-actions{padding:2px}
   &.compact .nav{z-index:4}
   &:not(.folded) .workarea.with-panel .inspector{position:absolute;inset:0;width:100%;height:100%;max-height:100%!important;z-index:6;background:var(--paper)!important;border-radius:14px;padding:12px}
@@ -9364,6 +9558,217 @@ toolsStyle.textContent+=`
 #office-atlas .device-layout button svg{display:block;width:min(60%,22px);height:min(75%,22px);pointer-events:none}
 #office-atlas .device-layout button:active{cursor:grabbing}
 #office-atlas .device-layout button:focus-visible{outline:2px solid #1265df;outline-offset:-2px}
+`;
+toolsStyle.textContent+=`
+/* IT editor: action bar, object inspector and confirmations. */
+#office-atlas[data-theme][data-design]{
+ & :is(.edit-actions,.inspector,.new-seat,.employee-move,.editor-confirm){
+  --edit-blue:#185ac6;--edit-link:light-dark(#185ac6,#a5caff);--edit-wash:light-dark(#eef4ff,#203858);
+  --edit-fill:light-dark(#f3f6fa,#243448);--edit-line:light-dark(#d9e1eb,#44566e);
+  --edit-muted:light-dark(#50647e,#bacada);--edit-ink:light-dark(#1c3049,#edf4ff);
+  --edit-bg:light-dark(#fff,#19283b);--edit-danger:light-dark(#ac2833,#ffadb0);
+  color:var(--edit-ink);overflow-wrap:anywhere;
+ }
+ & .edit-actions:not([hidden]){
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 12px;
+  padding:9px 12px;max-height:none;overflow:visible;flex:none;box-sizing:border-box;
+  border:1px solid var(--edit-line);border-radius:12px;background:var(--edit-bg)!important;
+ }
+ & .edit-actions :is(.edit-mode,.save-actions,.edit-history,.turn-controls,.placement-tools,label){display:flex;align-items:center;gap:6px;min-width:0}
+ & .edit-actions label{font-weight:500;color:var(--edit-muted)}
+ & .edit-actions :is(button,select),& .editing-card :is(input:not([type=checkbox]),select,textarea,button:not(.device-layout button,.copy-value)),
+ & :is(.employee-move,.new-seat,.editor-confirm) :is(button,select,input:not([type=checkbox],[type=radio])){
+  min-width:0;max-width:100%;min-height:38px;padding:7px 10px;font:inherit;font-size:14px;line-height:1.3;
+  color:var(--edit-ink);background:var(--edit-bg);border:1px solid var(--edit-line);border-radius:10px;box-shadow:none;box-sizing:border-box;
+ }
+ & :is(.edit-actions,.editing-card,.editor-confirm,.new-seat,.employee-move) button:not(.device-layout button,.copy-value){
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:550;white-space:normal;line-height:1.3;
+ }
+ & :is(.edit-actions,.inspector) button:not(.device-layout button) svg{width:17px;height:17px;flex:none}
+ & :is(.edit-actions,.editing-card,.editor-confirm,.new-seat,.employee-move) button:not(:disabled,.device-layout button):hover{
+  color:var(--edit-link);background:var(--edit-wash);border-color:var(--edit-link)
+ }
+ & :is(.edit-actions,.editing-card,.editor-confirm,.new-seat,.employee-move) button:disabled{opacity:.55;cursor:not-allowed}
+ & .edit-actions .edit-mode :is(.new-workplace,.expand-tools[aria-expanded=true]),& .edit-actions .placement-tools [aria-pressed=true],& .editing-card .move-person:enabled{
+  background:var(--edit-wash);border-color:transparent;color:var(--edit-link)
+ }
+ & .edit-actions [data-edit=commit]:not(:disabled),& .editor-primary:enabled,& .inspector .seat-tabs button[aria-pressed=true]{
+  background:var(--edit-blue)!important;color:#fff!important;border-color:var(--edit-blue)!important;font-weight:600
+ }
+ & .edit-actions [data-edit=commit]:enabled:hover,& .editor-primary:enabled:hover{background:#134aab!important}
+ & :is(.editing-card,.edit-actions,.editor-confirm) :is(.remove,.editor-danger,[data-edit=delete]){color:var(--edit-danger)}
+ & .edit-actions .placement-tools button[data-edit=delete],& .editor-confirm .editor-buttons button.editor-danger,& .editing-card button.remove:not(.device-layout button){color:var(--edit-danger)}
+ & .edit-actions .placement-tools button[data-edit=delete],& .edit-actions .save-actions [data-edit=cancel],& .editor-confirm .editor-buttons button.editor-danger{border-color:transparent}
+ & .edit-actions .save-actions button[data-edit]{flex:none;white-space:nowrap}
+ & .edit-actions .save-actions .draft-state{white-space:nowrap}
+ & :is(.editing-card,.edit-actions,.editor-confirm) :is(.remove,.editor-danger,[data-edit=delete]):enabled:hover{
+  background:color-mix(in srgb,var(--edit-danger) 8%,var(--edit-bg));border-color:var(--edit-danger);color:var(--edit-danger)
+ }
+ & .edit-actions .edit-level{padding-inline:10px 5px;min-width:126px;font-weight:600}
+ & .edit-actions .edit-history{border-left:1px solid var(--edit-line);padding-left:10px;margin-left:4px}
+ & .edit-actions .edit-history button{border-color:transparent;min-width:38px}
+ & .edit-actions .save-actions{width:auto;padding:0;position:static;gap:8px}
+ & .edit-actions .draft-state{font-size:13px;font-weight:500;color:var(--edit-muted);margin-right:8px}
+ & .edit-actions .draft-state.has-changes{color:var(--edit-link)}
+ & .edit-actions .draft-state.has-changes:before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin:0 6px 1px 0}
+ & .edit-actions .placement-tools:not([hidden]){
+  grid-column:1/-1;border-top:1px solid var(--edit-line);padding-top:8px;
+  flex-wrap:wrap;gap:6px;scrollbar-width:thin;overscroll-behavior:contain
+ }
+ & .placement-tools :is(button,select){font-size:13px;min-height:36px;padding:6px 9px}
+ & .placement-room select{max-width:184px;text-overflow:ellipsis}
+ & .placement-grid{cursor:pointer;min-height:36px;font-size:13px;padding-inline:4px}
+ & .placement-grid input,& :is(.employee-move,.new-seat,.editing-card) :is(input[type=checkbox],input[type=radio]){
+  flex:none;accent-color:var(--edit-blue);width:18px!important;height:18px;min-width:18px;margin:0
+ }
+ & .edit-actions :is(.short-label,.expand-tools){display:none}
+ & .editing-card{padding:16px;gap:10px;scroll-padding-block:68px 14px;overscroll-behavior:contain}
+ & .inspector .panelhead{align-items:center;gap:6px}
+ & .inspector .panelhead .object-heading{min-width:0}
+ & .inspector .panelhead .object-heading h3{font-size:18px;line-height:1.25;letter-spacing:-.015em;margin:0}
+ & .inspector .panelhead .icon{padding:6px;border-color:transparent;width:36px;min-width:36px;min-height:36px;justify-content:center}
+ & .inspector .inspector-back,& .inspector .inspector-room{
+  display:inline-flex;gap:5px;align-items:center;justify-self:start;text-align:left;
+  color:var(--edit-link);background:transparent;min-height:32px;border:0;padding:4px 0;font-size:13px;border-radius:6px
+ }
+ & .inspector .inspector-context{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+ & .inspector .inspector-context button:not(.device-layout button){padding:3px 0;min-height:32px;font-size:13px;background:transparent;color:var(--edit-link);border:0}
+ & .inspector .inspector-context .inspector-room:not(.device-layout button){color:var(--edit-muted)}
+ & .inspector .seat-tabs{border-radius:12px;background:var(--edit-fill);margin:2px 0 6px}
+ & .inspector .seat-tabs button{border:0;background:transparent;color:var(--edit-muted);font-size:14px;min-height:36px}
+ & .editing-card :is(.seat-section,.seat-form,.seat-fields,.add-equipment,.stack){min-width:0}
+ & .editing-card :is(.seat-fields,.seat-form){gap:10px}
+ & .editing-card :is(.seat-fields,.seat-form) label.stack,& .editing-card label.stack{
+  gap:5px;font-size:13px;font-weight:500;color:var(--edit-muted)
+ }
+ & .editing-card .seat-fields{padding:12px 0 4px;border-radius:0;border-top:1px solid var(--edit-line);background:transparent}
+ & .editing-card .seat-fields strong{font-size:15px;font-weight:650}
+ & .editing-card .atlas-card{margin:2px 0;border-radius:12px}
+ & .editing-card .atlas-card summary{font-size:14px;font-weight:600;line-height:1.35}
+ & .editing-card .add-equipment{display:grid;gap:5px}
+ & .editing-card .add-equipment button,& .editing-card .to-stock{width:100%}
+ & .editing-card .editor-feedback:empty{display:none}
+ & .editing-card .editor-feedback{color:var(--edit-danger)}
+ & .editing-card .seat-section>.atlas-card:has(.add-equipment){padding:0;border:0;margin:0}
+ & .editing-card .equipment-transfer{background:var(--edit-fill);border:0;padding:8px 10px}
+ & .editing-card .equipment-transfer summary{color:var(--edit-link)}
+ & .editing-card .equipment-transfer :is(small,button){display:block;width:100%;margin-top:8px}
+ & .editing-card .equipment-transfer small{color:var(--edit-muted);line-height:1.4}
+ & .editing-card [data-equipment-card]{scroll-margin-top:24px}
+ & .editing-card [data-equipment-card][open]{border-color:var(--edit-link)}
+ & .editing-card [data-equipment-card]>summary:focus-visible{outline-offset:3px;border-radius:6px}
+ & dialog:is(.editor-confirm,.employee-move,.new-seat)[open]{
+  display:flex;flex-direction:column;box-sizing:border-box;width:min(480px,calc(100vw - 24px));max-width:calc(100vw - 24px);
+  max-height:calc(100dvh - 28px);padding:0;overflow:hidden;gap:0;
+  background:var(--edit-bg)!important;border:1px solid var(--edit-line);border-radius:14px;
+  box-shadow:0 18px 65px #1026443d;color:var(--edit-ink)
+ }
+ & dialog:is(.editor-confirm,.employee-move,.new-seat)::backdrop{background:#14233673}
+ & :is(.editor-confirm,.employee-move,.new-seat)>h3{
+  flex:none;margin:0;padding:18px 20px 14px;font-size:19px;line-height:1.3;color:var(--edit-ink)
+ }
+ & .editor-body,& .editor-confirm>p{
+  margin:0;min-height:0;overflow:auto;overscroll-behavior:contain;line-height:1.46;white-space:pre-line;padding:0 20px 18px;scrollbar-width:thin
+ }
+ & .editor-body{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+ & .editor-body :is(p,.atlas-card,.stack){margin:0;min-width:0}
+ & .editor-body .panelnote,& .editor-body small,& .editor-body .stack{font-size:13px;color:var(--edit-muted)}
+ & .editor-body .stack{display:grid;gap:5px}
+ & .editor-body .stack :is(input,select){width:100%;text-overflow:ellipsis}
+ & .editor-body .move-origin{font-weight:600}
+ & .editor-locations{display:grid;grid-template-columns:minmax(98px,1fr) minmax(0,2fr);gap:10px}
+ & .employee-move .editor-locations{grid-template-columns:minmax(0,2fr) minmax(106px,1fr)}
+ & .editor-body fieldset{border:0;margin:0;padding:0;display:grid;gap:8px;min-width:0}
+ & .editor-body legend{padding:0;margin:0 0 6px;font-weight:600}
+ & .editor-body fieldset label{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;cursor:pointer;border:1px solid var(--edit-line);border-radius:10px;padding:12px}
+ & .editor-body fieldset label:has(:checked){border-color:var(--edit-link);background:var(--edit-wash)}
+ & .editor-body fieldset small{grid-column:2}
+ & .editor-body .atlas-card label{display:flex;align-items:center;gap:10px;padding:8px 2px;min-height:26px;cursor:pointer}
+ & .editor-buttons{
+  display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;flex:none;gap:8px;
+  padding:14px 20px;border-top:1px solid var(--edit-line)
+ }
+ & .editor-buttons .editor-feedback{flex:1 0 100%;font-size:13px;max-height:10dvh;overflow:auto;color:var(--edit-muted);margin:0}
+ & .editor-body .editor-feedback:empty{display:none}
+ & .editor-body .editor-feedback{color:var(--edit-danger)}
+ & .editor-buttons:has([data-save-exit]){display:grid;grid-template-columns:1fr 1fr}
+ & .editor-buttons [data-save-exit]{grid-column:1/-1}
+ @media(min-width:701px){& .edit-actions .expand-tools,& .inspector .panelhead .jump{display:none!important}}
+ @media(max-width:1100px){
+  & .edit-actions .edit-history span{display:none}
+  & .placement-tools .placement-room select{max-width:156px}
+  & .edit-actions .placement-tools:not([hidden]){max-height:min(22dvh,104px);overflow:auto}
+ }
+ @media(max-width:905px){
+  & .edit-actions .edit-mode>label span,& .edit-actions .new-workplace span:not(.short-label){display:none}
+  & .edit-actions .short-label{display:inline}
+  & .edit-actions .edit-history{border:0;margin:0;padding:0}
+  & .edit-actions .edit-history button{padding-inline:6px}
+  & .edit-actions .save-actions{gap:4px}
+  & .edit-actions .draft-state{font-size:12px;margin-right:0}
+ }
+ @media(max-width:700px){
+  & .edit-actions:not([hidden]){padding:6px;gap:6px;grid-template-columns:minmax(0,1fr)}
+  & .edit-actions .edit-mode{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px}
+  & .edit-actions .edit-mode label,& .edit-actions .edit-level{width:100%;min-width:0}
+  & .edit-actions .edit-level{padding-inline:6px 0;font-size:14px}
+  & .edit-actions .edit-history{gap:2px}
+  & .edit-actions .edit-history button{min-width:36px;width:36px;padding:4px}
+  & .edit-actions :is(.new-workplace,.expand-tools){padding-inline:7px;font-size:13px;gap:3px}
+  & .edit-actions .expand-tools:not([hidden]){display:inline-flex}
+  & .edit-actions .save-actions{width:100%;margin:0;padding:0;justify-content:flex-end}
+  & .edit-actions .draft-state{margin-right:auto}
+  & .edit-actions :is(button,select){min-height:40px}
+  & .edit-actions .placement-tools:not([hidden]){
+   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-height:min(20dvh,146px);
+   align-items:center;padding-top:6px;overflow:auto;gap:4px
+  }
+  & .edit-actions .placement-room{grid-column:1/-1}
+  & .edit-actions .placement-room select{flex:1;max-width:none}
+  & .edit-actions .placement-tools button{padding:6px 4px;gap:3px;font-size:13px}
+  & .edit-actions .turn-controls{gap:4px}
+  & .edit-actions .turn-controls button{flex:1}
+  & .edit-actions .placement-grid{justify-content:center}
+  & .edit-actions:not(.show-edit-tools) .placement-tools{display:none}
+  & .editing-card{padding:12px;gap:8px}
+  & .editing-card .panelhead{display:flex;flex-wrap:nowrap;align-items:center;gap:5px;padding:6px 0;margin:0;top:-12px}
+  & .editing-card .panelhead:has(.panel-feedback:not([hidden])){flex-wrap:wrap}
+  & .editing-card .panelhead .panel-feedback{flex:1 0 100%;margin:0;max-height:10dvh;box-sizing:border-box;font-size:13px}
+  & .editing-card .panelhead .object-heading{flex:1 1 90px;min-width:0;max-height:65px;overflow:auto}
+  & .editing-card .panelhead .object-heading h3{font-size:16px}
+  & .editing-card .panelhead .jump{order:-1;padding-inline:7px;color:var(--edit-link);border-color:transparent;font-size:13px}
+  & .editing-card .panelhead .icon[aria-label="Свернуть карточку"]{display:none}
+  & .editing-card .inspector-room{margin:0}
+  & .editing-card .seat-tabs button[aria-pressed]{font-size:13px;min-height:42px;white-space:nowrap;padding-inline:4px}
+  & .editing-card :is(input:not([type=checkbox]),select,textarea),& .editor-body .stack :is(input,select){font-size:16px;min-height:42px}
+  & .editor-buttons{gap:6px;padding:10px 12px}
+  & .editor-buttons button{min-height:42px;font-size:13px;padding:7px}
+  & .editor-body,& .editor-confirm>p{padding:0 14px 14px}
+  & :is(.editor-confirm,.new-seat,.employee-move)>h3{padding:14px}
+ }
+ @media(max-width:700px) and (min-width:520px) and (max-height:500px){
+  & .edit-actions:not([hidden]){grid-template-columns:minmax(0,1fr) auto;padding:4px;gap:4px}
+  & .edit-actions .save-actions{width:auto}
+  & .edit-actions .draft-state{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  & .edit-actions .placement-tools:not([hidden]){max-height:52px;grid-template-columns:repeat(3,minmax(0,1fr));padding-top:4px}
+  & .edit-actions .placement-room{grid-column:auto}
+  & .editing-card .panelhead{position:static}
+  & .editing-card{scroll-padding-top:8px}
+ }
+ @media(max-width:369px){
+  & .edit-actions .save-actions button{font-size:13px;padding-inline:8px}
+  & .edit-actions .save-actions button svg{display:none}
+  & .edit-actions .draft-state{font-size:11.5px}
+  & .employee-move .editor-locations{grid-template-columns:minmax(0,1fr) 82px;gap:6px}
+  & .employee-move .editor-locations select{padding-inline:6px 0}
+  & .editor-body .stack input[type=search]{font-size:15px}
+  & .editing-card .panelhead .object-heading h3{font-size:15px}
+ }
+ @media(max-height:500px){
+  & .editor-buttons{padding:8px 12px;gap:5px}
+  & :is(.editor-confirm,.new-seat,.employee-move)>h3{font-size:17px;padding:10px 14px}
+ }
+}
 `;
 toolsStyle.textContent+=`
 #office-atlas[data-theme][data-design] dialog.room-survey[open]{

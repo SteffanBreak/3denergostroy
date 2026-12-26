@@ -1,0 +1,141 @@
+// Exercise the editor's real controls in a disposable browser. Only the loopback fixture is served.
+'use strict';
+const fs=require('node:fs'),http=require('node:http'),os=require('node:os'),path=require('node:path'),{spawn}=require('node:child_process');
+const source=fs.readFileSync('office-map.html','utf8'),anchor='new ResizeObserver(draw).observe(canvas);update();';
+async function checkEditor(dark){
+ const failures=[],check=(ok,message)=>{if(!ok)failures.push(message)};
+ window.addEventListener('error',event=>failures.push(event.message));
+ const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
+ const edit=key=>el('[data-edit="'+key+'"]'),at=id=>siteById.get(id);
+ const change=async(e,v)=>{e.value=v;for(const type of ['input','change'])e.dispatchEvent(new Event(type,{bubbles:true}));await tick()};
+ const click=async e=>{e.click();await tick()};
+ const visible=e=>{
+  const r=e?.getBoundingClientRect();
+  return r&&r.height&&r.width&&r.top>=-1&&r.bottom<=innerHeight+1&&r.left>=-1&&r.right<=innerWidth+1&&
+   e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+ };
+ const noOverflow=e=>e.scrollWidth<=e.clientWidth+1;
+ const by=(parent,label)=>[...parent.querySelectorAll('button')].find(b=>b.textContent.trim()===label);
+ const panel=el('.inspector'),level=el('.edit-level');
+ root.classList.add('still');
+ if(dark){themeChoice.value='dark';savePreferences()}
+ startEditing();choose(at('513-01'),true);
+ check(editLevel==='basic'&&visible(edit('undo'))&&visible(edit('redo')),'history hidden in basic editor');
+ check(visible(el('.new-workplace')),'no visible action to create a seat');
+ await change(level,'full');
+ if(phoneScreen.matches)await click(expandTools);
+ for(const key of ['commit','cancel','empty','undo'])check(visible(edit(key)),key+' hidden or clipped in layout editor');
+ check(visible(level)&&level.offsetWidth>92,'edit mode truncated');
+ check(noOverflow(editingBar)&&noOverflow(panel),'horizontal overflow in layout mode');
+ for(const key of ['commit','cancel']){
+  const button=edit(key),label=document.createRange();
+  label.selectNodeContents(button.lastChild);
+  check(noOverflow(button)&&label.getClientRects().length===1,'truncated or wrapped '+key+' label');
+ }
+ if(!visible(ghostButton))ghostButton.scrollIntoView({block:'center'});
+ check(visible(ghostButton),'movement toggle not reachable');
+ await click(ghostButton);await change(level,'basic');check(!ghostMove,'ghost movement carried over into locked mode');
+ const room=roomSites.find(o=>o.label==='400');
+ const create=el('.new-workplace');
+ await click(create);
+ const newDialog=()=>el('dialog.new-seat[open]');
+ await click(newDialog().querySelector('.editor-buttons button'));
+ check(!dirty&&editLevel==='basic'&&selectedObject().id==='513-01','cancelled creation changed the layout');
+ await click(create);
+ const ready=newDialog();
+ await change(ready.querySelector('select'),'4');
+ check(ready.querySelector('[data-create]').disabled,'creation allowed without a room');
+ await change(ready.querySelector('[data-new-room]'),room.id);await click(ready.querySelector('[data-create]'));
+ check(selectedObject()?.room===room.id&&state.floor===4&&selectedObject()?.profile.devices.length===5,'ready workplace on a different floor failed');
+ await click(edit('undo'));
+ check(state.floor===5&&selectedObject()?.id==='513-01'&&!dirty,'undo did not return to the source location');
+ await change(level,'basic');choose(room,true);
+ await click(create);
+ const dialog=newDialog();
+ check(dialog.querySelector('[data-new-room]').value===room.id&&noOverflow(dialog),'new seat destination is not the selected room');
+ check(visible(dialog.querySelector('[data-create]')),'submit not visible when adding a desk');
+ await click(dialog.querySelector('[value=empty]'));await click(dialog.querySelector('[data-create]'));
+ const seat=selectedObject(),seatId=seat.id;
+ check(editLevel==='full'&&seat.kind==='seat'&&seat.room===room.id&&!seat.profile.devices.length,'empty desk was not created');
+ await click(el('.seat-tabs').children[1]);
+ const picker=panel.querySelector('.seat-section:not([hidden]) select');await change(picker,'monitor');
+ await click(panel.querySelector('[data-add-device]'));
+ const device=seat.profile.devices[0],uid=device.uid,card=panel.querySelector('[data-equipment-card]');
+ check(card.open&&card.contains(document.activeElement)&&visible(document.activeElement),'new device opened out of view');
+ await change(card.querySelector('[data-record=asset]'),'TEST-041');
+ check(card.querySelector('summary').textContent.includes('TEST-041'),'device heading stale after edit');
+ const dest=at('513-02');dest.profile.devices=[];const destId=dest.id;
+ const send=by(card,'Перенести без кабелей'),transfer=send.closest('details');
+ transfer.open=true;const find=transfer.querySelector('input[type=search]');
+ await change(find,'no-match-qa');check(send.disabled&&transfer.textContent.includes('не найден'),'no-match not explained');
+ await change(find,destId);check(!send.disabled&&transfer.querySelector('select').value===destId,'single transfer match not selected');
+ await change(transfer.querySelector('select'),destId);await click(send);
+ check(confirmBox.open&&question.textContent.includes(seatId)&&question.textContent.includes(destId),'move lacks source or destination');
+ await click(accept);
+ check(selectedObject().id===destId&&at(destId).profile.devices.some(d=>d.uid===uid),'device not moved to destination');
+ await click(edit('undo'));
+ check(selectedObject()?.id===seatId&&state.floor===4&&selectRoom()?.id===room.id&&at(seatId).profile.devices.some(d=>d.uid===uid),'undo left the camera or selection on a different floor');
+ await click(edit('redo'));check(selectedObject()?.id===destId&&state.floor===5,'redo lost the target floor');
+ await click(el('.seat-tabs').children[0]);await change(panel.querySelector('[data-record=employee]'),'Тестовый сотрудник');
+ await click(by(panel,'Переселить сотрудника'));
+ const move=el('dialog.employee-move[open]'),target=[...move.querySelectorAll('select')].at(-1);
+ await change(target,seatId);await click(move.querySelector('input[type=checkbox]'));
+ const submit=by(move,'Перенести сотрудника');
+ check(visible(submit)&&noOverflow(move),'employee move buttons outside viewport');
+ await click(submit);
+ check(confirmBox.open&&question.textContent.includes(destId)&&question.textContent.includes(seatId),'employee preview omits start or destination');
+ await click(accept);
+ check(at(seatId).profile.employee==='Тестовый сотрудник'&&at(seatId).profile.devices[0].uid===uid,'employee move and equipment diverged');
+ if(phoneScreen.matches)await click(expandTools);
+ edit('delete').scrollIntoView({block:'center'});
+ check(visible(edit('delete')),'deletion action not reachable');
+ await click(edit('delete'));
+ check(confirmBox.open&&question.textContent.includes('Тестовый сотрудник')&&/склад/.test(question.textContent),'incomplete deletion preview');
+ await click(accept);check(!at(seatId),'desk not removed');
+ await click(edit('undo'));check(at(seatId)?.profile.devices[0]?.uid===uid,'undo lost equipment');
+ await click(edit('cancel'));
+ check(confirmBox.open&&!!confirmBox.querySelector('[data-save-exit]')&&noOverflow(confirmBox),'missing choice to save on exit');
+ await click(confirmBox.querySelector('button'));check(editing&&dirty,'cancel exit lost the draft');
+ incompatibleLayout='QA-TEST';
+ await click(edit('cancel'));await click(confirmBox.querySelector('[data-save-exit]'));
+ check(editing&&dirty&&at(seatId).profile.devices[0].uid===uid&&el('.status').textContent.includes('QA-TEST'),'failed save closed or silently discarded a draft');
+ incompatibleLayout='';
+ await click(edit('cancel'));await click(confirmBox.querySelector('[data-save-exit]'));
+ check(!editing&&!dirty&&committed.rows.some(r=>r[1]===seatId),'local save failed');
+ startEditing();choose(at(seatId),true);await change(panel.querySelector('[data-record=employee]'),'Другая запись');
+ await click(edit('cancel'));await click(accept);
+ check(!editing&&at(seatId).profile.employee==='Тестовый сотрудник','discard altered saved layout');
+ localStorage.removeItem(layoutKey);
+ return failures;
+}
+function trial(cases){
+ const frame=document.querySelector('iframe'),failures=[];
+ window.done=errors=>{
+  if(errors?.length)failures.push([frame.width,...errors]);
+  if(!cases.length){document.title='TEST_'+encodeURIComponent(JSON.stringify(failures));return}
+  const [w,h,dark]=cases.shift();frame.width=w;frame.height=h;frame.src='/fixture?width='+w+(dark?'&dark':'');
+ };
+ window.done();
+}
+const cases=[[1440,900],[1024,760,true],[768,800],[390,780,true],[320,568],[568,320]];
+const wrapper='<!doctype html><title>Running</title><style>*{margin:0;border:0}body{overflow:hidden}</style><iframe></iframe><script>('+trial.toString()+')('+JSON.stringify(cases)+')</script>';
+const server=http.createServer((req,res)=>{
+ res.setHeader('Content-Type','text/html;charset=utf-8');
+ res.setHeader('Content-Security-Policy',"default-src 'none'; frame-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:");
+ if(req.url==='/')return res.end(wrapper);
+ if(!req.url.startsWith('/fixture?'))return res.end();
+ const probe='('+checkEditor.toString()+')('+req.url.includes('&dark')+').then(parent.done,e=>parent.done([String(e),e.stack]))';
+ res.end(source.replace(anchor,()=>anchor+'\n'+probe));
+});
+server.listen(0,'127.0.0.1',()=>{
+ const profile=fs.mkdtempSync(path.join(os.tmpdir(),'atlas-admin-'));
+ const browser=spawn(require('./browser-path.cjs'),['--headless=new','--disable-background-networking','--disable-gpu','--no-first-run','--no-default-browser-check','--user-data-dir='+profile,'--virtual-time-budget=22000','--dump-dom','http://127.0.0.1:'+server.address().port+'/'],{windowsHide:true,stdio:['ignore','pipe','pipe']});
+ let out='',err='';browser.stdout.on('data',b=>out+=b);browser.stderr.on('data',b=>err+=b);
+ const timer=setTimeout(()=>browser.kill(),60000);
+ browser.on('close',()=>{
+  clearTimeout(timer);server.close();fs.rmSync(profile,{recursive:true,force:true,maxRetries:4,retryDelay:140});
+  const encoded=out.match(/<title>TEST_([^<]+)<\/title>/)?.[1];
+  const failures=encoded?JSON.parse(decodeURIComponent(encoded)):['Browser did not finish',err.slice(-200)];
+  console.log(failures.length?failures:'PASS');if(failures.length)process.exitCode=1;
+ });
+});
