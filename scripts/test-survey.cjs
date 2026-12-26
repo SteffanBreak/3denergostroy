@@ -52,6 +52,20 @@ async function runSurvey(role,shot){
  check(survey().textContent.includes('Тестовый сотрудник')&&survey().textContent.includes('SW-TEST')&&survey().textContent.includes('TEST-008'),'desk information');
  if(role==='viewer'){
   check(!field('by')&&!save()&&!by('checked')&&!survey().querySelector('.survey-begin')&&!editing,'viewer can write');
+  const fresh=snapshotLayout(committed.rev+1);
+  fresh.profiles[aid].employee='Обновлённое место';
+  fresh.profiles[aid].survey={status:'checked',date:surveyToday(),by:'ИТ А',note:'Уточнено'};
+  pendingLayout=fresh;acceptPending();
+  check(survey().textContent.includes('Обновлённое место')&&row(aid).dataset.result==='checked','stale place after live update');
+  const scope=survey().querySelector('.survey-queue select');
+  set(scope,'checked');pick(aid);
+  const updated=structuredClone(fresh);updated.rev++;delete updated.profiles[aid].survey;
+  pendingLayout=updated;acceptPending();
+  check(scope.value==='checked'&&!row(aid)&&!survey().querySelector('.survey-open'),'filtered stale place after live update');
+  set(scope,'');pick(aid);
+  const replacement=structuredClone(updated);replacement.rev++;replacement.profiles[aid].uid='replacement';
+  pendingLayout=replacement;acceptPending();
+  check(!survey().querySelector('[aria-current=true]')&&!survey().querySelector('.survey-open'),'new place with reused ID opened silently');
   return;
  }
  survey().querySelector('.survey-begin').click();
@@ -88,6 +102,8 @@ async function runSurvey(role,shot){
  const first=save();first.click();first.click();await parent.saved();await flush();
  check(parent.attempts===1&&editing&&dirty&&field('note').value.includes('маркировку')&&by('issue').checked,'failed save lost draft');
  check(survey().textContent.includes('TEST-CONFLICT'),'missing failure reason');
+ survey().requestClose();await flush();check(!survey()&&editing&&dirty,'Esc discarded an unsaved survey');
+ openRoomSurvey(room,aid);check(field('note').value.includes('маркировку')&&by('issue').checked,'conflict draft lost on Esc');
  save().click();await parent.saved();await flush();
  check(editing&&!dirty&&survey()&&!by('issue').checked&&field('by').value==='ИТ · Тест','advance without losing inspector');
  const record=committed.profiles[aid].survey;
@@ -118,7 +134,10 @@ async function runSurvey(role,shot){
  check(resultFilter.value==='issue'&&row(aid)&&!row(bid),'filter lost on card return');
  by('checked').click();shortcut(field('note'));await parent.saved();await flush();
  check(resultFilter.value==='issue'&&row(standId)?.getAttribute('aria-current')==='true'&&!row(aid),'advance in filtered queue');
- set(resultFilter,'');pick(aid);
+ by('checked').click();save().click();await parent.saved();await flush();
+ check(!editing&&resultFilter.value==='issue'&&!survey().querySelector('[data-place],.survey-open')&&survey().textContent.includes('Конец списка'),'last filtered item reset selection');
+ set(resultFilter,'');pick(standId);survey().querySelector('.survey-begin').click();by('issue').click();
+ pick(aid);
  const last=Array.from(survey().querySelectorAll('[data-place]')).at(-1).dataset.place;
  pick(last);save().click();await parent.saved();await flush();
  check(!editing&&survey()&&!save()&&survey().textContent.includes('Конец списка'),'round completion');
@@ -128,6 +147,46 @@ async function runSurvey(role,shot){
  check(!survey().querySelector('[data-place]')&&survey().textContent.includes('пока нет'),'empty room');
  const layout=JSON.parse(JSON.stringify(snapshotLayout(10)));applyLayout(layout);
  check(siteById.get(pid).survey.status==='checked'&&siteById.get(standId).profile.survey.status==='issue','printer and stand round trip');
+ if(innerWidth!==1100)return;
+ survey().close();startEditing();
+ // Make room for a second desk through the normal placement algorithm.
+ const sparse=snapshotLayout(committed.rev);
+ sparse.removed=[...originalSeats.keys()].filter(id=>id!==aid);sparse.rows=[];sparse.printers=[];
+ applyLayout(sparse);editLevel='full';choose(siteById.get(aid));
+ const source=selectedObject();
+ check(surveyStatus(source)==='checked','source missing survey before copy');
+ text(get('.inspector'),'Копировать стол и комплект').click();
+ const copy=selectedObject();
+ check(copy&&copy.id!==aid&&copy.profile.uid&&copy.profile.devices.length===source.profile.devices.length,'desk was not duplicated');
+ check(!copy.profile.survey&&!copy.profile.employee&&surveyStatus(copy)==='pending','copy inherited survey or employee');
+ copy.profile.survey=structuredClone(source.profile.survey);
+ const position=[copy.x,copy.y];
+ for(const [x,y] of [[.06,0],[0,.06],[-.06,0],[0,-.06]]){
+  moveDesk(copy,copy.x+x,copy.y+y);
+  if(copy.x!==position[0]||copy.y!==position[1])break;
+ }
+ check((copy.x!==position[0]||copy.y!==position[1])&&surveyStatus(copy)==='checked','moving the same desk lost its survey');
+ deleteSelectedObject();choose(siteById.get(where));get('[data-edit=empty]').click();
+ const emptyDesk=selectedObject();
+ check(emptyDesk.id===copy.id&&emptyDesk.profile.uid!==copy.profile.uid&&!emptyDesk.profile.survey,'reused ID inherited survey');
+ moveEmployee(source);
+ const move=get('.employee-move[open]'),dest=[...move.querySelectorAll('select')].at(-1);
+ set(dest,emptyDesk.id);for(const box of move.querySelectorAll('[type=checkbox]'))box.checked=false;
+ text(move,'Перенести сотрудника').click();accept.click();
+ check(emptyDesk.profile.employee&&surveyStatus(emptyDesk)==='pending'&&surveyStatus(source)==='checked','survey followed employee');
+ openRoomSurvey(room,emptyDesk.id);set(field('by'),'ИТ Б');by('issue').click();
+ set(field('note'),'Проверить розетку');set(field('date'),'2099-12-31');
+ pick(aid);pick(emptyDesk.id);
+ check(by('issue').checked&&field('note').value==='Проверить розетку'&&field('date').value==='2099-12-31','invalid draft lost during row change');
+ survey().requestClose();await flush();
+ check(editing&&!survey(),'Esc did not leave the map draft open');
+ openRoomSurvey(room,emptyDesk.id);
+ check(by('issue').checked&&field('date').value==='2099-12-31','invalid draft lost on Esc');
+ const attempts=parent.attempts;shortcut(field('note'));await flush();
+ check(parent.attempts===attempts,'Ctrl+S committed a future date');
+ pick(aid);save().click();await parent.saved();await flush();
+ pick(emptyDesk.id);if(!editing)survey().querySelector('.survey-begin').click();
+ check(by('issue').checked&&field('note').value==='Проверить розетку'&&field('date').value==='2099-12-31','save of another place erased invalid input');
 }
 function trial(cases){
  const frame=document.querySelector('iframe');
@@ -152,7 +211,7 @@ function trial(cases){
  };
  window.done();
 }
-const cases=capture?[['admin',...sizes[mode]]]:[['admin',1100,760],['admin',390,780],['admin',320,600],['viewer',768,800],['local',1100,760]];
+const cases=capture?[['admin',...sizes[mode]]]:[['viewer',768,800],['admin',1100,760],['admin',390,780],['admin',320,600],['local',1100,760]];
 const wrapper='<!doctype html><title>Running</title><style>*{margin:0;border:0}body{overflow:hidden}</style><iframe></iframe><script>('+trial.toString()+')('+JSON.stringify(cases)+')</script>';
 const server=http.createServer((req,res)=>{
  const role=req.url.slice(1).split('?')[0];

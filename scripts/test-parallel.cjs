@@ -1,13 +1,13 @@
 /**
- * Проверка переездов в 3denergostroy
+ * Проверка переездов и обходов в 3denergostroy
  *
  * node scripts/test-parallel.cjs /путь/к/3denergostroy
  * Из корня репозитория аргумент можно опустить. Проверено с Node 22 и Chrome.
  * Для другого расположения Chrome / Chromium задайте переменную ATLAS_BROWSER.
  *
- * Четыре проверки. В каждом S сохраняет тестовый набор через интерфейс.
- * A и B готовят переезды до первого сохранения. Затем A и B по очереди
- * сохраняют, а чистый профиль C заново загружает карту. Все имена условные.
+ * В каждой проверке S сохраняет тестовый набор через интерфейс.
+ * A и B готовят переезды или обход. При обходе оба запроса записи идут
+ * с одной версии. Чистый профиль C заново загружает карту. Все имена условные.
  * Используются обработчики карты и код сайта с диска, без правок в репозитории.
  * Вместо облака здесь локальное хранилище в памяти и сервер на 127.0.0.1.
  * Учётные записи, ключи и сторонние модули не нужны. Проверка не заменяет
@@ -26,7 +26,7 @@ const zlib = require('node:zlib');
 const assert = require('node:assert/strict');
 const usage='node scripts/test-parallel.cjs [путь к локальной папке 3denergostroy]';
 if (process.argv.includes('--help')) {
-  console.log(usage+'\nПроверяет переезды в двух профилях Chrome без доступа к рабочей базе.');
+  console.log(usage+'\nПроверяет параллельные переезды и обходы в Chrome без доступа к рабочей базе.');
   process.exit(0);
 }
 const repo = path.resolve(process.argv[2] || '.');
@@ -99,6 +99,42 @@ function simulate(client,scenario) {
       hard(!editing&&committed.rev===4,'Сбой штатного сохранения начальных данных');
       send({done:summary()});return;
     }
+    if(scenario.startsWith('survey-')){
+      const id=client==='A'&&scenario==='survey-different'?'513-02':'513-01';
+      const result=desk=>siteById.get(desk).profile.survey;
+      if(client==='C'){
+        send({done:{rev:committed.rev,first:result('513-01'),second:result('513-02')}});return;
+      }
+      hard(committed.rev===4,'Участники обхода начали с разных версий');
+      openRoomSurvey(fieldRoom,id);
+      const dlg=el('.room-survey[open]'),get=selector=>dlg.querySelector(selector);
+      get('.survey-begin').click();
+      const input=(node,value)=>{node.value=value;node.dispatchEvent(new Event('input',{bubbles:true}))};
+      const filter=get('.survey-queue select');
+      filter.value='pending';filter.dispatchEvent(new Event('change'));
+      get('[data-place="'+id+'"]').click();
+      input(get('[data-survey=by]'),'ИТ '+client);
+      get('[value='+(client==='A'?'checked':'issue')+'][type=radio]').click();
+      input(get('[data-survey=note]'),'Проверяет '+client);
+      await new Promise(r=>setTimeout(r,25));
+      hard(editing&&dirty,'Нет правки перед сохранением обхода');
+      window.addEventListener('message',guard(async e=>{
+        if(e.source!==parent||e.data?.step!=='save')return;
+        const key=()=>get('[data-survey=note]').dispatchEvent(new KeyboardEvent('keydown',{code:'KeyS',ctrlKey:true,bubbles:true,cancelable:true}));
+        if(client==='A')get('.survey-next').click();else key();
+        key();
+        hard(dlg.hasAttribute('aria-busy'),'Запись из встроенной карты не началась');
+        hard(!dlg.dispatchEvent(new Event('cancel',{cancelable:true})),'Обход можно закрыть во время сохранения');
+        for(let i=0;i<500&&dlg.hasAttribute('aria-busy');i++)await new Promise(r=>setTimeout(r,30));
+        hard(!root.inert&&!dlg.hasAttribute('aria-busy')&&dlg.open,'Обход не вернулся из сохранения');
+        send({done:{rev:committed.rev,editing,dirty,scope:filter.value,
+          place:get('[aria-current=true]')?.dataset.place,
+          by:get('[data-survey=by]')?.value,note:get('[data-survey=note]')?.value,
+          choice:get('input[name=survey-status]:checked')?.value,
+          message:get('.survey-message').textContent,target:result(id)}});
+      }));
+      send({ready:{rev:committed.rev}});return;
+    }
     if(client==='C'){send({done:summary()});return}
     hard(committed.rev===4,'У редактора другая базовая версия');
     el('[data-edit=start]').click();
@@ -166,6 +202,8 @@ function localStorageMock(scenario){
   const seed=seedFor(scenario);
   let current=envelope(seed,seed.rev);
   const history = new Map();
+  let arrived,committed;
+  const bArrived=new Promise(resolve=>arrived=resolve),aCommitted=new Promise(resolve=>committed=resolve);
   const mockDB=async(client,p,method,body)=>{
     if(p.endsWith('/layout'))return [200,current];
     if(p.includes('/layout/history/')){
@@ -173,6 +211,12 @@ function localStorageMock(scenario){
     }
     if(p.endsWith('/documents:commit')&&method==='POST'){
       const [archive,save]=JSON.parse(body).writes;
+      // Both clients read revision 4. A wins the atomic write. B receives a stale
+      // precondition, rereads and follows the real host's retry/merge path.
+      const simultaneous=scenario.startsWith('survey-')&&Number(current.fields.rev.integerValue)===4;
+      if(simultaneous&&client==='A')await bArrived;
+      if(simultaneous&&client==='B'){arrived();await aCommitted}
+      if(simultaneous&&save.currentDocument.updateTime!==current.updateTime)return [409,{}];
       const rev=Number(current.fields.rev.integerValue);
       assert.equal(archive.update.name,prefix+'/history/'+rev);
       assert.equal(save.update.name,prefix);
@@ -183,6 +227,7 @@ function localStorageMock(scenario){
       assert(!history.has(String(rev)));
       history.set(String(rev),{...archive.update,fields:{...archive.update.fields,savedAt:{timestampValue:current.updateTime}}});
       current=envelope(JSON.parse(save.update.fields.json.stringValue),rev+1);
+      if(simultaneous&&client==='A')committed();
       return [200,{}];
     }
     return [404,{}];
@@ -191,6 +236,7 @@ function localStorageMock(scenario){
 }
 async function runScenario(scenario,db=localStorageMock(scenario)){
   const withEquipment=scenario==='independent'||scenario==='same';
+  const survey=scenario.startsWith('survey-');
   const work=fs.mkdtempSync(path.join(os.tmpdir(),'atlas-pair-'));
   const procs=[],exits=[],ready={},reports={};
   let finish,fail,stopping=false;
@@ -230,13 +276,13 @@ async function runScenario(scenario,db=localStorageMock(scenario)){
         if(report.ready){
           ready[id]=res;
           assert.equal(report.ready.rev,4);
-          if(ready.A&&ready.B)ready.A.end('save');
+          if(ready.A&&ready.B){ready.A.end('save');if(survey)ready.B.end('save')}
         }else{
           reports[id]=report.done;
           res.end('ok');
           if(id==='S'){launch('A');launch('B')}
-          if(id==='A'){assert.equal(report.done.rev,5);ready.B.end('save')}
-          if(id==='B')launch('C');
+          if(id==='A'){assert.equal(report.done.rev,5);if(!survey)ready.B.end('save')}
+          if((id==='A'||id==='B')&&reports.A&&reports.B)launch('C');
           if(id==='C')finish(reports);
         }
         return;
@@ -253,6 +299,36 @@ async function runScenario(scenario,db=localStorageMock(scenario)){
     server.on('error',fail);
     server.listen(0,'127.0.0.1',()=>launch('S'));
     const r=await end;
+    if(survey){
+      assert.equal(r.A.rev,5);
+      assert.equal(r.A.dirty,false);
+      const same=scenario==='survey-same',a=same?r.C.first:r.C.second;
+      assert.equal(a?.by,'ИТ A');
+      assert.equal(a.status,'checked');
+      assert.equal(a.note,'Проверяет A');
+      assert.equal(r.B.scope,'pending');
+      assert.equal(r.B.editing,true);
+      if(same){
+        assert.equal(r.C.rev,5,'Второй оператор перезаписал результат первого');
+        assert.equal(r.B.dirty,true);
+        assert.match(r.B.message,/Конфликт/);
+        assert.equal(r.B.by,'ИТ B');
+        assert.equal(r.B.note,'Проверяет B');
+        assert.equal(r.B.target.note,r.B.note);
+        assert.equal(r.B.choice,'issue');
+        assert.equal(r.B.place,'513-01','При конфликте исходное место исчезло из очереди');
+      }else{
+        assert.equal(r.C.rev,6);
+        assert.equal(r.C.first?.by,'ИТ B');
+        assert.equal(r.C.first.status,'issue');
+        assert.equal(r.C.first.note,'Проверяет B');
+        assert.equal(r.B.dirty,false);
+        assert.equal(r.B.place,'513-03','Следующей должна быть непроверенная строка из объединённой версии');
+        assert.equal(r.B.choice,'pending');
+      }
+      console.log(same?'  ОК — правка коллеги сохранена, второму оставлена его форма':'  ОК — оба результата на карте, очередь обновлена');
+      return r;
+    }
     assert.deepEqual(r.A.person1,['513-02'],'Первый редактор не перенёс сотрудника');
     assert.deepEqual(r.A.monitor1,[withEquipment?'513-02':'513-01'],'Неожиданное место монитора после первого сохранения');
     const independent=scenario==='independent';
@@ -291,7 +367,9 @@ async function main(){
     ['independent','Разные сотрудники с мониторами переезжают с двух разных мест'],
     ['same','Два администратора переносят одного сотрудника и его монитор на разные места'],
     ['person','Два администратора переносят одного сотрудника без техники на разные места'],
-    ['no-code','Тот же конфликт без техники и без табельного номера']
+    ['no-code','Тот же конфликт без техники и без табельного номера'],
+    ['survey-different','Обход одного кабинета одновременно на разных местах'],
+    ['survey-same','Обход одного места одновременно с разными результатами']
   ];
   for(const [key,name] of tests){
     console.log('\n'+name);
