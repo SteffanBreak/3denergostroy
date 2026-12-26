@@ -9,7 +9,7 @@ require('./browser-probe.cjs')(function discovery(){
  const narrow=value=>{filter.value=value;filter.dispatchEvent(new Event('input'));return [...rooms.querySelectorAll('button')]};
  const initial=JSON.stringify(snapshotLayout(1));
  changeFloor(4);
- query.focus();
+ query.focus();query.click();
  check(!suggestions.hidden&&suggestions.querySelectorAll('[role=option]').length>=3,'Empty search offers actions');
  const key=key=>query.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
  key('Enter');check(!suggestions.hidden&&!state.selection,'Empty Enter must not select a destination');
@@ -21,6 +21,7 @@ require('./browser-probe.cjs')(function discovery(){
  for(const word of ['принтеры','МФУ','принтер']){
   const found=search(word);
   check(printers>0&&found.length===printers,'Printer destinations for '+word+' ('+found.length+' of '+printers+')');
+  if(word==='МФУ')check(found[0]?.textContent.includes('МФУ'),'Named MFP must precede generic printers');
  }
  const fifth=search('принтеры на 5 этаже');
  check(fifth.length&&fifth.length<printers&&fifth.every(b=>b.textContent.includes('5 этаж')),'Printers on requested floor');
@@ -49,5 +50,10 @@ require('./browser-probe.cjs')(function discovery(){
  clearSearch.click();
  check(suggestions.hidden&&query.value==='','Clear hides list');
  check(JSON.stringify(snapshotLayout(1))===initial,'Search mutated the layout');
+ // Added stands share the printer collection with freestanding devices.
+ const stand=addSite({id:'printer-4-1',kind:'printer',floor:4,x:0,y:0,stand:true,profile:standProfile()});
+ check(search('принтеры').length===printers,'Empty stand listed as a printer');
+ stand.profile.devices.push(device('printer',1),device('printer',2));
+ check(search('принтеры').length===printers+2,'Each device on a stand needs a destination');
  return {errors,rooms:roomSites.length,wc,printers};
 });

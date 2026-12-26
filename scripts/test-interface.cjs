@@ -69,6 +69,28 @@ async function runInterface(role,shot){
  check(!visible(explore)&&explore.textContent.includes('Бета'),'beta status');
  for(const k of ['people','network','inventory','stock','review'])check(visible(el('[data-command='+k+']')),'missing command '+k);
  if(innerHeight>=750)fits(filter,'room filter');
+ if(innerWidth>=1000&&innerHeight>=750){
+  const rows=[...rooms.querySelectorAll('button')].filter(b=>visible(b)&&box(b).bottom<=box(nav).bottom);
+  for(const row of rows){
+   const label=box(row.querySelector('span'));
+   check(label.top>=box(row).top&&label.bottom<=box(row).bottom,'room description overlaps next row');
+  }
+  check(box(el('[data-command=people] span')).height<25,'shortcut wrapped mid-word');
+  check(rows.length>=5,'fewer than five rooms on a laptop');
+  rooms.lastElementChild.scrollIntoView({block:'end'});
+  fits(filter,'room search after scrolling');fits(navToggle,'floor menu after scrolling');
+  rooms.scrollTop=0;
+ }
+ layerBox.open=true;
+ const roomSwitch=el('.layers input[value=rooms]');
+ if(!roomSwitch.checked)roomSwitch.click();
+ cleanButton.click();roomSwitch.click();roomSwitch.click();
+ check(roomSwitch.checked&&!cleanView,'enabling room labels must exit clean view');
+ el('.layers input[value=people]').click();
+ const resetLayers=el('.reset-layers');
+ check(!!resetLayers,'missing layer reset');resetLayers.click();
+ check(!state.people&&state.rooms&&!state.marks,'layer reset');
+ layerBox.open=false;nav.scrollTop=0;
  details().querySelector('summary').click();
  check(visible(explore)&&visible(versionButton)&&visible(el('[data-command=help]')),'secondary tools lost');
  check(Boolean(el('[data-command=publish]'))===(role!=='viewer'),'role-specific command');
@@ -124,6 +146,7 @@ async function runInterface(role,shot){
  routeToggle.click();await tick();fits(routeToggle,'route close');check(routing,'open route');
  key(routeToggle,'Escape');await tick();check(!routing,'close route');verify();
  key(document.body,'k',{code:'KeyK',metaKey:true});check(document.activeElement===query,'search shortcut');
+ check(!suggestions.hidden&&suggestions.querySelectorAll('[role=option]').length>=3,'empty search on keyboard focus');
  search('кабинет 30');
  const roomsFound=[...suggestions.querySelectorAll('[data-room]')];
  check(roomsFound.length>=5&&roomsFound[0].dataset.room==='301'&&roomsFound[1].dataset.room==='302','natural room order');

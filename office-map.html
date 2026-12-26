@@ -1800,7 +1800,7 @@ let cleanView=false;
 const cleanButton=root.querySelector('.clean-view');
 cleanButton.onclick=()=>{
   cleanView=!cleanView;
-  cleanButton.setAttribute('aria-pressed',String(cleanView));
+  cleanButton.setAttribute('aria-pressed',String(cleanView));updateLayerSummary();
   floorCache=null;
   draw();
 };
@@ -1813,7 +1813,7 @@ for(const c of root.querySelectorAll('.bottom input,.layers input'))c.onchange=(
   const key=c.value==='desks'&&['survey','room'].includes(state.mode)?'rooms':c.value;
   state[key]=key==='quietPorts'?!c.checked:c.checked;
   if(key==='quietPorts'&&c.checked)state.marks=true;
-  if(cleanView&&c.checked&&['marks','quietPorts','connections'].includes(key))cleanButton.click();
+  if(cleanView&&c.checked&&key!=='compare')cleanButton.click();
   const o=siteById.get(state.selection);
   if(o&&((key==='rooms'&&o.kind==='room'&&!state.rooms)||(key==='marks'&&movableOutlet(o)&&!state.marks)))state.selection=state.mode==='room'?fieldRoom.id:null;
   update();save();
@@ -1955,12 +1955,12 @@ function suggestObjects(value){
     const floor=Number(q.match(/[345]/)?.[0]);
     for(const o of [...floorPrinters(),...seats()]){
       if(floor&&floor!==o.floor)continue;
-      if(o.kind==='printer')results.push({o,print:true});
-      else for(const d of o.profile.devices)if(d.type==='printer')results.push({o,d,print:true});
+      if(o.kind==='printer'&&!isStand(o))results.push({o,print:true});
+      else for(const d of o.profile?.devices||[])if(d.type==='printer')results.push({o,d,print:true});
     }
-    const label=({o,d})=>[o.customName,d?.name,o.model,d?.model].filter(Boolean).join(' ');
+    const label=({o,d})=>[customName(o),d?.name,o.model,d?.model].filter(Boolean).join(' ');
     const priority=r=>q.startsWith('мфу')&&!/мфу|mfp/i.test(label(r))?1:0;
-    for(const r of results)r.otherPrinter=!!priority(r);
+    if(results.some(r=>!priority(r)))for(const r of results)r.otherPrinter=!!priority(r);
     results.sort((a,b)=>priority(a)-priority(b)||Number(b.o.floor===state.floor)-Number(a.o.floor===state.floor)||a.o.floor-b.o.floor||
       roomLabel(locationRoom(a.o)).localeCompare(roomLabel(locationRoom(b.o)),'ru',{numeric:true}));
     showResults(results,openResult,q);return;
@@ -5837,7 +5837,7 @@ function update(){
   outletLegend.hidden=!state.floor||!(state.marks||state.connections);
   surveyLegend.hidden=!state.floor||!state.surveyProgress;
   if(!editing&&!selectedObject()){root.classList.remove('folded');reopen.hidden=true}
-  listRooms();editUI();caption();renderInspector();draw();
+  updateLayerSummary();listRooms();editUI();caption();renderInspector();draw();
 }
 function loadPlan(f){
   if(pictures.has(f.n))return;
@@ -5969,7 +5969,12 @@ const section=name=>dom('div',name,'nav-title'),navHead=section('');
 const compact=()=>root.classList.toggle('compact',smallScreen.matches);
 compact();smallScreen.addEventListener('change',compact);
 navHead.append(dom('span','Этаж'),icon(action('',()=>root.classList.toggle('compact')),'menu','Свернуть или развернуть навигацию'));
-const filter=dom('input'),rooms=dom('div',null,'rooms');filter.type='search';filter.placeholder='Номер или название';filter.setAttribute('aria-label','Номер или название помещения');
+const filter=dom('input'),rooms=dom('div',null,'rooms'),roomHeading=section('Помещения');
+const roomCount=dom('span','','room-count'),roomSearch=dom('label',null,'room-filter');
+roomCount.setAttribute('role','status');roomHeading.append(roomCount);
+filter.type='search';filter.placeholder='Номер или отдел';filter.setAttribute('aria-label','Поиск помещений на всех этажах');
+filter.title=filter.getAttribute('aria-label');roomSearch.append(symbol('search'),filter);
+rooms.setAttribute('role','group');rooms.setAttribute('aria-label','Список помещений');
 const outletLegend=dom('div',null,'outlet-legend');
 for(const [symbol,label,color] of [['■','Стена','#14b8a6'],['●','Потолок','#ad83ff'],['◆','Не указано','#899ab0']]){
   const item=dom('span'),key=dom('b',symbol);key.style.color=color;
@@ -5984,7 +5989,7 @@ for(const {mark,label,color} of Object.values(surveyPalette)){
 }
 surveyLegend.append(dom('small','На этаже показано, сколько объектов проверено в каждом кабинете. Приблизьте карту, чтобы увидеть отметки мест.'));
 el('.layers input[value=surveyProgress]').closest('label').after(surveyLegend);
-nav.append(navHead,floorButtons,section('Отображение'),el('.layers'),section('Кабинеты и помещения'),filter,rooms);
+nav.append(navHead,floorButtons,section('Отображение'),el('.layers'),roomHeading,roomSearch,rooms);
 for(const b of nav.querySelectorAll('[data-floor]')){
  const n=Number(b.dataset.floor);icon(b,n?'floor':'building',n?n+' этаж':'Здание целиком',true);
  b.lastChild.textContent=n?String(n):'Все';
@@ -5997,7 +6002,12 @@ function listRooms(){
  if(key===roomListKey)return;
  roomListKey=key;
  rooms.replaceChildren();
- for(const o of roomSites.filter(o=>(filter.value.trim()||!state.floor||o.floor===state.floor)&&matchesRoom(o,filter.value)).sort((a,b)=>a.label.localeCompare(b.label,'ru',{numeric:true}))){
+ const across=!!filter.value.trim()||!state.floor;
+ const items=roomSites.filter(o=>(across||o.floor===state.floor)&&matchesRoom(o,filter.value))
+   .sort((a,b)=>a.floor-b.floor||a.label.localeCompare(b.label,'ru',{numeric:true}));
+ roomCount.textContent=(across?'Все этажи · ':'')+items.length;
+ const target=selectedObject(),here=target?.kind==='room'?target:target&&locationRoom(target);
+ for(const o of items){
   const peers=roomSites.filter(r=>r.floor===o.floor&&r.label===o.label);
   let parent=rooms;
   if(peers.length>1){
@@ -6005,14 +6015,24 @@ function listRooms(){
     parent=rooms.querySelector('[data-pair="'+key+'"]');
     if(!parent){parent=dom('details',null,'room-pair');parent.dataset.pair=key;
       parent.append(dom('summary',(o.label==='323'?'Коридор ':'Кабинет ')+o.label+' · '+peers.length+' зоны'));rooms.append(parent)}
-    parent.open=!!filter.value||peers.some(r=>r.id===state.selection);
+    parent.open=!!filter.value||peers.includes(here);
   }
   const b=icon(action('',()=>{if(smallScreen.matches)compact();showRoomOnMap(o)}),'room',peers.length>1?roomHint(o):roomTitle(o),true);
+  const detail=roomDepartment(o);
+  if(detail){
+    b.lastChild.append(dom('small',detail.replace(/^Отдел кадров, /,'Кадры · ')));b.title+=' · '+detail;b.setAttribute('aria-label',b.title);
+  }
+  if(o===here)b.setAttribute('aria-current','location');
   b.setAttribute('aria-pressed',String(o.id===state.selection));parent.append(b);
  }
- if(!rooms.childElementCount)rooms.append(dom('span','Нет совпадений'));
+ if(!items.length)rooms.append(dom('span','Помещений не найдено'),action('Сбросить поиск',()=>{filter.value='';filter.oninput();filter.focus()}));
+ const active=rooms.querySelector('[aria-current]');
+ if(active&&!filter.value&&rooms.scrollHeight>rooms.clientHeight){
+  const outer=rooms.getBoundingClientRect(),row=active.getBoundingClientRect();
+  if(row.top<outer.top||row.bottom>outer.bottom)rooms.scrollTop+=row.top-outer.top-(outer.height-row.height)/2;
+ }
 }
-filter.oninput=listRooms;
+filter.oninput=()=>{listRooms();rooms.scrollTop=0};
 // Keep one floor selector. On phones the closed drawer lends it to the map.
 const quick=dom('div',null,'quick'),footer=dom('div',null,'map-footer');
 floorButtons.setAttribute('role','group');
@@ -6154,7 +6174,7 @@ function showResults(items,open,q){
    const room=o.kind==='room'?o:locationRoom(o),p=o.profile;
    const title=port?[port.switchName,port.switchPort,port.label].filter(Boolean).join(' · '):
     d?deviceTitle(o,d):pc?.name||(o.kind==='lift'?'Лифт':o.kind==='room'?roomTitle(o):movableOutlet(o)?outletTitle(o):p?.employee||objectTitle(o)||o.label);
-   const details=[o.floor&&o.floor+' этаж',o!==room&&roomLabel(room),room&&roomDepartment(room),
+   const details=[o.floor&&o.floor+' этаж',o!==room&&room&&(row.print?roomTitle(room):roomLabel(room)),room&&roomDepartment(room),
     o.kind==='stock'?'Склад':!['room','lift'].includes(o.kind)&&(movableOutlet(o)?outletTitle(o):objectTitle(o)),row.nearby&&('рядом '+o.nearbyTag+' без значка'),p?.employee,d?.number,d?.asset,d?.ip];
    // Show why a device or port matched, even when its name doesn't contain the query.
    const fields=port?[[port.panel,port.patch].filter(Boolean).join(' '),port.vlan&&'VLAN '+port.vlan]:d?searchValues(d):
@@ -6253,6 +6273,7 @@ for(const type of ['pointerup','pointercancel'])document.addEventListener(type,e
 },true);
 document.addEventListener('pointerdown',e=>{
  if(!spotlight.contains(e.target))suggestions.hidden=true;
+ if(smallScreen.matches&&!root.classList.contains('compact')&&!nav.contains(e.target)&&!e.target.closest?.('dialog'))compact();
  if(!appearancePanel.hidden&&!appearancePanel.contains(e.target)&&!appearanceToggle.contains(e.target))appearanceToggle.click();
 });
 const tip=dom('span',null,'tip');tip.hidden=true;stage.append(tip);
@@ -7964,7 +7985,24 @@ const gridSnap=dom('input');gridSnap.type='checkbox';
 const gridLabel=dom('label');gridLabel.append(gridSnap,'Сетка 10 см');el('.edit-actions').insertBefore(gridLabel,el('.save-actions'));
 const versionButton=action('Версии',versions);
 const layerTitle=floorButtons.nextElementSibling;
-const layerBox=dom('details',null,'atlas-card');layerBox.append(dom('summary','Слои карты'),el('.layers'));layerTitle.replaceWith(layerBox);
+const layerBox=dom('details',null,'atlas-card map-layers'),layerTitleRow=dom('summary');
+const layerCount=dom('small','','layer-count'),layerControls=el('.layers');
+layerTitleRow.append(symbol('floor'),dom('span','Слои карты'),layerCount);
+const resetLayers=action('Сбросить слои',()=>{
+ if(cleanView)cleanButton.click();
+ for(const input of layerControls.querySelectorAll('input')){
+  state[input.value]=input.value==='rooms'||(input.value==='quietPorts'&&editing);
+ }
+ if(movableOutlet(selectedObject()))state.selection=null;
+ update();save();
+},'reset-layers');
+layerControls.append(resetLayers);layerBox.append(layerTitleRow,layerControls);layerTitle.replaceWith(layerBox);
+function updateLayerSummary(){
+ const count=[...layerControls.querySelectorAll('input')].filter(c=>c.checked&&!c.closest('label').hidden).length;
+ layerCount.textContent=!state.floor?'Нужен этаж':cleanView?'Скрыты':count?'Вкл. '+count:'Выкл.';
+ layerCount.title=!state.floor?'Выберите один этаж':cleanView?'В меню «Вид» включён режим «Без надписей»':'Включено слоёв — '+count;
+ resetLayers.disabled=!state.floor;
+}
 function guide(){
  const dlg=toolDialog('Как пользоваться картой');
  const steps=dom('ol',null,'help-steps');
@@ -8895,6 +8933,7 @@ function deviceOverdue(d){
  return !(date>=Date.now()-90*86400000&&date<=Date.now()+86400000);
 }
 Object.assign(paths,{
+ more:'M3 12a1.5 1.5 0 1 1 3 0 1.5 1.5 0 1 1-3 0 M10.5 12a1.5 1.5 0 1 1 3 0 1.5 1.5 0 1 1-3 0 M18 12a1.5 1.5 0 1 1 3 0 1.5 1.5 0 1 1-3 0',
  inventory:'M3 4h18v16H3z M3 9h18 M3 14h18 M10 9v11',
  people:'M15 20v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2 M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0 M16 4a3.5 3.5 0 0 1 0 7 M17 14q5 0 5 6',
  network:'M8 3h8v6H8z M12 9v4 M5 17v-4h14v4 M2 17h6v4H2z M16 17h6v4h-6z',
@@ -8904,22 +8943,33 @@ Object.assign(paths,{
  history:'M3 11a9 9 0 1 1 2 7 M3 5v6h6 M12 7v6l4 2',
  help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M9 9a3 3 0 1 1 5 2c-1 1-2 1-2 3 M12 17v.1'
 });
-function navCommand(key,title,run,parent=nav){
+const shortcuts=dom('div',null,'nav-shortcuts');
+shortcuts.setAttribute('role','group');shortcuts.setAttribute('aria-label','Инструменты');
+layerBox.after(shortcuts);
+function navCommand(key,title,run,parent=shortcuts){
  const b=action('',()=>{if(smallScreen.matches)compact();run()},'nav-command');
- b.dataset.command=key;b.append(symbol(key),dom('span',title));parent.insertBefore(b,parent===nav?layerBox:null);return b;
+ const label={inventory:'Техника',people:'Сотрудники',network:'Порты',review:'Проверка'}[key]||title;
+ b.dataset.command=key;b.title=title;b.setAttribute('aria-label',title);
+ b.append(symbol(key),dom('span',label));parent.append(b);return b;
 }
-nav.insertBefore(section('Инструменты'),layerBox);
 navCommand('inventory','Реестр техники',()=>registry());
 navCommand('people','Сотрудники и места',()=>peopleList());
 navCommand('network','Порты и линии',()=>networkList());
 navCommand('stock','Склад',stockList);
 navCommand('review','Проверка данных',reviewQueue);
 const moreTools=dom('details',null,'atlas-card more-tools'),moreTitle=dom('summary','Ещё');
-moreTitle.append(dom('small','Справка, версии, бета'));moreTools.append(moreTitle);nav.insertBefore(moreTools,layerBox);
+moreTitle.prepend(symbol('more'));moreTitle.title='Справка, версии и бета-функции';moreTools.append(moreTitle);shortcuts.append(moreTools);
+// Keep one expanded section. The results list can then scroll under the search.
+for(const [box,other] of [[layerBox,moreTools],[moreTools,layerBox]]){
+ box.addEventListener('toggle',()=>{if(box.open)other.open=false});
+ box.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&box.open){e.preventDefault();e.stopPropagation();box.open=false;box.querySelector('summary').focus()}
+ });
+}
 navCommand('help','Как пользоваться',guide,moreTools);
 if(!hosted||hosted.role==='admin')navCommand('publish','Справочник сотрудников',staffDialog,moreTools);
 moreTools.append(versionButton,explore);
-versionButton.classList.add('nav-command');versionButton.onclick=()=>{compact();versions()};
+versionButton.prepend(symbol('history'));versionButton.classList.add('nav-command');versionButton.onclick=()=>{compact();versions()};
 const helpButton=icon(action('',guide,'help-button'),'help','Как пользоваться картой');bar.prepend(helpButton);
 const draftState=dom('span','','draft-state');draftState.setAttribute('role','status');el('.save-actions').prepend(draftState);
 el('.status').setAttribute('role','status');
@@ -8946,6 +8996,7 @@ adaptSearch();phoneScreen.addEventListener('change',adaptSearch);
 function syncMenu(){
  const expanded=!root.classList.contains('compact');
  const onMap=phoneScreen.matches&&!expanded;
+ if(!expanded){moreTools.open=false;layerBox.open=false;nav.scrollTop=0}
  if(onMap&&floorButtons.parentElement!==quick)quick.append(floorButtons);
  if(!onMap&&floorButtons.previousElementSibling!==navHead)navHead.after(floorButtons);
  if(onMap&&routing&&quick.parentElement!==stage)stage.append(quick);
@@ -9417,8 +9468,64 @@ toolsStyle.textContent+=`
  & .workarea:has(.route-bar[hidden],.route-toggle[aria-pressed=true]) .nav .explore{display:none}
  & .nav .atlas-card{margin:0;padding:3px 10px}
  & .nav .atlas-card summary{padding:9px 0}
- & .more-tools summary small{margin-left:9px;font-size:.85em;font-weight:400;color:var(--soft)}
- & .more-tools[open] summary small{display:none}
+ & .nav .nav-shortcuts{display:grid;grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr);gap:4px;padding-block:6px;min-width:0;container:shortcuts / inline-size}
+ &.compact .nav .nav-shortcuts,&.compact .nav .room-filter,&.compact .nav .rooms{display:none}
+ & .nav .nav-shortcuts>.nav-command,& .nav .more-tools>summary{
+  display:flex;align-items:center;justify-content:flex-start;gap:7px;min-width:0;min-height:40px;padding:7px;
+  font-size:.94em;font-weight:550;line-height:1.28;overflow-wrap:anywhere;cursor:pointer;
+  border-radius:9px;box-shadow:none;background:color-mix(in srgb,var(--ink) 4%,transparent);border:1px solid transparent;
+ }
+ & .nav .nav-shortcuts>.nav-command:hover,& .nav .more-tools>summary:hover,& .nav .map-layers>summary:hover{background:var(--tint);color:var(--ink)}
+ & .nav .nav-shortcuts>.nav-command svg,& .nav details summary svg{flex:none;color:var(--accent);height:18px;width:18px}
+ & .nav .more-tools{box-sizing:border-box;min-width:0;padding:0;border:0;background:transparent;overflow:visible}
+ & .nav .nav-shortcuts:has(.more-tools[open])>[data-command=review],& .nav .more-tools[open]{grid-column:1/-1}
+ & .nav .more-tools[open]{display:grid;gap:3px}
+ & .nav .more-tools[open]>summary{color:var(--accent);background:var(--tint)}
+ & .nav :is(.more-tools,.map-layers)>summary::-webkit-details-marker{display:none}
+ & .nav :is(.more-tools,.map-layers)>summary:after{
+  content:'';margin-left:auto;margin-right:5px;width:6px;height:6px;flex:none;border-right:1.5px solid;border-bottom:1.5px solid;transform:translateY(-2px) rotate(45deg)
+ }
+ & .nav :is(.more-tools,.map-layers)[open]>summary:after{transform:translateY(2px) rotate(225deg)}
+ @container shortcuts (max-width:16.8em){
+  & .nav .nav-shortcuts>.nav-command,& .nav .more-tools:not([open])>summary{flex-direction:column;justify-content:center;gap:4px;padding:7px 2px}
+  & .nav .more-tools:not([open])>summary:after{display:none}
+ }
+ & .nav .map-layers{color:var(--ink);border:0;background:none;padding:0}
+ & .nav .map-layers>summary{display:flex;align-items:center;gap:8px;cursor:pointer;min-height:42px;border-radius:8px;padding:7px;font-size:1em;font-weight:550}
+ & .nav .map-layers .layer-count{color:var(--soft);font-size:.87em;margin-left:auto;font-weight:450}
+ & .nav .map-layers>summary:after{margin-left:3px}
+ & .nav .map-layers .layers{gap:2px;padding:0 6px 6px}
+ & .nav .map-layers .layers label{cursor:pointer;min-height:34px}
+ & .nav .map-layers .reset-layers{padding:8px 10px;justify-self:stretch;border:1px solid var(--edge);font-size:.94em;color:var(--ink)}
+ & .nav .nav-title .room-count{letter-spacing:normal;font-weight:500;font-size:.95em;text-transform:none;color:var(--soft)}
+ & .nav .room-filter{position:relative;display:flex;flex-direction:row;align-items:center;margin-bottom:2px}
+ & .nav .room-filter svg{position:absolute;z-index:1;left:11px;width:17px;height:17px;pointer-events:none;color:var(--soft)}
+ & .nav .room-filter input[type=search]{box-sizing:border-box;min-height:40px;padding:7px 8px 7px 34px;font-size:1em;min-width:0;max-width:100%}
+ & .nav .rooms{align-content:start;gap:2px;scroll-padding-block:3px;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content}
+ & .nav .rooms button{box-sizing:border-box;min-height:40px;line-height:1.35;padding:7px 8px;gap:9px;font-weight:500}
+ & .nav .rooms button:focus-visible{outline-offset:-2px}
+ & .nav .rooms button[aria-current=location]{background:var(--tint)}
+ & .nav .rooms button[aria-pressed=true]:after,& .nav .rooms button[aria-pressed=true] :is(svg,small){color:inherit}
+ & .nav .rooms button:not([aria-pressed=true]) svg{color:var(--soft)}
+ & .nav .rooms button span small{display:block;color:var(--soft);font-weight:400;font-size:.9em;margin-top:2px}
+ & .nav .rooms>span{padding:9px;color:var(--soft);font-size:.94em;text-align:center}
+ @media(min-height:640px){
+  &:not(.compact) .nav:not(:has(.map-layers[open],.more-tools[open])) .rooms{flex:1 1 auto;min-height:76px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+ }
+ @media(max-width:700px){& .nav .room-filter input[type=search]{font-size:16px}}
+ &[data-skin=office]:not(.compact) .nav{padding:12px;gap:4px}
+ &[data-skin=office]:not(.compact) .nav-title:not(:first-child){color:var(--ink);font-size:1em;text-transform:none;letter-spacing:normal;margin-top:2px;padding:12px 5px 6px}
+ &[data-skin=office]:not(.compact) .nav .nav-shortcuts{border-top:1px solid var(--edge);padding-block:11px 5px}
+ &[data-skin=office]:not(.compact) .nav .rooms button{border:1px solid transparent}
+ &[data-skin=office] .nav .rooms button:not([aria-pressed=true]):hover{background:var(--tint)}
+ &[data-skin=office] .nav .map-layers .layers label{font-size:.96em}
+ &[data-skin=office] .nav-title:first-child .icon{border-radius:8px;box-shadow:none;background:transparent}
+ &[data-skin=office] .nav-title:first-child .icon:hover{background:var(--tint)}
+ &[data-skin=office] .nav .nav-shortcuts>.nav-command,&[data-skin=office] .nav .more-tools>summary{background:color-mix(in srgb,var(--base) 65%,var(--paper))}
+ &[data-skin=office] .nav .nav-shortcuts>.nav-command:hover,&[data-skin=office] .nav .more-tools>summary:hover{background:var(--tint);border-color:color-mix(in srgb,var(--accent) 25%,var(--paper))}
+ @media(min-width:1001px){
+  &[data-skin=office]:not(.compact) .nav{flex-basis:clamp(268px,19vw,318px)}
+ }
  & .more-tools .explore{justify-content:center;border:1px solid var(--edge)}
  & .nav .floors,& .quick .floors{gap:3px}
  &:not(.compact) .nav .floors,& .quick .floors{display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;grid-template-columns:none;min-width:0}
