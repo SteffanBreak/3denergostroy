@@ -14,6 +14,7 @@ try {
   Run-Node --check firebase-host/public/layout.mjs
   Run-Node --check private-host/server.mjs
   & "$PSScriptRoot/test-template.ps1"
+  & "$PSScriptRoot/test-publication.ps1"
   Run-Node scripts/test-layout.mjs
   Run-Node scripts/test-plan.cjs
   Run-Node scripts/test-geometry.cjs

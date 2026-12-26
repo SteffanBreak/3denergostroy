@@ -87,7 +87,16 @@ if(process.argv.includes('--emulator')){
  await call(path,null,null,403);await call(path,'stranger',null,403);
  await call('/atlasUsers/personal','owner',{fields:{role:{stringValue:'admin'}}});
  await call(path,'personal');
- await call('/atlas/model','personal',{fields:{gzip:{bytesValue:'YQ=='}}},403);
+ // Exercise rejected writes on disposable data, never during a production release.
+ const template={fields:{gzip:{bytesValue:'YQ=='}}};
+ await call('/atlas/model',admin,template);
+ for(const uid of [viewer,'personal',null]){
+  await call('/atlas/model',uid,{fields:{gzip:{bytesValue:'Yg=='}}},403);
+ }
+ assert.deepEqual((await call('/atlas/model',viewer)).fields,template.fields);
+ await call(path,viewer,{fields:encoded(mine)},403);
+ assert.deepEqual(unpack(await call(path,viewer)),base);
+ await call(path+'/history/1',viewer,null,403);
  await call('/atlasUsers/stranger','stranger',{fields:{role:{stringValue:'admin'}}},403);
  await call(path,admin,{fields:encoded(mine)},403);
  const batch={writes:writes(old.name,old,mine,admin)};

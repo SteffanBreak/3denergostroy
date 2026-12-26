@@ -78,6 +78,7 @@ try {
     $gz=[IO.Compression.GZipStream]::new($ms,[IO.Compression.CompressionMode]::Decompress)
     try { $oldHtml=[IO.StreamReader]::new($gz).ReadToEnd() } finally { $gz.Dispose();$ms.Dispose() }
     if ($oldHtml -match 'id="office-directory-data"[^>]*>\s*[^<\s]') { throw 'В модели есть каталог AD. Сначала согласуйте его перенос.' }
+    if ($oldHtml -match '<script\b[^>]*\bid\s*=\s*["''](office-layout-seed|atlas-host-state)["'']') { throw 'Модель содержит встроенную расстановку или сеанс. Проверьте резервную копию перед обновлением.' }
   }
   $rules = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'firestore.template.rules')).Replace('__ADMIN_UID__',$admin.localId).Replace('__VIEWER_UID__',$viewer.localId)
   [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'firestore.rules'),$rules)
@@ -91,20 +92,16 @@ try {
   $null = Invoke-RestMethod -Method Patch -Uri $modelUri -Headers $adminHeaders -ContentType 'application/json' -Body $model
   $check = Invoke-RestMethod -Uri "$endpoint/model" -Headers $viewerHeaders
   if ($check.fields.gzip.bytesValue -cne [Convert]::ToBase64String($packed)) { throw 'Сервер вернул другую модель.' }
-  # Use the same content so even an unexpected permission cannot corrupt the model.
-  $denied = Invoke-WebRequest -Method Patch -Uri "$endpoint/model" -Headers $viewerHeaders -ContentType 'application/json' -Body $model -SkipHttpErrorCheck
-  if ($denied.StatusCode -ne 403) { throw 'Сервер не отклонил запись зрителя.' }
+  # Never probe write permissions on a live layout. Negative write tests run
+  # against the disposable Firestore project in scripts/test-layout.mjs.
+  $denied = Invoke-WebRequest -Uri "$endpoint/layout/history/1" -Headers $viewerHeaders -SkipHttpErrorCheck
+  if ($denied.StatusCode -ne 403) { throw 'Не удалось подтвердить ограничение доступа к истории.' }
   $current = Invoke-WebRequest -Uri "$endpoint/layout" -Headers $viewerHeaders -SkipHttpErrorCheck
   if ($current.StatusCode -eq 404) {
+    if (!$Initialize) { throw 'Рабочая расстановка исчезла во время обновления. Пустая копия не создана.' }
     $initial = @{fields=@{rev=@{integerValue='1'};json=@{stringValue='{"rev":1,"rows":[]}'}}} | ConvertTo-Json -Depth 5
     $null = Invoke-RestMethod -Method Patch -Uri "$endpoint/layout?currentDocument.exists=false" -Headers $adminHeaders -ContentType 'application/json' -Body $initial
   } elseif ($current.StatusCode -ne 200) { throw 'Не удалось прочитать расстановку.' }
-  $snapshot = Invoke-RestMethod -Uri "$endpoint/layout" -Headers $viewerHeaders
-  $next = $snapshot.fields.json.stringValue | ConvertFrom-Json -AsHashtable
-  $next.rev = [long]$snapshot.fields.rev.integerValue + 1
-  $probe = @{fields=@{rev=@{integerValue=[string]$next.rev};json=@{stringValue=($next | ConvertTo-Json -Compress -Depth 100)}}} | ConvertTo-Json -Depth 5 -Compress
-  $denied = Invoke-WebRequest -Method Patch -Uri "$endpoint/layout?currentDocument.exists=true" -Headers $viewerHeaders -ContentType 'application/json' -Body $probe -SkipHttpErrorCheck
-  if ($denied.StatusCode -ne 403) { throw 'Сервер не отклонил изменение расстановки зрителем.' }
   $publicConfig=@{projectId=$ProjectId;apiKey=$config.apiKey}
   $configPath=Join-Path $PSScriptRoot 'public/project.json'
   if (!$TicketTemplate -and (Test-Path $configPath)) {
