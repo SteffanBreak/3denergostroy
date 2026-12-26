@@ -51,8 +51,36 @@ async function checks(){
   const ink=await drawing(raw);
   const N={n,offsetSymbols:[],blockedLift:0,lines:0,columns:0,doors:0,hidden:0,outside:0,open:0,connected:0,chairs:0,rooms:0,glass:0};
   report.floors.push(N);
-  const solids=geometry.get(n).solids,doors=solids.filter(s=>s.mat===palette.door);
+  const solids=geometry.get(n).solids,doors=solids.filter(s=>s.doorFinish||s.mat===palette.door);
   const tops=scene.faces.filter(face=>face.points.every(p=>p[2]===2.035));
+  // Match the projected leaf and both faces of its walk mesh, including
+  // the inserts. Doors without a photo retain the standard finish.
+  const finishes={
+   3:[[[7],'#d2a471'],[[3,4,8,36,38,39],'#573d32']],
+   5:[[[2,4,5,6,35,37,38],'#bc8044'],[[39],'#464f54'],[[10],'#c2c8c0']]
+  };
+  const inserts={'3-d3':'#acb8ae','5-d39':'#627987','5-d10':'#e3e7df'};
+  N.finishes=0;
+  for(const d of f.visibleDoors){
+   const i=f.arch.doors.indexOf(d),id=n+'-d'+i,a=d[0],tip=openDoorTip(d),mid=at(a,tip,.5);
+   const color=finishes[n]?.find(([ids])=>ids.includes(i))?.[1];
+   const leaf=doors.find(s=>inside(mid,s.corners));
+   check(leaf?.mat[2]===(color||palette.door[2]),'Model door finish '+id);
+   check(tops.some(face=>face.color===(color||'#b38963')&&inside(mid,face.points)),'Walk door finish '+id);
+   if(!color||!leaf)continue;
+   N.finishes++;
+   const draw=polygon,paint=[];
+   polygon=(points,fill)=>paint.push(fill);
+   solid(leaf,{cs:.8,sn:.6,p:(x,y,z)=>[x*.8-y*.6,x*.6+y*.8-z]},0);
+   polygon=draw;
+   const sides=scene.faces.filter(({points:p})=>p[0][2]!==p[2][2]&&p.every(([x,y])=>distanceToSegment(x,y,...a,...tip)<.032));
+   check(paint.includes(color)&&sides.filter(s=>s.color===color).length>=4,'Door sides '+id);
+   const insert=inserts[id];
+   if(!insert)continue;
+   const panes=paint.filter(c=>c===insert).length;
+   check(panes>=(id==='5-d10'?10:id==='3-d3'?2:1)&&sides.filter(s=>s.color===insert).length===panes*2,'Door panels '+id);
+  }
+  check(N.finishes===(finishes[n]||[]).flatMap(([ids])=>ids).length,'Hidden photo door '+n);
   const origin=grid.nearby(liftLobby(f),.5)[0],tree=routeTree(grid.width,grid.free,[origin]);
   const index=p=>grid.index(...p),free=p=>!!grid.free[index(p)];
   function place(x,y,angle=0,third=false){

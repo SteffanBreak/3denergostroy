@@ -3019,8 +3019,10 @@ function prepare(f){
   for(const door of f.visibleDoors){
     const [hinge,,closed]=door,[x,y]=hinge,[u,v]=openDoorTip(door);
     const h=Math.hypot(u-x,v-y)<.73?1.01:1.26;
-    add(x,y,u,v,.052,.025,h,'door');add(x,y,u,v,.056,h+.025,.035,'edge');
-    for(const jamb of doorJambs(door))pier(...jamb,.068,.068,h+.11,'jamb');
+    const finish=doorFinishes.get(door),material=finish?.material;
+    solids.push({...beam(x,y,u,v,.052,.025,h,material||'door'),doorFinish:finish});
+    add(x,y,u,v,.056,h+.025,.035,material||'edge');
+    for(const jamb of doorJambs(door))pier(...jamb,.068,.068,h+.11,material||'jamb');
     add(x,y,...closed,.105,.007,.024,'sill');
   }
   for(const [x,y,u,v,topEnd,bottomStart,dir] of a.stairs){
@@ -3066,6 +3068,36 @@ Object.assign(palette,{
   pane513:['#d1e4e6','#a5c1c9','#b7d2d8'],blind513:['#f1f0e7','#deded2','#e6e6dc'],
   closet513:['#e7e4db','#c2c0b6','#d9d6cc'],socket513:['#2e3230','#171d1b','#222926']
 });
+// Finishes apply only to photographed leaves. Panel counts and tints
+// are illustrative. No new surfaces enter the collision or route model.
+Object.assign(palette,{
+  darkDoor:['#795844','#432e26','#573d32'],lightDoor:['#e9cda6','#ad8055','#d2a471'],
+  glassDoor:['#68757a','#343e44','#464f54'],blindDoor:['#eef1eb','#a3afad','#c2c8c0']
+});
+const doorFinishes=new WeakMap();
+for(const [n,ids,material,panels] of [
+  [3,[7],'lightDoor'],[3,[3],'darkDoor','frosted'],[3,[4,8,36,38,39],'darkDoor'],
+  [5,[2,4,5,6,35,37,38],'oak513'],[5,[39],'glassDoor','smoked'],[5,[10],'blindDoor','blinds']
+])for(const i of ids)doorFinishes.set(floors.get(n).arch.doors[i],{material,panels});
+
+// Tile each long face once, in projected 2D or in world 3D. Adjacent
+// rectangles share edges so glass and frames never fight for depth.
+function doorFace([a,b,,d],panels,frame,emit){
+  const point=(u,v)=>a.map((x,j)=>x+(b[j]-x)*u+(d[j]-x)*v);
+  const tile=(x,y,r,t,color)=>emit([point(x,y),point(r,y),point(r,t),point(x,t)],color);
+  const frosted=panels==='frosted',blinds=panels==='blinds';
+  const w=frosted?.12:.065,h=w/2,count=frosted?4:blinds?24:1;
+  const pane=frosted?'#acb8ae':blinds?'#e3e7df':'#627987';
+  tile(0,0,w,1,frame);tile(1-w,0,1,1,frame);
+  tile(w,0,1-w,h,frame);tile(w,1-h,1-w,1,frame);
+  const step=(1-2*h)/count;
+  for(let i=0;i<count;i++){
+    const y=h+i*step,top=y+step;
+    const edge=i===count-1?top:top-(blinds?.008:.038);
+    tile(w,y,1-w,edge,pane);
+    if(edge<top)tile(w,edge,1-w,top,blinds?'#acb7b6':frame);
+  }
+}
 function lineBox(into,x,y,u,v,w,z,h,material){
   const b=beam(x,y,u,v,w,z,h,material);if(b)into.push(b);
 }
@@ -3539,8 +3571,10 @@ function solid(s,cam,z){
   for(let i=0;i<4;i++){
     const j=(i+1)%4,dx=cs[j][0]-cs[i][0],dy=cs[j][1]-cs[i][1];
     if(dy*cam.sn-dx*cam.cs<=0)continue;
-    if(chair)chairFaces.push({o:owner,points:[low[i],low[j],top[j],top[i]]});
-    polygon([low[i],low[j],top[j],top[i]],Math.abs(dx)>Math.abs(dy)?s.mat[2]:s.mat[1]);
+    const face=[low[i],low[j],top[j],top[i]],color=Math.abs(dx)>Math.abs(dy)?s.mat[2]:s.mat[1];
+    if(chair)chairFaces.push({o:owner,points:face});
+    if(s.doorFinish?.panels&&i%2)doorFace(face,s.doorFinish.panels,color,polygon);
+    else polygon(face,color);
   }
   polygon(top,s.mat[0]);
   if(chair)chairFaces.push({o:owner,points:top});
@@ -3948,17 +3982,22 @@ function walkScene(f){
       faces.push({points:[[...p,base],[...q,base],[...q,top],[...p,top]],color});
     }
   }
-  function box(ring,base,top,color,lid){
-    ring.forEach((p,i)=>side(p,ring[(i+1)%ring.length],base,top,color));
+  function box(ring,base,top,color,lid,panels){
+    ring.forEach((p,i)=>{
+      const q=ring[(i+1)%ring.length];
+      if(panels&&i%2)doorFace([[...p,base],[...q,base],[...q,top],[...p,top]],panels,color,
+        (points,color)=>faces.push({points,color}));
+      else side(p,q,base,top,color);
+    });
     faces.push({points:ring.map(p=>[...p,top]),color:lid});
   }
   // Match the wall thickness used by collision detection. Overlap the
   // ends slightly at joins, retaining the actual opening between jambs.
-  function partition(a,b,width,base,top,color){
+  function partition(a,b,width,base,top,color,panels){
     const len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(!len)return;
     const dx=(b[0]-a[0])*.012/len,dy=(b[1]-a[1])*.012/len;
     const ring=beam(a[0]-dx,a[1]-dy,b[0]+dx,b[1]+dy,width,base,top-base,'wall').corners;
-    box(ring,base,top,color,color);
+    box(ring,base,top,color,color,panels);
     if(base>0)faces.push({points:ring.map(p=>[...p,base]).reverse(),color});
   }
   for(const [x,y,u,v,w,kind] of architecturalSegments(f)){
@@ -3972,9 +4011,11 @@ function walkScene(f){
   }
   for(const [x,y,w,d] of f.arch.columns)box(corners(x,y,0,-w/2,-d/2,w/2,d/2),0,2.85,'#98adbd','#cddbe3');
   for(const door of f.visibleDoors){
-    const [a,,b]=door;partition(a,openDoorTip(door),.045,.02,2.035,'#b38963');
-    partition(a,b,.12,2.12,2.85,'#c3d0db');partition(a,b,.14,2.06,2.12,'#6e543d');
-    for(const [x,y] of doorJambs(door))box(corners(x,y,0,-.035,-.035,.035,.035),0,2.06,'#6e543d','#cfaf89');
+    const [a,,b]=door,finish=doorFinishes.get(door),mat=finish&&palette[finish.material];
+    const frame=mat?.[1]||'#6e543d';
+    partition(a,openDoorTip(door),.045,.02,2.035,mat?.[2]||'#b38963',finish?.panels);
+    partition(a,b,.12,2.12,2.85,'#c3d0db');partition(a,b,.14,2.06,2.12,frame);
+    for(const [x,y] of doorJambs(door))box(corners(x,y,0,-.035,-.035,.035,.035),0,2.06,frame,mat?.[0]||'#cfaf89');
   }
   const [x,y,u,v]=f.arch.lift.shaft,[lo,hi]=f.arch.lift.entry,mid=(lo+hi)/2;
   box([[x,y],[u,y],[u,v],[x,v]],0,2.85,'#788fa1','#aabcca');
@@ -4447,10 +4488,9 @@ function createWorld(){
       if(stairAt(scene.floor,(a+u)/2,(b+v)/2))continue;
       for(const z of [0,2.85])quad({points:[[a,b,z],[u,b,z],[u,v,z],[a,v,z]],color:z?'#dce4ec':'#8699a8'},z?2:1);
     }
-    for(const face of scene.faces){
-      const material=({'#9cc9e1':4,'#6e543d':3,'#788fa1':7,'#758b9c':7})[face.color]||0;
-      quad(face,material);
-    }
+    const materials={'#9cc9e1':4,'#6e543d':3,'#788fa1':7,'#758b9c':7};
+    for(const wood of [palette.darkDoor,palette.lightDoor,palette.oak513])for(const color of wood)materials[color]=3;
+    for(const face of scene.faces)quad(face,materials[face.color]||0);
     if(scene.trail){
       for(let d=.12;d<scene.trail.length;d+=.34){
         const [x,y]=positionAlong(scene.trail,d),[u,v]=positionAlong(scene.trail,d+.06);
