@@ -68,6 +68,15 @@ function inspect(){
  set(get('outcome'),'checked');
  set(get('reviewer'),'Служебная отметка');set(get('finding'),'Внутреннее наблюдение');
  check(checks['drawing:'+id]?.status==='checked','result lost when completing the fields in visual order');
+ const date=get('date'),past='2024-02-29';
+ check(date?.type==='date'&&date.value===surveyToday()&&date.max===surveyToday(),'actual inspection date missing');
+ if(date){
+  for(const invalid of ['','2099-01-01']){
+   set(date,invalid);get('next').click();
+   check(get('object').value===id&&document.activeElement===date&&checks['drawing:'+id].status==='pending','invalid inspection date accepted');
+  }
+  set(date,past);
+ }
  set(get('outcome'),'issue');
  finishEditAction();
  check(dirty&&checks['drawing:'+id]?.status==='issue','draft result');
@@ -75,12 +84,17 @@ function inspect(){
  check(get('object').value!==id&&!get('finding').value,'finding leaked to next location');
  set(get('object'),id);
  check(get('finding').value==='Внутреннее наблюдение'&&get('outcome').value==='issue','stored result');
+ check(get('date')?.value===past,'date lost on return to the question');
+ set(get('finding'),'Уточнение с бумажного листа');
+ check(checks['drawing:'+id]?.date===past,'correcting a note replaced the inspection date');
+ set(get('finding'),'Внутреннее наблюдение');
  set(get('outcome'),'checked');finishEditAction();
  dialog().close();undoEdit();
  check(checks['drawing:'+id]?.status==='issue','undo status');
  redoEdit();check(checks['drawing:'+id]?.status==='checked','redo status');
  const saved=snapshotLayout(2);applyLayout(JSON.parse(JSON.stringify(saved)));
- check(checks['drawing:'+id]?.by==='Служебная отметка'&&checks['drawing:'+id].date===surveyToday(),'round trip');
+ check(checks['drawing:'+id]?.by==='Служебная отметка'&&checks['drawing:'+id].date===past,'round trip');
+ check(layoutCopy(saved).checks['drawing:'+id].date===past,'backup lost the inspection date');
  check(before===JSON.stringify(directoryData(staffPlans())),'field notes changed employee publication');
  check(JSON.stringify(saved.ports)===JSON.stringify(base.ports)&&JSON.stringify(saved.outlets)===JSON.stringify(base.outlets),'field notes changed outlets');
  endEdit();start();set(get('floor'),4);set(get('object'),id);

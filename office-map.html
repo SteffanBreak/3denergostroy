@@ -8506,32 +8506,33 @@ function openDrawingCheck(initial=selectedObject(),questionId=''){
   summary();
   const progress=dom('div',null,'finding-progress');progress.append(count,next);
   if(editing&&(!hosted||hosted.role==='admin')){
-   const who=dom('input'),notes=dom('textarea'),outcome=dom('select');
+   const who=dom('input'),date=dom('input'),notes=dom('textarea'),outcome=dom('select');
+   date.dataset.check='date';date.type='date';date.max=surveyToday();date.value=saved.date||date.max;
    who.dataset.check='reviewer';who.maxLength=80;who.value=saved.by||reviewer;
    notes.dataset.check='finding';notes.maxLength=500;notes.rows=2;notes.value=saved.note;
    outcome.dataset.check='outcome';
    for(const [value,text] of Object.entries(labels))outcome.add(new Option(text,value));
    outcome.value=saved.status;
    const line=dom('div',null,'finding-fields');
-   field(line,'Кто проверил',who);field(line,'Результат',outcome);
-   finding.append(line);field(finding,'Что увидели на месте',notes);
+   field(line,'Кто проверил',who);field(line,'Дата проверки',date);
+   finding.append(line);field(finding,'Результат',outcome);field(finding,'Что увидели на месте',notes);
    const help='Запись остаётся в черновике ИТ. Закройте окно и сохраните карту.';
    message.textContent=saved.date?'Запись от '+saved.date+' · только для ИТ':help;
    const change=()=>{
     if(!editing||!dialog.open||object.value!==q.id||kind.value!=='field')return;
     reviewer=who.value;lastDrawingEdit=q.id;
-    const complete=!!(reviewer.trim()&&notes.value.trim());
-    const missing=outcome.value!=='pending'&&!complete;
-    incomplete=missing?(reviewer.trim()?notes:who):null;
-    for(const input of [who,notes])input.setAttribute('aria-invalid',String(missing&&!input.value.trim()));
-    const result={date:surveyToday(),by:reviewer,note:notes.value,status:missing?'pending':outcome.value};
+    const when=readSurvey({date:date.value}).date;
+    const missing=outcome.value!=='pending'&&!(reviewer.trim()&&when&&notes.value.trim());
+    incomplete=missing?(!reviewer.trim()?who:!when?date:notes):null;
+    for(const input of [who,date,notes])input.setAttribute('aria-invalid',String(missing&&(input===date?!when:!input.value.trim())));
+    const result={date:when,by:reviewer,note:notes.value,status:missing?'pending':outcome.value};
     if(!result.by.trim()&&!result.note.trim())delete checks[key];
     else checks[key]=result;
     object.selectedOptions[0].textContent=drawingOption(q);
-    message.textContent=missing?'Для результата укажите проверяющего и наблюдение. Пока оставлено «Не проверено».':help;
+    message.textContent=missing?(!when?'Укажите дату проверки не позднее сегодняшней.':'Для результата укажите проверяющего и наблюдение.')+' Пока оставлено «Не проверено».':help;
     summary();
    };
-   who.oninput=notes.oninput=outcome.oninput=change;
+   who.oninput=date.oninput=notes.oninput=outcome.oninput=change;
   }else{
    const text=[labels[saved.status],saved.by,saved.date,saved.note].filter(Boolean).join(' · ');
    finding.append(dom('p',text));
