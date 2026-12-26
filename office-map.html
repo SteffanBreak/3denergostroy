@@ -2050,7 +2050,7 @@ function suggestObjects(value){
       if(o.kind==='printer'&&!isStand(o))results.push({o,print:true});
       else for(const d of o.profile?.devices||[])if(d.type==='printer')results.push({o,d,print:true});
     }
-    const label=({o,d})=>[customName(o),d?.name,o.model,d?.model].filter(Boolean).join(' ');
+    const label=({o,d})=>(d||o).printerKind||[customName(o),d?.name,o.model,d?.model].filter(Boolean).join(' ');
     const priority=r=>q.startsWith('мфу')&&!/мфу|mfp/i.test(label(r))?1:0;
     if(results.some(r=>!priority(r)))for(const r of results)r.otherPrinter=!!priority(r);
     results.sort((a,b)=>priority(a)-priority(b)||Number(b.o.floor===state.floor)-Number(a.o.floor===state.floor)||a.o.floor-b.o.floor||
@@ -2142,7 +2142,8 @@ function field(parent,text,input){
 }
 function deviceTitle(s,d){
   const peers=s.profile.devices.filter(item=>item.type===d.type),index=peers.indexOf(d)+1;
-  return catalog[d.type].name+(peers.length>1?' '+index:'')+(d.name?' · '+d.name:'');
+  const type=d.type==='printer'&&d.printerKind||catalog[d.type].name;
+  return type+(peers.length>1?' '+index:'')+(d.name?' · '+d.name:'');
 }
 // Plan against a copy, so a failed placement never alters the desk.
 function arrangeEquipment(profile,items){

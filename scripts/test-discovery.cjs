@@ -55,6 +55,17 @@ require('./browser-probe.cjs')(function discovery(){
  check(search('принтеры').length===printers,'Empty stand listed as a printer');
  stand.profile.devices.push(device('printer',1),device('printer',2));
  check(search('принтеры').length===printers+2,'Each device on a stand needs a destination');
+ // The explicit device type overrides a shared stand name in both directions.
+ const [multi,single]=stand.profile.devices;
+ Object.assign(multi,{name:'QA-ONE',printerKind:'МФУ'});
+ Object.assign(single,{name:'QA-TWO',printerKind:'Принтер'});
+ const printerResult=name=>search('МФУ').find(b=>b.textContent.includes(name));
+ const group=b=>b?.closest('[role=group]')?.getAttribute('aria-label');
+ const mfp=printerResult(multi.name);
+ check(group(mfp)==='Принтеры и МФУ'&&mfp.querySelector('span').textContent.startsWith('МФУ'),'MFP type missing from search');
+ stand.customName='Тумба МФУ';
+ const plain=printerResult(single.name);
+ check(group(plain)==='Другие принтеры'&&plain.querySelector('span').textContent.startsWith('Принтер'),'Stand name overrides explicit printer type');
  // Focus the physical object, even when the same detailed scene is already
  // panned away or greatly magnified. Search must not undo a manual orbit.
  const at=id=>siteById.get(id),desk=at('513-03'),jack=at('513-Б1');
