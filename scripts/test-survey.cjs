@@ -23,6 +23,25 @@ async function runSurvey(role,shot){
   }
  };
  const desks=r=>seats().filter(o=>o.room===r.id&&!isStand(o));
+ if(!shot){
+  const openReview=()=>{reviewQueue();text(get('.review-dialog[open]'),'Обход кабинета').click()};
+  for(const n of [5,3]){
+   changeFloor(n);openReview();
+   check(siteById.get(field('room').value)?.floor===n,'survey unexpectedly changed floor '+n);
+   survey().close();
+  }
+  changeFloor(4);openReview();
+  check(!field('room').value&&!survey().querySelector('[data-place]'),'empty floor selected another floor');
+  survey().querySelector('.survey-drawing').click();
+  const drawing=get('dialog.drawing-check[open]');
+  check(drawing?.querySelector('[data-check=object]').value.startsWith('4-'),'wrong drawing on empty floor');
+  drawing.close();
+  changeFloor(5);
+  const target=desks(fieldRoom).at(-1);
+  choose(target);openReview();
+  check(row(target.id)?.getAttribute('aria-current')==='true','lost selected object in survey');
+  survey().close();
+ }
  const room=roomSites.find(r=>desks(r).length>=3&&desks(r).length<=8&&seats().some(o=>isStand(o)&&o.room===r.id))||fieldRoom;
  const [a,b]=desks(room),where=room.id,aid=a.id,bid=b.id;
  a.profile.employee='Тестовый сотрудник';a.profile.extensionNumber='1234';a.profile.computerNumber='ПК-ОБХОД';

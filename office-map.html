@@ -7656,8 +7656,10 @@ function openRoomSurvey(room,chosenId='',reviewer='',initialScope='',returnUid){
   const rooms=roomSites.filter(r=>r.id===id||occupied.has(r))
    .sort((a,b)=>a.floor-b.floor||roomLabel(a).localeCompare(roomLabel(b),'ru',{numeric:true}));
   picker.replaceChildren();
+  const first=rooms.find(r=>!state.floor||r.floor===state.floor);
+  if(!id&&!first&&state.floor)picker.add(new Option(state.floor+' этаж · пока нет мест',''));
   for(const r of rooms)picker.add(new Option(r.floor+' этаж · '+roomLabel(r),r.id));
-  picker.value=id||rooms[0]?.id||'';
+  picker.value=id||first?.id||'';
  }
  fillRooms(current?.id);
  const body=dom('div',null,'survey-body'),aside=dom('div',null,'survey-queue'),list=dom('div',null,'survey-list');
@@ -7693,7 +7695,13 @@ function openRoomSurvey(room,chosenId='',reviewer='',initialScope='',returnUid){
     list.append(b);
    }
   }
-  if(!list.childElementCount)list.append(dom('p',entries.length?'Нет объектов с таким результатом.':'Здесь пока нет рабочих мест или принтеров. Выберите другой кабинет.'));
+  if(!list.childElementCount){
+   list.append(dom('p',entries.length?'Нет объектов с таким результатом.':'Здесь пока нет рабочих мест или принтеров. Выберите другой кабинет.'));
+   const question=!picker.value&&drawingIssues.find(q=>Number(q.id[0])===state.floor);
+   if(question)list.append(action('Проверить этаж по чертежу',()=>{
+    dlg.close();openDrawingCheck(null,question.id);
+   },'survey-drawing'));
+  }
   list.scrollTop=before;
  }
  function showList(){
@@ -7721,7 +7729,7 @@ function openRoomSurvey(room,chosenId='',reviewer='',initialScope='',returnUid){
  function view(o,focus=false){
   active=o;dlg.applyDraft=null;refreshList();detail.replaceChildren();notice.textContent='';
   dlg.classList.toggle('at-place',!!o&&focus);
-  if(!o){detail.append(dom('p','Выберите объект в списке.'));return}
+  if(!o){if(entries.length)detail.append(dom('p','Выберите объект в списке.'));return}
   const info=dom('div',null,'survey-content'),footer=dom('div',null,'survey-footer');
   const heading=dom('div',null,'survey-heading'),title=dom('h4',objectTitle(o));
   title.tabIndex=-1;
@@ -7843,7 +7851,8 @@ function openRoomSurvey(room,chosenId='',reviewer='',initialScope='',returnUid){
  dlg.oncancel=e=>{if(saving)e.preventDefault()};
  picker.onchange=()=>reload();
  filter.onchange=()=>view(entries.find(matches));
- reload(chosenId,!!chosenId,initialScope,returnUid);
+ const initial=chosenId||(!room&&selected&&surveyObjects(current).includes(selected)?selected.id:'');
+ reload(initial,!!initial,initialScope,returnUid);
 }
 // Reference frame numbers only. Images are never stored in the template or in a layout.
 const photoReferences={
