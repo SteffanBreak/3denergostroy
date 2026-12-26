@@ -110,8 +110,21 @@ export function showDirectory(root,input,stamp,options={}){
   const active=list.querySelector('[aria-pressed=true]');
   if(!active||!list.clientHeight)return;
   const row=active.getBoundingClientRect(),bounds=list.getBoundingClientRect();
-  if(row.top<bounds.top||row.bottom>bounds.bottom)list.scrollTop+=row.top-bounds.top-(bounds.height-row.height)/2;
+  if(row.top<bounds.top||row.bottom>bounds.bottom)list.scrollTop+=row.top-bounds.top-Math.max(0,(bounds.height-row.height)/2);
  }
+ // After rotation, keep keyboard focus on the equivalent visible control.
+ function transferFocus({target,relatedTarget}){
+  if(relatedTarget||!target.isConnected||target.getClientRects().length)return;
+  const panel=sidebar.contains(target)?map:sidebar;
+  if(!panel.offsetWidth)return;
+  let next=panel===sidebar?showMap:target===showMap?drawing:info;
+  if(target.closest('.way-map-levels,.way-levels')){
+   const group=panel.querySelector('.way-map-levels,.way-levels');
+   if(group?.offsetWidth)next=[...group.children].find(b=>b.textContent===target.textContent)||next;
+  }
+  next.focus({preventScroll:true});
+ }
+ sidebar.addEventListener('focusout',transferFocus);map.addEventListener('focusout',transferFocus);
  function select(p,focus=false){
   if(selected!==p)feedback=null;
   selected=p;floor=p.f;scale=focus?3:1;center=focus?p.point:null;origin=null;startFloor=null;routing=!focus;
@@ -143,7 +156,7 @@ export function showDirectory(root,input,stamp,options={}){
  ).map(p=>{
   // Category aliases are search terms only. Never change a published title or description.
   const aliases=p.kind==='printer'?'принтеры МФУ':p.kind!=='room'?'':/душев/i.test(p.title)?'душевые':
-   /туалет|санузел/i.test(p.title)?'WC туалеты санузел санузлы':'';
+   /туалет|санузел|зона с кабинами/i.test(p.title)?'WC туалеты санузел санузлы':'';
   return {p,text:norm([p.title,p.room,subtitle(p),aliases].join(' '))};
  });
  let chooseZone=false;
@@ -316,7 +329,14 @@ export function showDirectory(root,input,stamp,options={}){
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.target.matches('.way-pin')&&movePin(e)){e.preventDefault();return}
   const {x,y,width:w,height:h}=drawing.viewBox.baseVal;
-  if(['+','=','-','0'].includes(e.key))zoom(e.key==='0'?0:e.key==='-'?0.5:2);
+  if(['+','=','-','0'].includes(e.key)){
+   // Centre a keyboard zoom on the focused label, not the middle of the floor.
+   if(e.target.matches('.way-pin')){
+    const m=e.target.transform.baseVal.getItem(0).matrix;
+    center=[m.e,m.f];
+   }
+   zoom(e.key==='0'?0:e.key==='-'?0.5:2);
+  }
   else if(scale>1&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){
    center=[x+w/2+w*((e.key==='ArrowRight')-(e.key==='ArrowLeft'))/5,y+h/2+h*((e.key==='ArrowDown')-(e.key==='ArrowUp'))/5];frame();
   }else return;
@@ -335,6 +355,7 @@ export function showDirectory(root,input,stamp,options={}){
   top.append(title);info.replaceChildren(top);
   let path=[];
   if(selected){
+   if(selected.kind!=='room')top.classList.add('way-contact');
    title.append(make('small',subtitle(selected,false)));
    const actions=make('div',null,'way-actions');
    if(selected.phone){const a=make('a','Набрать '+selected.phone);a.href='tel:'+selected.phone;actions.append(a)}
@@ -355,7 +376,8 @@ export function showDirectory(root,input,stamp,options={}){
     from.setAttribute('aria-label','Откуда идти');
     for(const f of floors)from.add(new Option('От лифта '+f.floor+' этажа',f.floor));
     for(const p of all.filter(p=>p.kind==='room'&&p!==selected).sort((a,b)=>a.title.localeCompare(b.title,'ru',{numeric:true}))){
-     from.add(new Option('Из каб. '+p.room+' · '+subtitle(p),p.roomId));
+     const name=browseGroup(p)===0?'Из каб. '+p.room:p.title;
+     from.add(new Option(name+' · '+subtitle(p),p.roomId));
     }
     from.value=origin?.roomId||String(startFloor||dest);
     from.onchange=()=>{
@@ -379,8 +401,12 @@ export function showDirectory(root,input,stamp,options={}){
     }
     const transfer=(n<dest?'Поднимитесь':'Спуститесь')+' на '+dest+' этаж.';
     if(!path.length){
+     // Without a confirmed first leg there is no floor switch. Show the destination.
+     floor=selected.f;
      steps.classList.add('way-warning');
-     steps.textContent='Проход по плану не подтверждён. Уточните путь на месте.';
+     steps.textContent=origin&&selected.path.length&&!origin.path.length
+      ?'Проход от выбранной точки не подтверждён. Выберите другую точку отправления.'
+      :'Проход по плану не подтверждён. Уточните путь на месте.';
     }
     else if(cross&&floor===origin.f)steps.textContent='Дойдите до лифта. '+transfer;
     else{
@@ -407,7 +433,7 @@ export function showDirectory(root,input,stamp,options={}){
   }else{
    const picker=make('div',null,'way-map-levels');
    picker.setAttribute('role','group');picker.setAttribute('aria-label','Этаж схемы');
-   choices(picker,floorOptions,floor,f=>{floor=f;scale=1;center=null;render()});
+   choices(picker,floorOptions,floor,f=>{floor=f;if(limit)limit=f;scale=1;center=null;render()});
    top.append(picker,make('small','Выберите кабинет. Приблизьте схему, чтобы увидеть больше номеров.'));
   }
   drawing.replaceChildren(svg('polygon',{points:floor.outline.join(' '),fill:'#fff',stroke:'#8099b4','stroke-width':.13}),
@@ -466,6 +492,7 @@ export function showDirectory(root,input,stamp,options={}){
    const k=Math.min(w/box.width,h/box.height),placed=[];
    const cx=box.x+box.width/2,cy=box.y+box.height/2;
    const font=Math.min(15,Math.max(11,Math.round(10+k*.2)));
+   const focused=drawing.querySelector('.way-pin:focus');
    let first=null;
    const overlaps=(sx,sy,rw,rh)=>placed.some(b=>Math.abs(sx-b.sx)<rw+b.rw+2&&Math.abs(sy-b.sy)<rh+b.rh+2);
    for(const pin of pins){
@@ -500,6 +527,7 @@ export function showDirectory(root,input,stamp,options={}){
     text.setAttribute('font-size',size);text.setAttribute('y',size*.35);text.setAttribute('x',extra/2);
     if(icon)icon.setAttribute('transform','translate('+(-rw+4)+',-8) scale(.67)');
    }
+   if(focused&&!focused.hasAttribute('tabindex'))drawing.focus({preventScroll:true});
    if(first)(drawing.querySelector('.way-pin[tabindex]:focus')||first).tabIndex=0;
    // Orient one arrow on a visible segment with enough room, clear of labels.
    let longest=20;

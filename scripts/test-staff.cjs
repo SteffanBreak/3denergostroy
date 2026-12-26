@@ -35,6 +35,45 @@ function staff(css){
   check(doc.documentElement.scrollWidth<=w+1&&view.scrollWidth<=w+1,'wide page '+w);
   return {view,doc,q,list,info,search,key,click,from,get,close:()=>frame.remove()};
  }
+ // The public plan may contain only rooms. A hidden category bar must not reserve a row.
+ const bare=staffPlans().map(f=>({...f,places:f.places.filter(p=>p.kind==='room')}));
+ const compact=open(568,320,'',bare);
+ check(compact.get('.way-kinds').hidden&&box(compact.list).height>=120,'unused space below results');
+ const rotate=(button,width,expected)=>{
+  button.focus();
+  compact.doc.defaultView.frameElement.width=width;
+  check(!box(button).width,'old control still visible on rotation');
+  // The synchronous probe ends before the browser dispatches focusout on a hidden element.
+  button.dispatchEvent(new FocusEvent('focusout',{bubbles:true}));
+  check(compact.doc.activeElement===expected,'rotation lost focus on '+(expected.getAttribute('class')||expected.tagName)+' '+width);
+ };
+ const browse=compact.get('.way-show-map');
+ rotate(browse,1024,compact.get('svg'));rotate(compact.get('svg'),568,browse);
+ compact.click(browse);
+ const fifth=by(compact.info,'5 этаж'),filter=by(compact.view,'5 этаж');
+ rotate(fifth,1024,filter);rotate(filter,568,fifth);
+ compact.click(by(compact.info,'← К поиску'));
+ compact.doc.defaultView.frameElement.width=1024;
+ compact.click(compact.search('513'));
+ rotate(compact.q,568,compact.info);
+ compact.close();
+ const large=open(320,660);
+ for(const b of large.view.querySelectorAll('.way-levels button,.way-kinds button'))b.style.fontSize='20px';
+ check([...large.view.querySelectorAll('.way-levels button,.way-kinds button')].every(b=>b.scrollWidth<=b.clientWidth+1),'overlapping filters with larger text');
+ large.close();
+ for(const [w,h,kind] of [[320,568,'printer'],[568,320,'person'],[941,420,'person']]){
+  const data=structuredClone(bare),title='Дежурная служба технической поддержки производственного оборудования филиала';
+  data.find(f=>f.floor===5).places.push({...destination,kind,title,department:'Профессиональный специализированный производственный отдел технического сопровождения',toRoom:true});
+  const app=open(w,h,'',data),{info,get}=app;
+  app.click(app.search('Дежурная'));
+  if(box(app.list).width)check(box(app.list.firstElementChild).top>=box(app.list).top-1,'top of long result clipped '+w);
+  app.from(departure.roomId);
+  check(info.scrollHeight<=info.clientHeight+1&&info.scrollWidth<=info.clientWidth+1&&box(get('svg')).height>=120,'route hides contact or map '+w);
+  get('.way-more').open=true;
+  const full=get('.way-title strong');
+  check(full.textContent===title&&app.doc.defaultView.getComputedStyle(full).webkitLineClamp==='none','expanded title '+w);
+  app.close();
+ }
  for(const [w,h] of [[320,568],[390,844],[568,320],[640,360],[761,390],[768,800],[844,390],[1024,600],[1440,900]]){
   const app=open(w,h),{view,doc,q,list,info,search,key,click,from,get}=app;
   check(box(list).height>=66&&box(list).top+66<=h,'results unreachable '+w);
@@ -77,6 +116,7 @@ function staff(css){
   }
   click(by(view,'Все этажи'));search('WC');
   check(list.textContent.includes('Туалет')&&list.textContent.includes('Санузел')&&!list.textContent.includes('Душевая'),'WC search');
+  check(list.textContent.includes('520')&&list.textContent.includes('521'),'WC zones on floor 5');
   for(const query of ['туалет','санузел','туалеты','санузлы']){
    search(query);
    check(list.textContent.includes('Туалет')&&list.textContent.includes('Санузел')&&!list.textContent.includes('Душевая'),'facility synonym '+query);
@@ -120,6 +160,17 @@ function staff(css){
   check(app.info.textContent.includes(hint),'wrong deep link '+id);
   check(app.doc.activeElement===app.info,'lost keyboard focus after QR login '+id);
   if(id==='3-r24')check(!app.get('polyline')&&!app.info.textContent.includes('МФУ')&&app.info.textContent.includes('не подтверждён'),'unverified corner or wrong printer');
+  app.close();
+ }
+ for(const [to,from,label] of [['3-r24',destination.roomId,'313'],[destination.roomId,'3-r24','513']]){
+  const app=open(390,844,to,bare);
+  app.from(from);
+  check(!app.get('polyline')&&!app.get('.way-legs')&&app.get('.way-warning')&&app.get('.way-tag-target text')?.textContent===label,'lost target on unconfirmed route to '+to);
+  const origins=[...app.get('select').options].filter(o=>o.text.includes('Коридор 323'));
+  check(origins.length===2&&origins[0].text!==origins[1].text,'ambiguous corridor origins');
+  if(to===destination.roomId){
+   app.from(departure.roomId);check(app.get('polyline')&&app.get('.way-legs')&&!app.get('.way-warning'),'cannot recover with another origin');
+  }
   app.close();
  }
  for(const [w,h] of [[390,844],[1024,600]]){
@@ -200,6 +251,9 @@ function staff(css){
   check(toggles().length===1,'keyboard access to plan '+w);
   if(toggles().length){
    const first=toggles()[0];
+   first.focus();key('+');
+   check(doc.activeElement===first&&box(first).width>0&&first.tabIndex===0,'zoom lost focused pin '+w);
+   map.focus();key('0');
    first.focus();key('ArrowRight');
    check(doc.activeElement!==first&&box(doc.activeElement).left>box(first).left,'directional pin focus '+w);
    key('End');
@@ -216,6 +270,8 @@ function staff(css){
   if(w===360){
    click(by(info,'← К поиску'));
    check(doc.activeElement===q&&!view.classList.contains('has-place'),'direct map return');
+   click(by(view,'5 этаж'));click(entry);click(by(info,'3 этаж'));click(by(info,'← К поиску'));
+   check(get('.way-levels [aria-pressed=true]').textContent==='3 этаж'&&list.firstElementChild.textContent.includes('301'),'explicit floor on map disagrees with search');
   }
   click(by(view,'Все этажи'));click(search('1234'));app.from(departure.roomId);
   check(info.scrollHeight<=info.clientHeight+1&&info.scrollWidth<=info.clientWidth+1,'hidden route content '+w);
@@ -253,7 +309,7 @@ function staff(css){
  old.close();
  const ambiguous=structuredClone(plans);
  ambiguous.flatMap(f=>f.places).find(p=>p.roomId==='3-r24').roomId='3-r17';
- for(const bad of [[],[{floor:3}],[...plans,plans[0]],plans.map(f=>({...f,outline:[]})),plans.map(f=>({...f,lift:[null,0]})),ambiguous]){
+ for(const bad of [[],[{floor:3}],[...plans,plans[0]],plans.map(f=>({...f,places:[]})),plans.map(f=>({...f,outline:[]})),plans.map(f=>({...f,lift:[null,0]})),ambiguous]){
   try{
    const failed=open(390,844,'3-r17',bad);
    check(!failed.get('svg')&&failed.view.textContent.includes('ИТ'),'invalid plan not explained');
