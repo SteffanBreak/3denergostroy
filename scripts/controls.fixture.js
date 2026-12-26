@@ -340,6 +340,8 @@ function exerciseDrawing(mode){
    for(const item of [...current().options]){
     pick(item.value);fit();
     check(active().querySelector('[data-check=next]')&&active().querySelector('[data-check=finding]'),'field controls missing');
+    if(mode.endsWith('mobile'))for(const name of ['finding','reviewer','outcome'])
+      check(parseFloat(getComputedStyle(active().querySelector('[data-check="'+name+'"]')).fontSize)>=16,'Small mobile field: '+name);
    }
   }
   if(mode.endsWith('-mobile')){chooseFloor(4);pick('4-green-405')}

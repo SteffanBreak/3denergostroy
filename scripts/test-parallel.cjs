@@ -99,6 +99,55 @@ function simulate(client,scenario) {
       hard(!editing&&committed.rev===4,'Сбой штатного сохранения начальных данных');
       send({done:summary()});return;
     }
+    if(scenario.startsWith('field-')){
+      const first='4-green-405',second='4-green-412';
+      const id=client==='A'&&scenario==='field-different'?first:second;
+      const result=question=>checks['drawing:'+question];
+      if(client==='C'){
+        send({done:{rev:committed.rev,first:result(first),second:result(second)}});return;
+      }
+      hard(committed.rev===4,'Операторы сверки начали с разных версий');
+      el('[data-edit=start]').click();changeFloor(4);
+      const dialog=()=>el('.drawing-check[open]');
+      const get=key=>dialog().querySelector('[data-check="'+key+'"]');
+      const set=(key,value)=>{
+        const input=get(key);input.value=value;
+        for(const type of ['input','change'])input.dispatchEvent(new Event(type,{bubbles:true}));
+      };
+      const open=()=>{reviewQueue();el('.review-dialog[open] .field-review').click()};
+      open();set('object',id);
+      hard(get('object').value===id,'Не открыт вопрос '+id);
+      set('reviewer','ИТ '+client);
+      set('outcome',client==='A'?'checked':'issue');
+      get('next').click();
+      hard(get('object').value===id,'Переход с незаполненным наблюдением');
+      hard(get('finding').getAttribute('aria-invalid')==='true','Пропущено обязательное поле наблюдения');
+      set('finding','Наблюдение '+client);
+      await new Promise(resolve=>setTimeout(resolve,25));
+      hard(editing&&dirty,'Результат не попал в черновик');
+      get('next').click();
+      hard(get('object').value!==id&&!get('finding').value,'Не открылся следующий вопрос');
+      if(client==='B'&&scenario==='field-same'){
+        // A later observation in the same draft must not hide an earlier conflict.
+        set('object','4-green-415');set('outcome','checked');set('finding','Второй ответ B');
+        await new Promise(resolve=>setTimeout(resolve,25));
+      }
+      dialog().querySelector('.atlas-top button').click();
+      window.addEventListener('message',guard(async event=>{
+        if(event.source!==parent||event.data?.step!=='save')return;
+        el('[data-edit=commit]').click();
+        for(let i=0;i<500&&root.inert;i++)await new Promise(r=>setTimeout(r,30));
+        hard(!root.inert,'Сохранение сверки не завершилось');
+        const report={rev:committed.rev,editing,dirty,status:el('.status').textContent};
+        if(editing){
+          open();
+          report.later=result('4-green-415');
+          report.draft={id:get('object').value,by:get('reviewer').value,note:get('finding').value,status:get('outcome').value};
+        }
+        send({done:report});
+      }));
+      send({ready:{rev:committed.rev}});return;
+    }
     if(scenario.startsWith('survey-')){
       const id=client==='A'&&scenario==='survey-different'?'513-02':'513-01';
       const result=desk=>siteById.get(desk).profile.survey;
@@ -198,6 +247,7 @@ function transport(client) {
 const prefix='projects/demo-atlas/databases/(default)/documents/atlas/layout';
 const envelope=(data,rev)=>({name:prefix,updateTime:'2026-01-01T00:00:0'+rev+'Z',fields:{rev:{integerValue:String(rev)},json:{stringValue:JSON.stringify(data)}}});
 // Проверяем условия записи и сохранность архива, имитируя только нужные запросы.
+function simultaneousSave(scenario){return scenario.startsWith('survey-')||scenario.startsWith('field-')}
 function localStorageMock(scenario){
   const seed=seedFor(scenario);
   let current=envelope(seed,seed.rev);
@@ -213,13 +263,13 @@ function localStorageMock(scenario){
       const [archive,save]=JSON.parse(body).writes;
       // Both clients read revision 4. A wins the atomic write. B receives a stale
       // precondition, rereads and follows the real host's retry/merge path.
-      const simultaneous=scenario.startsWith('survey-')&&Number(current.fields.rev.integerValue)===4;
+      const simultaneous=simultaneousSave(scenario)&&Number(current.fields.rev.integerValue)===4;
       if(simultaneous&&client==='A')await bArrived;
       if(simultaneous&&client==='B'){arrived();await aCommitted}
       // The emulator can check the revision rule before the updateTime
       // precondition. Exercise both responses with the same write race.
       if(simultaneous&&save.currentDocument.updateTime!==current.updateTime)
-        return [scenario==='survey-different'?403:409,{}];
+        return [scenario.endsWith('-different')?403:409,{}];
       const rev=Number(current.fields.rev.integerValue);
       assert.equal(archive.update.name,prefix+'/history/'+rev);
       assert.equal(save.update.name,prefix);
@@ -239,7 +289,7 @@ function localStorageMock(scenario){
 }
 async function runScenario(scenario,db=localStorageMock(scenario)){
   const withEquipment=scenario==='independent'||scenario==='same';
-  const survey=scenario.startsWith('survey-');
+  const simultaneous=simultaneousSave(scenario);
   const work=fs.mkdtempSync(path.join(os.tmpdir(),'atlas-pair-'));
   const procs=[],exits=[],ready={},reports={};
   let finish,fail,stopping=false;
@@ -279,12 +329,12 @@ async function runScenario(scenario,db=localStorageMock(scenario)){
         if(report.ready){
           ready[id]=res;
           assert.equal(report.ready.rev,4);
-          if(ready.A&&ready.B){ready.A.end('save');if(survey)ready.B.end('save')}
+          if(ready.A&&ready.B){ready.A.end('save');if(simultaneous)ready.B.end('save')}
         }else{
           reports[id]=report.done;
           res.end('ok');
           if(id==='S'){launch('A');launch('B')}
-          if(id==='A'){assert.equal(report.done.rev,5);if(!survey)ready.B.end('save')}
+          if(id==='A'){assert.equal(report.done.rev,5);if(!simultaneous)ready.B.end('save')}
           if((id==='A'||id==='B')&&reports.A&&reports.B)launch('C');
           if(id==='C')finish(reports);
         }
@@ -302,7 +352,31 @@ async function runScenario(scenario,db=localStorageMock(scenario)){
     server.on('error',fail);
     server.listen(0,'127.0.0.1',()=>launch('S'));
     const r=await end;
-    if(survey){
+    if(scenario.startsWith('field-')){
+      const same=scenario==='field-same',a=same?r.C.second:r.C.first;
+      assert.equal(r.A.rev,5);
+      assert(!r.A.dirty&&!r.A.editing);
+      assert.equal(a?.by,'ИТ A');
+      assert.equal(a.note,'Наблюдение A');
+      assert.equal(a.status,'checked');
+      if(same){
+        assert.equal(r.C.rev,5,'Второй оператор перезаписал ответ первого');
+        assert(r.B.dirty&&r.B.editing);
+        assert.match(r.B.status,/Конфликт/);
+        assert.equal(r.B.later?.note,'Второй ответ B');
+        assert.equal(r.B.later.status,'checked');
+        assert.deepEqual(r.B.draft,{id:'4-green-412',by:'ИТ B',note:'Наблюдение B',status:'issue'});
+      }else{
+        assert.equal(r.C.rev,6);
+        assert(!r.B.dirty&&!r.B.editing);
+        assert.equal(r.C.second?.by,'ИТ B');
+        assert.equal(r.C.second.note,'Наблюдение B');
+        assert.equal(r.C.second.status,'issue');
+      }
+      console.log(same?'  ОК — ответ коллеги сохранён, свой доступен в черновике':'  ОК — оба наблюдения сохранены');
+      return r;
+    }
+    if(scenario.startsWith('survey-')){
       assert.equal(r.A.rev,5);
       assert.equal(r.A.dirty,false);
       const same=scenario==='survey-same',a=same?r.C.first:r.C.second;
@@ -371,6 +445,8 @@ async function main(){
     ['same','Два администратора переносят одного сотрудника и его монитор на разные места'],
     ['person','Два администратора переносят одного сотрудника без техники на разные места'],
     ['no-code','Тот же конфликт без техники и без табельного номера'],
+    ['field-different','Одновременная проверка разных отметок на чертеже'],
+    ['field-same','Одновременная проверка одной отметки на чертеже'],
     ['survey-different','Обход одного кабинета одновременно на разных местах'],
     ['survey-same','Обход одного места одновременно с разными результатами']
   ];

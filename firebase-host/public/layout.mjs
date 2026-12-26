@@ -24,7 +24,9 @@ export function changedObjects(before,after){
   return [...new Set([...a.keys(),...b.keys()])].filter(id=>!same(a.get(id),b.get(id)));
 }
 function conflict(ids){
-  throw Error('Конфликт правок: '+ids.slice(0,6).join(', ')+'. Черновик сохранён в редакторе. Скачайте его в разделе «Версии» перед отменой.');
+  const error=Error('Конфликт правок: '+ids.slice(0,6).join(', ')+'. Черновик сохранён в редакторе. Скачайте его в разделе «Версии» перед отменой.');
+  error.conflicts=ids;
+  throw error;
 }
 const normal=value=>String(value||'').trim().toLowerCase();
 function occupant(item){

@@ -5,7 +5,11 @@ import {call,url,token} from './firestore-fixture.mjs';
 import {encoded,unpack,changedObjects} from '../firebase-host/public/layout.mjs';
 
 const scenario=process.argv[2];
-assert(['survey-different','survey-same'].includes(scenario));
+const expected={
+  'survey-same':['513-01'],'survey-different':['513-01','513-02'],
+  'field-same':['drawing:4-green-412'],'field-different':['drawing:4-green-405','drawing:4-green-412']
+};
+assert(Object.hasOwn(expected,scenario));
 const path='/atlas/layout';
 await call(path,'owner',null,404);
 await call(path,'owner',{fields:encoded(pair.seedFor(scenario))});
@@ -34,5 +38,5 @@ await pair.runScenario(scenario,async(id,part,method,body)=>{
 assert.equal(attempts,2);
 assert.equal(rejected,1);
 const before=unpack(await call(path+'/history/4','C')),after=unpack(await call(path,'C'));
-assert.deepEqual(changedObjects(before,after).sort(),scenario==='survey-same'?['513-01']:['513-01','513-02']);
+assert.deepEqual(changedObjects(before,after).sort(),expected[scenario]);
 console.log('PASS emulator concurrency, '+scenario+', revision '+after.rev);

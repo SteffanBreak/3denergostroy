@@ -283,5 +283,5 @@ window.addEventListener('message',async e=>{
       if(error.name==='TimeoutError')throw Error('Нет ответа сервера. Черновик остался в редакторе.');
       throw error;
     }finally{s.busy=false}
-  }catch(err){port.postMessage({error:err.message})}finally{port.close()}
+  }catch(err){port.postMessage({error:err.message,conflicts:err.conflicts})}finally{port.close()}
 });

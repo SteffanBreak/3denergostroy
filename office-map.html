@@ -2880,7 +2880,11 @@ async function commitLayout(){
         deadline=setTimeout(()=>reject(Error('Нет подтверждения от сервера. Черновик оставлен для повторной попытки.')),75000);
         channel.port1.onmessage=e=>{
           if(e.data?.ok&&validLayout(e.data.layout))resolve(e.data.layout);
-          else reject(Error(e.data?.error||'Не удалось проверить сохранённую расстановку.'));
+          else{
+            const error=Error(e.data?.error||'Не удалось проверить сохранённую расстановку.');
+            if(Array.isArray(e.data?.conflicts))error.conflicts=e.data.conflicts;
+            reject(error);
+          }
         };
         parent.postMessage({type:'atlas-save',layout:next,base:committed.rev,original:originalDraft,acknowledge:true},hosted.origin,[channel.port2]);
       });
@@ -2889,7 +2893,11 @@ async function commitLayout(){
       endEdit();acceptPending();
       status('Сохранена версия '+committed.rev+'. Если изменились открытые сведения или план, обновите справочник сотрудников.');
       return true;
-    }catch(error){trackDraft();status(error.message);return false}
+    }catch(error){
+      const question=error.conflicts?.find(key=>drawingIssues.some(q=>key==='drawing:'+q.id));
+      if(question)lastDrawingEdit=question.slice('drawing:'.length);
+      trackDraft();status(error.message);return false;
+    }
     finally{clearTimeout(slow);clearTimeout(deadline);channel.port1.close();root.inert=false}
   }
   let durable=false;
@@ -8620,6 +8628,7 @@ toolsStyle.textContent+=`
   & .drawing-controls{grid-template-columns:2fr 3fr;gap:6px;margin:8px 0}
   & .drawing-controls label:last-child{grid-column:1/-1}
   & .drawing-actions button,& .drawing-photo button{min-height:44px}
+  & .drawing-finding :is(input,textarea,select),& .drawing-controls select{font-size:max(16px,1em);min-height:44px}
  }
 }
 #office-atlas[data-theme] .review-dialog h4{margin:18px 0 6px}

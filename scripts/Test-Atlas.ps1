@@ -82,4 +82,6 @@ try {
   Run-IsolatedEmulator scripts/test-layout.mjs --emulator
   Run-IsolatedEmulator scripts/test-race.mjs survey-different
   Run-IsolatedEmulator scripts/test-race.mjs survey-same
+  Run-IsolatedEmulator scripts/test-race.mjs field-different
+  Run-IsolatedEmulator scripts/test-race.mjs field-same
 } finally { Pop-Location }
