@@ -722,7 +722,7 @@ for(const [key,i,type,x,y,angle] of fixtureAdjustments){
 const photoZones=new Map(surveyedZones.map(zone=>[zone.key,zone]));
 const roomZones=new Map(surveyedZones.flatMap(zone=>zone.roomIds.map(id=>[id,zone])));
 const photoSeats=new Map(surveyedZones.flatMap(zone=>zone.seats.map(seat=>[seat.id,seat])));
-for(const [id,position] of [['301-Ф91',{x:32.08}],['500-Ф12',{y:3.88}],['509-Ф91',{y:28.48}]]){
+for(const [id,position] of [['301-Ф91',{x:32.08}],['509-Ф91',{y:28.48}]]){
   const item=photoSeats.get(id);
   if(item)Object.assign(item,position);
 }
@@ -842,8 +842,6 @@ function surveyedProfile(s){
   return desk;
 }
 const originalSeats=new Map([...survey.seats.map(s=>[s.id,s]),...photoSeats]);
-const windowDesk=originalSeats.get('513-02');
-if(windowDesk)windowDesk.y=6.39;
 const belongsToSurvey=o=>o===fieldRoom||(o?.kind==='printer'&&o.floor===5&&inside([o.x,o.y],survey.boundary))||o?.kind==='block'||(o?.floor===5&&o.kind==='t'&&inside([o.x,o.y],survey.boundary))||(o?.kind==='seat'&&o.room===fieldRoom.id);
 for(const b of survey.blocks)addSite({...b,kind:'block',floor:5,label:b.id,planRoom:fieldRoom.id});
 const catalog={
