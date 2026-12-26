@@ -196,6 +196,31 @@ async function runInterface(role,shot){
  check(help.closest('dialog').scrollWidth<=help.closest('dialog').clientWidth+1,'help too wide');
  help.closest('dialog').querySelector('.quick-compare').click();
  check(!root.querySelector('dialog[open] .help-steps')&&root.querySelector('.drawing-check[open] [data-check=object]').value===selectedObject().id,'lost selection from help');
+ el('.drawing-check[open]').close();
+ changeFloor(3);
+ if(role==='admin'&&innerWidth<=700){
+  check(!selectedObject(),'expected a clear map');
+  el('[data-edit=start]').click();await tick();
+  check(!visible(el('.inspector')),'empty object list covers the editor');
+  fits(navToggle,'menu in edit mode');fits(reopen,'object list toggle');
+  reopen.click();check(visible(el('.inspector')),'could not reopen empty list');
+  el('.panelhead .jump').click();endEdit();update();
+ }
+ openDrawingCheck(null,'4-green-405');
+ const drawing=el('.drawing-check[open]'),input=k=>drawing.querySelector('[data-check="'+k+'"]');
+ const begin=input('begin');
+ check(!input('finding')&&!!begin===(role!=='viewer'),'start field review with correct permissions');
+ if(!begin)return;
+ begin.scrollIntoView({block:'center'});fits(begin,'enable finding');
+ begin.click();
+ if(role==='local'){
+  check(editLogin.open&&!editing&&!input('finding'),'local login required');
+  editLogin.close();await tick();
+  check(drawing.open&&!editing&&input('object').value==='4-green-405','cancel login preserves context');
+ }else{
+  check(editing&&drawing.open&&input('object').value==='4-green-405'&&input('reviewer')===document.activeElement,'edit finding in context');
+  check(!dirty&&!editUndo.length,'starting field review changed the draft');
+ }
 }
 function trial(cases){
  const frame=document.querySelector('iframe');
@@ -207,7 +232,7 @@ function trial(cases){
  };
  window.done();
 }
-const cases=capture?[['admin',...sizes[mode]]]:[['admin',1440,900],['admin',1024,768],['viewer',768,800],['admin',844,390],['admin',568,320],['admin',390,780],['admin',375,812],['admin',320,568],['local',1280,800]];
+const cases=capture?[['admin',...sizes[mode]]]:[['admin',1440,900],['admin',1024,768],['viewer',768,800],['admin',844,390],['admin',568,320],['admin',390,780],['admin',375,812],['admin',360,740],['admin',320,568],['local',1280,800]];
 
 const wrapper='<!doctype html><title>Running</title><style>*{margin:0;border:0}body{overflow:hidden}</style><iframe></iframe><script>('+trial.toString()+')('+JSON.stringify(cases)+')</script>';
 const server=http.createServer((req,res)=>{

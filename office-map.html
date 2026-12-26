@@ -2857,12 +2857,22 @@ el('[data-edit=start]').onclick=()=>{
   if(hosted){if(hosted.role==='admin')startEditing();return}
   editLogin.showModal();editPassword.focus();
 };
+// Keep the active question and any local reference photo while the normal
+// editor login is on top. Cancelling must leave the dialog read-only.
+function editFromDialog(dialog,resume){
+ if(editing||!dialog.open||hosted&&hosted.role!=='admin')return;
+ const ready=()=>{if(dialog.open&&editing)resume()};
+ if(!hosted)editLogin.addEventListener('close',ready,{once:true});
+ el('[data-edit=start]').click();
+ if(hosted)ready();
+}
 function startEditing(){
   if(deskVisit){const desk=deskVisit.desk;leaveDesk();state.floor=desk.floor;state.selection=desk.id;if((state.mode==='survey'&&zoneFor(desk)?.key!==state.zone)||(state.mode==='room'&&!belongsToSurvey(desk)))state.mode='model'}
   root.classList.remove('folded');reopen.hidden=true;adoptLayout(readLocal());editUndo.length=0;editRedo.length=0;editActionBefore=null;editLevel='basic';el('.edit-level').value=editLevel;editing=true;state.rooms=true;state.marks=true;
   if(!state.floor)changeFloor(5);
   baseline=JSON.stringify(snapshotLayout(committed.rev));
   state.quietPorts=true;state.marks=false;status('');update();updateEditHistoryUI();
+  if(matchMedia('(max-width:700px)').matches&&!selectedObject())foldPanel();
 }
 el('[data-edit=cancel]').onclick=()=>{
   if(!editing)return;
@@ -8037,10 +8047,7 @@ function openRoomSurvey(room,chosenId='',reviewer='',initialScope='',returnUid){
  }
  function start(){
   if(!allowed||editing)return;
-  const resume=()=>{if(dlg.open&&editing)reload(active?.id,dlg.classList.contains('at-place'),filter.value)};
-  if(!hosted)editLogin.addEventListener('close',resume,{once:true});
-  el('[data-edit=start]').click();
-  if(hosted)resume();
+  editFromDialog(dlg,()=>reload(active?.id,dlg.classList.contains('at-place'),filter.value));
  }
  function view(o,focus=false){
   active=o;dlg.applyDraft=null;refreshList();detail.replaceChildren();notice.textContent='';
@@ -8528,7 +8535,15 @@ function openDrawingCheck(initial=selectedObject(),questionId=''){
   }else{
    const text=[labels[saved.status],saved.by,saved.date,saved.note].filter(Boolean).join(' · ');
    finding.append(dom('p',text));
-   message.textContent=hosted&&hosted.role!=='admin'?'Запись доступна редактору.':'Включите редактирование карты, чтобы записать результат.';
+   if(hosted&&hosted.role!=='admin')message.textContent='Запись доступна редактору.';
+   else{
+    const begin=action('Внести результат',()=>editFromDialog(dialog,()=>{
+     fill(q.id,true);
+     finding.querySelector('[data-check=reviewer]')?.focus();
+    }),'primary-action');
+    begin.dataset.check='begin';finding.append(begin);
+    message.textContent='Откроется режим редактирования карты.';
+   }
   }
   finding.append(message,progress);
  }
