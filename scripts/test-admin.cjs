@@ -105,6 +105,56 @@ async function checkEditor(dark){
  startEditing();choose(at(seatId),true);await change(panel.querySelector('[data-record=employee]'),'Другая запись');
  await click(edit('cancel'));await click(accept);
  check(!editing&&at(seatId).profile.employee==='Тестовый сотрудник','discard altered saved layout');
+ // A correction in a single field is one undo step, including native typing undo.
+ startEditing();choose(at(seatId),true);
+ const attr=key=>panel.querySelector('[data-record="'+key+'"]');
+ const identity={employeeCode:'TEST-123',publicTitle:'Тестовая запись',publicPhone:'1234'};
+ for(const [key,value] of Object.entries(identity))await change(attr(key),value);
+ await click(edit('commit'));startEditing();choose(at(seatId),true);
+ const employee=attr('employee'),name=employee.value;
+ const intact=()=>Object.entries(identity).every(([key,value])=>at(seatId).profile[key]===value&&attr(key).value===value);
+ const type=async (value,inputType='insertText')=>{
+  employee.value=value;employee.dispatchEvent(new InputEvent('input',{inputType,bubbles:true}));await tick();
+ };
+ employee.focus();await type(name+'т');await type(name,'historyUndo');
+ check(intact()&&!dirty&&!editUndo.length,'native undo of a typo lost personnel data or left a phantom change');
+ const targetCode='PRE-002';
+ at(destId).profile.employeeCode=targetCode;
+ await click(by(panel,'Переселить сотрудника'));
+ const pickerEmployee=el('dialog.employee-move[open]');
+ await change(pickerEmployee.querySelector('[type=search]'),destId);
+ await click(by(pickerEmployee,'Перенести сотрудника'));
+ check(confirmBox.open&&question.textContent.includes(targetCode)&&accept.textContent==='Обменять','move silently displaced the existing personnel number');
+ if(confirmBox.open)await click(decline);
+ pickerEmployee.close();await tick();
+ check(at(destId).profile.employeeCode===targetCode&&intact(),'cancelled move altered identity');
+ at(destId).profile.employeeCode='';
+ for(const text of ['Н','Но','Новый'])await type(text);
+ check(!at(seatId).profile.employeeCode&&!at(seatId).profile.publicTitle,'new employee inherited the prior identity');
+ // A real click blurs the text field and fires change before the button's click.
+ employee.dispatchEvent(new Event('change',{bubbles:true}));employee.blur();await click(edit('undo'));
+ check(at(seatId).profile.employee===name&&intact()&&!edit('redo').disabled,'undo after blur restored a partial name or lost redo');
+ await click(edit('redo'));
+ check(at(seatId).profile.employee==='Новый'&&!at(seatId).profile.employeeCode,'redo after correction lost the replacement');
+ if(!edit('undo').disabled)await click(edit('undo'));
+ await change(level,'full');await click(el('.seat-tabs').children[1]);
+ const details=panel.querySelector('[data-equipment-card]'),summary=details.querySelector('summary');
+ details.open=true;summary.focus();
+ const press=(target,key)=>target.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+ for(const key of ['Delete','Backspace']){
+  press(summary,key);
+  check(!confirmBox.open,'device keyboard action targeted the whole desk: '+key);
+  if(confirmBox.open)await click(decline);
+ }
+ await change(details.querySelector('[data-record=asset]'),'QA-MODIFIED');
+ await click(edit('undo'));
+ check(at(seatId).profile.devices[0].asset==='TEST-041'&&panel.querySelector('[data-equipment-card]').open,'undo closed the edited device');
+ await click(edit('redo'));
+ check(at(seatId).profile.devices[0].asset==='QA-MODIFIED'&&panel.querySelector('[data-equipment-card]').open,'redo lost the edited device');
+ press(canvas,'Delete');check(confirmBox.open,'map deletion no longer requires confirmation');
+ if(confirmBox.open)await click(decline);
+ check(at(seatId)?.profile.devices[0].uid===uid,'cancelling deletion changed the workstation');
+ await click(edit('cancel'));if(confirmBox.open)await click(accept);
  localStorage.removeItem(layoutKey);
  return failures;
 }

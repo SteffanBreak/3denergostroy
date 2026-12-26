@@ -1496,12 +1496,26 @@ function captureEditState(){
     view:{floor,mode,zone,zoom,angle,elevation,overhead,panX,panY},unit:selectedUnit,tab:{...seatView}};
 }
 function historyKey(snapshot){return JSON.stringify(snapshot.layout)}
-function beginEditAction(){if(editing&&!restoringEditState&&!editActionBefore)editActionBefore=captureEditState()}
+// Preserve every draft update while treating one uninterrupted field edit as one undo step.
+const typingHistory=new WeakMap();
+let editingField=null;
+function beginEditAction(field=null){
+  if(!editing||restoringEditState||editActionBefore)return;
+  editingField=field;editActionBefore=captureEditState();
+}
 function finishEditAction(){
-  const before=editActionBefore;editActionBefore=null;
-  if(!before||!editing||restoringEditState||historyKey(before)===historyKey(captureEditState()))return;
-  editUndo.push(before);if(editUndo.length>HISTORY_LIMIT)editUndo.shift();editRedo.length=0;updateEditHistoryUI();
-  trackDraft();
+  const before=editActionBefore,field=editingField;editActionBefore=editingField=null;
+  if(!before||!editing||restoringEditState)return;
+  const current=historyKey(captureEditState());
+  if(historyKey(before)===current)return;
+  const start=field&&typingHistory.get(field);
+  if(start&&editUndo.at(-1)===start){
+    if(historyKey(start)===current){editUndo.pop();typingHistory.delete(field)}
+  }else{
+    editUndo.push(before);if(editUndo.length>HISTORY_LIMIT)editUndo.shift();
+    if(field)typingHistory.set(field,before);
+  }
+  editRedo.length=0;updateEditHistoryUI();trackDraft();
 }
 function updateEditHistoryUI(){
   const undo=el('[data-edit=undo]'),redo=el('[data-edit=redo]');
@@ -1525,10 +1539,13 @@ function restoreEditState(snapshot){
   }finally{restoringEditState=false}
 }
 function undoEdit(){
+  // A toolbar click may still have a change event queued by the field losing focus.
+  finishEditAction();
   if(!editing||!editUndo.length)return;
   editRedo.push(captureEditState());restoreEditState(editUndo.pop());updateEditHistoryUI();status('Последнее действие отменено.');
 }
 function redoEdit(){
+  finishEditAction();
   if(!editing||!editRedo.length)return;
   editUndo.push(captureEditState());restoreEditState(editRedo.pop());updateEditHistoryUI();status('Действие повторено.');
 }
@@ -2406,7 +2423,13 @@ function moveEmployee(source){
       recordMove(spot,objectTitle(source),objectTitle(destination));
     }
     const lines=[name+' · '+source.id+' → '+destination.id];
+    const partial=!selectedEmployee&&[destination.profile.employeeCode,destination.profile.publicTitle].some(v=>v?.trim());
     if(selectedEmployee)lines.push(selectedEmployee+' · '+destination.id+' → '+source.id);
+    if(partial){
+      const remaining=[destination.profile.employeeCode&&'табельный № '+destination.profile.employeeCode,
+        destination.profile.publicTitle&&'имя для справочника «'+destination.profile.publicTitle+'»'].filter(Boolean).join(' и ');
+      lines.push('На месте '+destination.id+' нет ФИО, но есть '+remaining+'. Эти данные перейдут на '+source.id+'.');
+    }
     lines.push(moving.length?'С собой: '+moving.map(d=>deviceTitle(source,d)).join(', ')+'.':'Вся техника останется на своих местах.');
     if(moving.length)lines.push('На новом месте останутся все устройства ('+destination.profile.devices.length+').');
     if(cables.length)lines.push('Отключатся соединения: '+[...new Set(cables)].join(', ')+'.');
@@ -2428,7 +2451,8 @@ function moveEmployee(source){
     const actionText=previous?name+' и '+previous+' поменялись местами.':
       name+' · '+source.id+' → '+destination.id+'.';
     status(actionText+' Проверьте подключения и справочник перед сохранением.');
-    },{title:selectedEmployee?'Поменять сотрудников местами?':'Переселить сотрудника?',confirm:selectedEmployee?'Обменять':'Переселить'});
+    },{title:partial?'Обменять данные мест?':selectedEmployee?'Поменять сотрудников местами?':'Переселить сотрудника?',
+       confirm:partial||selectedEmployee?'Обменять':'Переселить'});
   },'editor-primary');
   buttons.append(action('Отмена',()=>dialog.close()),submit);
   const body=dom('div',null,'editor-body'),filters=dom('div',null,'editor-locations');
@@ -2456,7 +2480,7 @@ function moveEmployee(source){
     const available=seats().filter(place=>eligible(place)&&(!floor.value||String(place.floor)===floor.value))
       .map(place=>({place,title:[
         place.floor+' этаж',objectTitle(place),siteById.get(place.room)?.label,
-        employee(place),...computers(place)
+        employee(place),place.profile.employeeCode&&'№ '+place.profile.employeeCode,...computers(place)
       ].filter(Boolean).join(' · ')}))
       .filter(({title})=>words.every(word=>normalize(title).includes(word)));
     available.sort((a,b)=>a.place.floor-b.place.floor||a.place.id.localeCompare(b.place.id,'ru',{numeric:true}));
@@ -2508,23 +2532,33 @@ function compactSeat(panel,seat,network){
   move.prepend(symbol('reverse'));move.setAttribute('aria-haspopup','dialog');
   const employee=pcGroup.querySelector('[data-record=employee]');
   move.disabled=!employee.value.trim();
-  let named=portKey(employee.value);
+  let named=portKey(employee.value),displaced=null;
+  const identityKeys=['employeeCode','publicTitle','publicPhone'];
+  const publication=form.querySelector('[data-record=publicTitle]').closest('details');
   const resetNote=dom('small','','wide');resetNote.setAttribute('role','status');resetNote.hidden=true;
   employee.addEventListener('input',()=>{
     const next=portKey(employee.value);
     move.disabled=!next;
-    if(next!==named&&(profile.publicTitle||profile.publicPhone||(named&&profile.employeeCode))){
-      for(const key of ['employeeCode','publicTitle','publicPhone']){
+    // Native undo restores the text but cannot restore dependent fields on its own.
+    if(next===named&&displaced&&identityKeys.every(key=>!profile[key])){
+      for(const key of identityKeys){
+        if(displaced[key]===undefined)delete profile[key];else profile[key]=displaced[key];
+        form.querySelector('[data-record='+key+']').value=displaced[key]||'';
+      }
+      publication.firstChild.textContent='Справочник сотрудников'+(profile.publicTitle?' · включено':'');
+      displaced=null;resetNote.hidden=true;
+    }else if(next!==named&&(profile.publicTitle||profile.publicPhone||(named&&profile.employeeCode))){
+      displaced=Object.fromEntries(identityKeys.map(key=>[key,profile[key]]));
+      for(const key of identityKeys){
         profile[key]='';form.querySelector('[data-record='+key+']').value='';
       }
-      const publication=form.querySelector('[data-record=publicTitle]').closest('details');
       publication.firstChild.textContent='Справочник сотрудников';
       resetNote.hidden=false;
       resetNote.textContent='Имя изменено. Проверьте табельный номер и заново выберите сведения для справочника. Ранее опубликованная запись останется до обновления справочника.';
     }
   });
   // Entering an ID before typing a new name is one edit. Subsequent replacements clear the ID.
-  employee.addEventListener('change',()=>{named=portKey(employee.value)});
+  employee.addEventListener('change',()=>{named=portKey(employee.value);displaced=null});
   pcGroup.append(resetNote);
   pcGroup.append(move);
   if(legacyComputer(seat)){
@@ -6586,7 +6620,9 @@ document.addEventListener('keydown',e=>{
   if(key==='z'){e.preventDefault();e.shiftKey?redoEdit():undoEdit();return}
   if(key==='y'){e.preventDefault();redoEdit();return}
  }
- if(editing&&editLevel==="full"&&!field&&(e.key==='Delete'||e.key==='Backspace')&&!confirmBox.open){
+ if(editing&&editLevel==="full"&&!field&&!confirmBox.open&&!e.defaultPrevented&&!e.repeat&&
+   !e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&(e.key==='Delete'||e.key==='Backspace')&&
+   (e.target===canvas||e.target===document.body||e.target===document)){
   const selected=selectedObject();
   if(selected&&(selected.kind==='seat'||selected.kind==='printer'||selected.kind==='furniture'||movableOutlet(selected))){e.preventDefault();el('[data-edit=delete]').click();return}
  }
@@ -6597,9 +6633,13 @@ for(const type of ['click','input','change'])document.addEventListener(type,e=>{
  if(!editing||restoringEditState||!root.contains(e.target))return;
  if(e.target.closest('[data-edit=undo],[data-edit=redo]'))return;
  if(type==='click'&&!e.target.closest('button,input,select,textarea,[role=button]'))return;
- beginEditAction();
+ const field=type!=='click'&&e.target.type==='text'&&e.target.closest('.inspector')?e.target:null;
+ const equipment=field?.closest('[data-equipment-card]');
+ if(equipment)selectedUnit=Number(equipment.dataset.equipmentCard);
+ beginEditAction(field);
  setTimeout(finishEditAction,0);
 },true);
+document.addEventListener('focusout',e=>typingHistory.delete(e.target),true);
 document.addEventListener('pointerdown',e=>{if(editing&&(e.target===canvas||e.target.closest?.('.device-layout button')))beginEditAction()},true);
 for(const type of ['pointerup','pointercancel'])document.addEventListener(type,e=>{
  if(editing&&(e.target===canvas||e.target.closest?.('.device-layout button')))setTimeout(finishEditAction,0);
