@@ -252,6 +252,18 @@ async function runInterface(role,shot){
    editPassword.dispatchEvent(new KeyboardEvent('keydown',{key:'A',modifierCapsLock:true}));
    check(visible(editLogin.querySelector('.caps-note')),'Caps Lock warning');
    check(editLogin.scrollWidth<=editLogin.clientWidth+1,'login width');
+   // A close event may still be queued when the same dialog is reopened.
+   const previous=editForm.onsubmit(new Event('submit',{cancelable:true}));
+   editLogin.close();el('dialog[open] .quick-add').click();
+   check(editLogin.open&&!editing,'could not reopen guide login');
+   check(editPassword.type==='password'&&!editPassword.value&&!reveal.checked&&capsEdit.hidden,
+    'previous password visible on immediate reopen');
+   check(!loginSubmit.disabled&&!loginSubmit.hasAttribute('aria-busy'),'reopened form busy');
+   editPassword.value='SECOND';
+   editLogin.dispatchEvent(new Event('close'));
+   await previous;
+   check(editLogin.open&&editPassword.value==='SECOND'&&!loginError.textContent&&!editing,
+    'late close or answer changed the reopened form');
    editLogin.close();await tick();
    check(el('dialog[open] .guide-actions')&&!editing,'cancel login should preserve guide');
   }else{

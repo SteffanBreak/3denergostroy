@@ -3142,13 +3142,26 @@ loginError.setAttribute('role','alert');
 field(editForm,'Пароль администратора',editPassword);
 editForm.append(revealLabel,capsEdit,loginError,loginSubmit,action('Отмена',()=>editLogin.close()));
 editLogin.append(editForm);root.append(editLogin);
-editLogin.onclose=()=>{
+// Dialog close events and an old submission can arrive after a new opening.
+let loginRound=null;
+function finishEditLogin(){
+  loginSubmit.disabled=false;loginSubmit.removeAttribute('aria-busy');loginSubmit.textContent='Войти';
+}
+function resetEditLogin(){
+  loginRound=null;finishEditLogin();
   editForm.reset();editPassword.value='';revealEdit.checked=false;revealEdit.onchange();
   capsEdit.hidden=true;loginError.textContent='';editPassword.removeAttribute('aria-invalid');
-};
+}
+function openEditLogin(ready){
+  if(hosted||editing||editLogin.open)return;
+  resetEditLogin();loginRound={ready};
+  editLogin.showModal();editPassword.focus();
+}
+editLogin.onclose=()=>{if(!editLogin.open)resetEditLogin()};
 editForm.onsubmit=async e=>{
   e.preventDefault();
-  if(hosted||!editLogin.open||loginSubmit.disabled)return;
+  if(hosted||!editLogin.open||!loginRound||loginSubmit.disabled)return;
+  const round=loginRound;
   loginError.textContent='';loginSubmit.disabled=true;
   loginSubmit.setAttribute('aria-busy','true');loginSubmit.textContent='Входим…';
   let digest;
@@ -3156,16 +3169,17 @@ editForm.onsubmit=async e=>{
     const bytes=new TextEncoder().encode(editPassword.value);
     digest=await crypto.subtle.digest('SHA-256',bytes);
   }catch{
-    loginError.textContent='Не удалось проверить пароль. Откройте карту через localhost или HTTPS.';return;
+    if(round===loginRound&&editLogin.open)loginError.textContent='Не удалось проверить пароль. Откройте карту через localhost или HTTPS.';
+    return;
   }finally{
-    loginSubmit.disabled=false;loginSubmit.removeAttribute('aria-busy');loginSubmit.textContent='Войти';
+    if(round===loginRound)finishEditLogin();
   }
-  if(!editLogin.open)return;
+  if(round!==loginRound||!editLogin.open)return;
   const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
   if(hash!=='8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918'){
     loginError.textContent='Неверный пароль. Проверьте раскладку клавиатуры.';editPassword.setAttribute('aria-invalid','true');editPassword.focus();editPassword.select();return;
   }
-  editLogin.close();startEditing();
+  editLogin.close();resetEditLogin();startEditing();round.ready?.();
 };
 el('[data-edit=start]').onclick=()=>{
   if(hosted){
@@ -3173,20 +3187,18 @@ el('[data-edit=start]').onclick=()=>{
     if(pendingRecovery)return recoverDraft(true);
     startEditing();return;
   }
-  editLogin.showModal();editPassword.focus();
+  openEditLogin();
 };
 // Keep the active question and any local reference photo while the normal
 // editor login is on top. Cancelling must leave the dialog read-only.
 function editFromDialog(dialog,resume){
  if(editing||!dialog.open||hosted&&hosted.role!=='admin')return;
  const ready=()=>{if(dialog.open&&editing)resume()};
- if(!hosted)editLogin.addEventListener('close',ready,{once:true});
+ if(!hosted)return openEditLogin(ready);
  el('[data-edit=start]').click();
- if(hosted){
-  const recovery=el('dialog[data-recovery][open]');
-  if(recovery)recovery.addEventListener('close',ready,{once:true});
-  else ready();
- }
+ const recovery=el('dialog[data-recovery][open]');
+ if(recovery)recovery.addEventListener('close',ready,{once:true});
+ else ready();
 }
 function startEditing(){
   suggestions.hidden=true;
