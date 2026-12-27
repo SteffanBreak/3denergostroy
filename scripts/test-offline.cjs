@@ -70,6 +70,43 @@ async function testOffline(){
     const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);
   });
   const result=document.createElement('div');result.id='offline-result';result.textContent=encoded;document.body.append(result);
+ }else if(stage==='restore'){
+  verify('COPY A');startEditing();
+  desk.profile.notes='Unsaved';trackDraft();
+  const before=JSON.stringify(snapshotLayout(committed.rev)),saved=JSON.stringify(committed);
+  versions();
+  const dlg=root.querySelector('dialog[open]'),file=[...dlg.querySelectorAll('input[type=file]')].at(-1);
+  const launch=()=>[...dlg.querySelectorAll('button')].find(b=>b.textContent==='Открыть как черновик');
+  const upload=async layout=>{
+   const files=new DataTransfer();
+   files.items.add(new File([JSON.stringify(layout)],'copy.json',{type:'application/json'}));
+   file.files=files.files;await file.onchange();
+  };
+  await upload(JSON.parse(before));
+  check(dlg.textContent.includes('Восстановление всей карты')&&!launch(),'identical restore');
+  const changed=JSON.parse(before);
+  delete changed.profiles[desk.id].notes;
+  changed.profiles[desk.id].employee='QA';changed.stock=[];delete changed.checks;
+  changed.removedOutlets=[];changed.removedFurniture=['test-item'];
+  await upload(changed);
+  const summary=dlg.querySelector('.restore-summary');
+  check(summary&&summary.textContent.includes(desk.id)&&summary.textContent.includes('stock-qa')&&
+    summary.textContent.includes('3-m129')&&summary.textContent.includes('test-item')&&
+    summary.textContent.includes(room)&&summary.textContent.includes('обследования'),'preview omitted change');
+  check(!summary.textContent.includes('Unsaved')&&!summary.textContent.includes('IN-STOCK'),'preview should not dump private fields');
+  check(before===JSON.stringify(snapshotLayout(committed.rev)),'preview mutated layout');
+  launch().click();
+  check(confirmBox.open&&confirmBox.textContent.includes('целиком')&&dlg.open,'full replacement warning');
+  decline.click();
+  check(dlg.open&&launch()&&before===JSON.stringify(snapshotLayout(committed.rev)),'cancel lost comparison or draft');
+  await upload({rev:1,rows:[],profiles:{'599-01':{devices:[]}}});
+  launch().click();accept.click();
+  check(dlg.open&&dlg.textContent.includes('599-01')&&before===JSON.stringify(snapshotLayout(committed.rev)),'invalid replacement');
+  await upload({rev:1,rows:[]});
+  launch().click();accept.click();
+  check(!dlg.open&&editing&&!stock.length&&!at(desk.id).profile.employee&&saved===JSON.stringify(committed),'restore should only replace draft');
+  undoEdit();
+  check(before===JSON.stringify(snapshotLayout(committed.rev))&&saved===JSON.stringify(committed),'undo replacement');
  }else if(stage==='change'){
   verify('COPY A');startEditing();await commit('ORIGINAL B');
  }else if(stage==='edit-copy'){
@@ -126,6 +163,7 @@ try{
  const first=run('office-domain.html',origin,'create');
  const exported=Buffer.from(first.match(/<div id="offline-result">([^<]+)<\/div>/)[1],'base64').toString('utf8');
  if(!exported.includes('id="office-layout-seed"')||!exported.includes(Buffer.from(JSON.stringify(sample)).toString('base64')))throw Error('missing layout or directory');
+ run('office-domain.html',origin,'restore');
  run('office-domain.html',origin,'change');
  run('office-domain.html',origin,'ORIGINAL B');
  run('office-layout.html',exported,'COPY A','fresh');
