@@ -5,7 +5,7 @@ const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const http=require('node:http'),{spawn}=require('node:child_process');
 const chrome=require('./browser-path.cjs');
 const read=name=>fs.readFileSync(name,'utf8');
-const anchor='new ResizeObserver(draw).observe(canvas);update();';
+const {injectProbe}=require('./browser-fixture.cjs');
 
 async function editorProbe(){
   const check=(yes,label)=>{if(!yes)throw Error(label+' · '+el('.status').textContent)};
@@ -88,7 +88,7 @@ function fixture(source){
 }
 
 const probe='('+editorProbe.toString()+')().then(()=>parent.postMessage({result:"PASS"},hosted.origin),e=>parent.postMessage({result:"FAIL "+e.message},hosted.origin));';
-const source=read('office-map.html').replace(anchor,()=>anchor+probe);
+const source=injectProbe(read('office-map.html'),probe);
 const script=read('firebase-host/public/site.js')+"\nimport {encoded} from './layout.mjs';\n("+fixture.toString()+')('+JSON.stringify(source)+');';
 const capture='<script>const local=window.fetch.bind(window);window.report=msg=>local("/result",{method:"POST",body:msg});window.onerror=msg=>report("FAIL "+msg);</script>';
 let finish;

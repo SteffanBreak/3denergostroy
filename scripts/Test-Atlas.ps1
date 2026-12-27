@@ -73,6 +73,7 @@ try {
   Run-Node scripts/test-walk.cjs registry
   Run-Node scripts/test-walk.cjs registry-mobile
   Run-Node scripts/test-host.cjs
+  Run-Node scripts/test-save-conflicts.cjs
   Run-Node scripts/test-parallel.cjs
   if (!$EmulatorJar) { Write-Warning 'Firestore emulator skipped. Pass -EmulatorJar to test access rules.'; return }
   function Run-IsolatedEmulator {
