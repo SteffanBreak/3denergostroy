@@ -23,10 +23,21 @@ const probe=`
   const recoverFile=[...recovery.querySelectorAll('button')].find(b=>b.textContent==='Скачать JSON');
   if(!recoverFile?.offsetWidth||recoverFile.disabled||(focused&&document.activeElement!==recoverFile))throw Error('draft download unavailable');
   recoverFile.click();recovery.close();
+  // Closing the recovery window is not a request to discard a saved draft.
+  el('[data-edit=start]').click();
+  const second=root.querySelector('dialog[open]');
+  const fresh=[...(second?.querySelectorAll('button')||[])].find(b=>b.textContent==='Начать с текущей карты');
+  if(editing||!fresh)throw Error('new edit replaced unopened draft');
+  fresh.click();
+  if(!confirmBox.open)throw Error('replace unopened draft without confirmation');
+  decline.click();
+  if(editing||!second.open)throw Error('cancel lost recovery');
+  fresh.click();accept.click();
+  if(!editing||second.open)throw Error('confirmed new edit missing');
   // Advance the 30-second warning while the real commit reply is still in flight.
   const schedule=window.setTimeout;
   window.setTimeout=(fn,ms,...args)=>schedule(fn,ms===30000?1:ms,...args);
-  startEditing();const s=seats().find(s=>!isStand(s));choose(s,true);
+  const s=seats().find(s=>!isStand(s));choose(s,true);
   const input=el('[data-record=employee]');input.value='TEST';input.dispatchEvent(new Event('input',{bubbles:true}));
   // A real key event captures the pre-edit state. Exercise draft transport explicitly too.
   trackDraft();if(!dirty)throw Error('dirty');
@@ -269,7 +280,12 @@ HTMLAnchorElement.prototype.click=function(){if(this.download){downloads.push(th
 window.fetch=(url,options)=>real(String(url).replace(/^https:\\/\\/[^/]+/,'/mock'),options);
 window.addEventListener('message',async e=>{
  if(e.data?.type==='atlas-export'&&e.data.layout?.profiles?.['599-01']){
-  preserved=sessionStorage.getItem(draftKey)===originalDraft;
+  const confirm=window.confirm;let prompted=false;
+  window.confirm=()=>{prompted=true;return false};
+  document.getElementById('logout').click();
+  window.confirm=confirm;
+  preserved=prompted&&sessionStorage.getItem(draftKey)===originalDraft;
+  if(!preserved){real('/result',{method:'POST',body:'FAIL logout discarded a stored draft'});return}
  }
  if(!e.data?.test)return;
  if(e.data.test==='CLOSE_PREVIEW'){document.querySelector('#preview button').click();return}

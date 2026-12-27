@@ -203,20 +203,5 @@ if(hosted){
   if(e.data?.type==='atlas-offline')status('Не удалось проверить обновления. Проверьте соединение.');
   if(e.data?.type==='atlas-storage-error')status('Черновик не помещается в хранилище вкладки. Скачайте копию.');
  });
- if(hosted.role==='admin'&&validLayout(hosted.draft?.layout)){
-  const recovery=toolDialog('Остался черновик этой вкладки');
-  const error=dom('p',null,'restore-warning'),buttons=dom('div',null,'restore-actions');
-  const download=action('Скачать JSON',()=>exportFile({layout:layoutCopy(hosted.draft.layout)}));
-  error.setAttribute('role','alert');error.hidden=true;
-  const resume=action('Продолжить правку',()=>{
-   try{loadDraft(hosted.draft.layout,hosted.draft.base);recovery.close()}
-   catch(e){
-    error.textContent=e.message+' Скачайте JSON до выхода или начала новых правок.';
-    error.hidden=false;status(e.message);
-    resume.classList.remove('primary-action');download.classList.add('primary-action');download.focus();
-   }
-  },'primary-action');
-  buttons.append(resume,download);
-  recovery.append(dom('p','Версия '+(hosted.draft.base?.rev??'—')+' · на сервере '+committed.rev),error,buttons);
- }
+ if(pendingRecovery)recoverDraft();
 }else window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});

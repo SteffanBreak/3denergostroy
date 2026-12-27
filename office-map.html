@@ -3168,7 +3168,11 @@ editForm.onsubmit=async e=>{
   editLogin.close();startEditing();
 };
 el('[data-edit=start]').onclick=()=>{
-  if(hosted){if(hosted.role==='admin')startEditing();return}
+  if(hosted){
+    if(hosted.role!=='admin')return;
+    if(pendingRecovery)return recoverDraft(true);
+    startEditing();return;
+  }
   editLogin.showModal();editPassword.focus();
 };
 // Keep the active question and any local reference photo while the normal
@@ -3178,7 +3182,11 @@ function editFromDialog(dialog,resume){
  const ready=()=>{if(dialog.open&&editing)resume()};
  if(!hosted)editLogin.addEventListener('close',ready,{once:true});
  el('[data-edit=start]').click();
- if(hosted)ready();
+ if(hosted){
+  const recovery=el('dialog[data-recovery][open]');
+  if(recovery)recovery.addEventListener('close',ready,{once:true});
+  else ready();
+ }
 }
 function startEditing(){
   suggestions.hidden=true;
@@ -9479,6 +9487,39 @@ function inventoryConflict(){
  }
  return '';
 }
+// An unopened recovery belongs to this tab until it is resumed or explicitly replaced.
+let pendingRecovery=hosted?.role==='admin'&&hosted.draft?.layout!=null;
+function recoverDraft(startFresh=false){
+ const {layout,base}=hosted.draft,known=validLayout(layout);
+ const dialog=toolDialog('Остался черновик этой вкладки');
+ dialog.dataset.recovery='';
+ const error=dom('p',null,'restore-warning'),buttons=dom('div',null,'restore-actions');
+ const download=action('Скачать JSON',()=>exportFile({layout:known?layoutCopy(layout):layout}));
+ error.setAttribute('role','alert');error.hidden=true;
+ const resume=action('Продолжить правку',()=>{
+  try{
+   loadDraft(layout,base);
+   pendingRecovery=false;dialog.close();
+  }catch(e){warn(e.message);status(e.message)}
+ },'primary-action');
+ function warn(message){
+  error.textContent=message+' Скачайте JSON до выхода или начала новых правок.';
+  error.hidden=false;resume.classList.remove('primary-action');
+  download.classList.add('primary-action');
+  // On first load the sandbox needs keyboard or pointer input before it may focus.
+  if(known)download.focus();
+ }
+ if(known)buttons.append(resume);
+ buttons.append(download);
+ if(startFresh)buttons.append(action('Начать с текущей карты',()=>{
+  askAtlas('Черновик этой вкладки будет заменён. Если его нужно сохранить, вернитесь и скачайте JSON.',()=>{
+   pendingRecovery=false;dialog.close();startEditing();
+  },{title:'Отказаться от прежнего черновика?',confirm:'Начать заново',cancel:'К черновику',danger:true});
+ }));
+ dialog.append(dom('p','Версия '+(base?.rev??'—')+' · на сервере '+committed.rev),error,buttons);
+ if(!known)warn('Карта не распознала формат прежнего черновика.');
+ return dialog;
+}
 function loadDraft(data,base){
  if(!validLayout(data)||!validLayout(base))throw Error('Неверный формат копии.');
  const wasEditing=editing,previous=captureEditState();
@@ -10790,22 +10831,7 @@ if(hosted){
   if(e.data?.type==='atlas-offline')status('Не удалось проверить обновления. Проверьте соединение.');
   if(e.data?.type==='atlas-storage-error')status('Черновик не помещается в хранилище вкладки. Скачайте копию.');
  });
- if(hosted.role==='admin'&&validLayout(hosted.draft?.layout)){
-  const recovery=toolDialog('Остался черновик этой вкладки');
-  const error=dom('p',null,'restore-warning'),buttons=dom('div',null,'restore-actions');
-  const download=action('Скачать JSON',()=>exportFile({layout:layoutCopy(hosted.draft.layout)}));
-  error.setAttribute('role','alert');error.hidden=true;
-  const resume=action('Продолжить правку',()=>{
-   try{loadDraft(hosted.draft.layout,hosted.draft.base);recovery.close()}
-   catch(e){
-    error.textContent=e.message+' Скачайте JSON до выхода или начала новых правок.';
-    error.hidden=false;status(e.message);
-    resume.classList.remove('primary-action');download.classList.add('primary-action');download.focus();
-   }
-  },'primary-action');
-  buttons.append(resume,download);
-  recovery.append(dom('p','Версия '+(hosted.draft.base?.rev??'—')+' · на сервере '+committed.rev),error,buttons);
- }
+ if(pendingRecovery)recoverDraft();
 }else window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
 const toolsStyle=dom('style');
 toolsStyle.textContent=`

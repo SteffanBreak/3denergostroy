@@ -156,6 +156,7 @@ async function load(s) {
   const version=Array.from(new Uint8Array(digest).slice(0,5),x=>x.toString(16).padStart(2,'0')).join('')+' · '+new Date(base.updateTime).toLocaleDateString('ru');
   let draft=null;
   try{if(s.role==='admin')draft=JSON.parse(sessionStorage.getItem(s.keyDraft))}catch{}
+  s.unopenedDraft=draft?.layout!=null;
   let preferences={};
   try{preferences=JSON.parse(localStorage.getItem('atlas-appearance-v1'))||{}}catch{}
   const state=JSON.stringify({role:s.role,origin:location.origin,layout,preferences,version,draft,target:location.hash.slice(1,450),tickets:!!s.ticketTemplate}).replaceAll('<','\\u003c');
@@ -245,7 +246,7 @@ $('login').onsubmit=async e=>{
 };
 window.addEventListener('beforeunload',e=>{if(session?.dirty){e.preventDefault();e.returnValue=''}});
 $('logout').onclick=()=>{
-  if(session?.dirty&&!confirm('Выйти и удалить несохранённый черновик этой вкладки?'))return;
+  if((session?.dirty||session?.unopenedDraft)&&!confirm('Выйти и удалить несохранённый черновик этой вкладки?'))return;
   try{sessionStorage.removeItem(session.keyDraft)}catch{}
   session?.staff?.disconnect();clearTimeout(session?.noticeTimer);$('staff-update')?.remove();
   session?.updates?.close();$('staff')?.remove();$('preview')?.remove();
@@ -295,6 +296,7 @@ window.addEventListener('message',async e=>{
     try{
       if(session.dirty)sessionStorage.setItem(session.keyDraft,JSON.stringify({base:e.data.original||session.base,layout:e.data.layout}));
       else sessionStorage.removeItem(session.keyDraft);
+      session.unopenedDraft=false;
     }catch{frame.contentWindow.postMessage({type:'atlas-storage-error'},'*')}
     return;
   }

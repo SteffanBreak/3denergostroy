@@ -91,6 +91,39 @@ function inventoryConflict(){
  }
  return '';
 }
+// An unopened recovery belongs to this tab until it is resumed or explicitly replaced.
+let pendingRecovery=hosted?.role==='admin'&&hosted.draft?.layout!=null;
+function recoverDraft(startFresh=false){
+ const {layout,base}=hosted.draft,known=validLayout(layout);
+ const dialog=toolDialog('Остался черновик этой вкладки');
+ dialog.dataset.recovery='';
+ const error=dom('p',null,'restore-warning'),buttons=dom('div',null,'restore-actions');
+ const download=action('Скачать JSON',()=>exportFile({layout:known?layoutCopy(layout):layout}));
+ error.setAttribute('role','alert');error.hidden=true;
+ const resume=action('Продолжить правку',()=>{
+  try{
+   loadDraft(layout,base);
+   pendingRecovery=false;dialog.close();
+  }catch(e){warn(e.message);status(e.message)}
+ },'primary-action');
+ function warn(message){
+  error.textContent=message+' Скачайте JSON до выхода или начала новых правок.';
+  error.hidden=false;resume.classList.remove('primary-action');
+  download.classList.add('primary-action');
+  // On first load the sandbox needs keyboard or pointer input before it may focus.
+  if(known)download.focus();
+ }
+ if(known)buttons.append(resume);
+ buttons.append(download);
+ if(startFresh)buttons.append(action('Начать с текущей карты',()=>{
+  askAtlas('Черновик этой вкладки будет заменён. Если его нужно сохранить, вернитесь и скачайте JSON.',()=>{
+   pendingRecovery=false;dialog.close();startEditing();
+  },{title:'Отказаться от прежнего черновика?',confirm:'Начать заново',cancel:'К черновику',danger:true});
+ }));
+ dialog.append(dom('p','Версия '+(base?.rev??'—')+' · на сервере '+committed.rev),error,buttons);
+ if(!known)warn('Карта не распознала формат прежнего черновика.');
+ return dialog;
+}
 function loadDraft(data,base){
  if(!validLayout(data)||!validLayout(base))throw Error('Неверный формат копии.');
  const wasEditing=editing,previous=captureEditState();

@@ -255,7 +255,11 @@ editForm.onsubmit=async e=>{
   editLogin.close();startEditing();
 };
 el('[data-edit=start]').onclick=()=>{
-  if(hosted){if(hosted.role==='admin')startEditing();return}
+  if(hosted){
+    if(hosted.role!=='admin')return;
+    if(pendingRecovery)return recoverDraft(true);
+    startEditing();return;
+  }
   editLogin.showModal();editPassword.focus();
 };
 // Keep the active question and any local reference photo while the normal
@@ -265,7 +269,11 @@ function editFromDialog(dialog,resume){
  const ready=()=>{if(dialog.open&&editing)resume()};
  if(!hosted)editLogin.addEventListener('close',ready,{once:true});
  el('[data-edit=start]').click();
- if(hosted)ready();
+ if(hosted){
+  const recovery=el('dialog[data-recovery][open]');
+  if(recovery)recovery.addEventListener('close',ready,{once:true});
+  else ready();
+ }
 }
 function startEditing(){
   suggestions.hidden=true;
