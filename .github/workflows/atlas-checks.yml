@@ -1,20 +1,34 @@
 name: Atlas checks
 on:
+  push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   editor:
-    runs-on: windows-latest
-    timeout-minutes: 10
+    runs-on: windows-2025
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-      - name: Check editor, shell and layout merge using synthetic data
+          package-manager-cache: false
+      - name: Check editor, offline build and access rules with synthetic data
         shell: pwsh
-        run: ./scripts/Test-Atlas.ps1
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $java = Join-Path $env:JAVA_HOME_21_X64 'bin/java.exe'
+          $jar = Join-Path $env:RUNNER_TEMP 'cloud-firestore-emulator-v1.23.0.jar'
+          # Version and digest from firebase/firebase-tools, src/emulator/downloadableEmulatorInfo.json
+          $uri = 'https://storage.googleapis.com/firebase-preview-drop/emulator/cloud-firestore-emulator-v1.23.0.jar'
+          $expected = '05fc86a1b77fd2c2cb145b54a23755a48fdd990699aff2916b8d560bff55867a'
+          Invoke-WebRequest -Uri $uri -OutFile $jar -MaximumRetryCount 2 -RetryIntervalSec 4
+          if ((Get-FileHash $jar -Algorithm SHA256).Hash -ne $expected) {
+            throw 'Unexpected Firestore emulator SHA-256'
+          }
+          ./scripts/Test-Atlas.ps1 -Java $java -EmulatorJar $jar
