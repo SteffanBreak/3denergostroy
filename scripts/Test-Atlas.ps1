@@ -9,6 +9,7 @@ try {
     & node @args
     if ($LASTEXITCODE) { throw "Failed: node $args" }
   }
+  Run-Node scripts/build-atlas.cjs --check
   Run-Node --check firebase-host/public/site.js
   Run-Node --check firebase-host/public/directory.mjs
   Run-Node --check firebase-host/public/layout.mjs

@@ -1,0 +1,67 @@
+#office-atlas dialog.atlas-tools{width:min(720px,94vw);max-width:94vw;max-height:85dvh;overflow:auto;background:var(--paper,#fff);color:var(--ink,#182b40);padding:18px;border:1px solid #8798ab66;border-radius:20px;box-shadow:0 20px 80px #07132355}
+#office-atlas .atlas-card input[type=checkbox]{width:auto}
+#office-atlas .atlas-tools::backdrop{background:#07132380}
+#office-atlas .intake-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:10px;line-height:1.55}
+#office-atlas .intake-pair p{margin:6px 0}
+#office-atlas .intake-pair small{display:block;color:var(--soft);margin-top:8px}
+#office-atlas .restore-actions{display:flex;flex-wrap:wrap;gap:10px}
+#office-atlas[data-theme][data-design] dialog .restore-actions button,#office-atlas[data-theme][data-design] dialog .restore-summary button{min-height:44px;height:auto;white-space:normal}
+#office-atlas .restore-summary{overflow-wrap:anywhere;scroll-margin-top:12px}
+#office-atlas .restore-row{line-height:1.55;padding:8px 0}
+#office-atlas .restore-records{white-space:pre-line;font-size:.95em}
+#office-atlas details.restore-row summary{min-height:36px}
+#office-atlas .restore-summary>.restore-warning{margin-top:8px}
+#office-atlas .restore-row+.restore-row{border-top:1px solid var(--line)}
+#office-atlas .restore-warning{line-height:1.5;border-inline-start:4px solid #d88a17;background:#e89b2017;padding:10px 12px;border-radius:4px;overflow-wrap:anywhere}
+@media(max-width:480px){#office-atlas .restore-actions button,#office-atlas .restore-summary button{width:100%}}
+#office-atlas .atlas-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#office-atlas .atlas-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+#office-atlas .atlas-list{display:grid;gap:6px;max-height:46dvh;overflow:auto}
+#office-atlas .survey-legend:not([hidden]){display:grid;gap:5px;padding:6px 4px 10px;color:var(--ink);font-size:.92em}
+#office-atlas .survey-legend b{display:inline-grid;place-items:center;min-width:21px;height:19px;border-radius:5px;color:#fff;margin-right:7px}
+#office-atlas .survey-legend small{color:var(--soft);font-size:.94em;line-height:1.4}
+#office-atlas .atlas-list button{display:grid;text-align:left;white-space:normal;height:auto;padding:10px;gap:4px;overflow-wrap:anywhere}
+#office-atlas .atlas-card{border:1px solid #899ab052;border-radius:12px;padding:10px;margin:8px 0;min-width:0;overflow-wrap:anywhere}
+#office-atlas .atlas-card summary{font-weight:600;cursor:pointer;padding:5px 0}
+#office-atlas :is(.atlas-card,.atlas-tools) label.stack{display:grid;gap:4px;margin:8px 0}
+#office-atlas :is(.atlas-card,.atlas-tools) :is(input,select){width:100%;min-width:0;max-width:100%}
+#office-atlas .atlas-card button{white-space:normal;height:auto;min-height:34px;margin:3px 0}
+#office-atlas .seat-tabs{display:flex;gap:4px;flex-wrap:wrap;margin:8px 0}
+#office-atlas .seat-tabs button{flex:auto;min-height:36px;padding:5px 8px}
+#office-atlas .seat-tabs button[aria-pressed=true]{background:#1058c8;color:white}
+#office-atlas .seat-section{display:grid;gap:9px;min-width:0}
+#office-atlas .seat-section[hidden],#office-atlas .atlas-card[hidden]{display:none!important}
+#office-atlas .copy-value{font-size:12px;padding:4px 8px;min-height:28px;margin-left:5px}
+#office-atlas .atlas-tools button:focus-visible,#office-atlas .results button[aria-selected=true]{outline:3px solid #1386de;outline-offset:-3px}
+#office-atlas .atlas-list button small,#office-atlas .atlas-tools>div.wide{overflow-wrap:anywhere}
+#office-atlas .edit-actions [hidden]{display:none!important}
+#office-atlas .tools:not(.more-camera) .camera-extra{display:none!important}
+#office-atlas .tools.more-camera{flex-wrap:wrap;justify-content:center}
+@media(min-width:701px){#office-atlas[data-theme] .quick{display:none!important}}
+#office-atlas .wide-tools th button{white-space:nowrap;overflow-wrap:normal;padding:5px}
+#office-atlas .wide-tools .table-scroll{overscroll-behavior:auto}
+#office-atlas dialog.atlas-tools.wide-tools{width:min(1200px,96vw);max-width:96vw}
+#office-atlas .wide-tools .table-scroll,#office-atlas .share-list{max-height:51dvh;overflow:auto}
+#office-atlas .wide-tools table td:first-child{min-width:132px;overflow-wrap:normal}
+#office-atlas .wide-tools table td:first-child button{word-break:normal;overflow-wrap:normal}
+#office-atlas .wide-tools table{border-spacing:0;width:100%;font-size:14px;text-align:left}
+#office-atlas .wide-tools table .atlas-list{display:table-row-group;max-height:none;overflow:visible}
+#office-atlas .wide-tools :is(th,td){padding:8px;min-width:80px;max-width:28em;border-bottom:1px solid #84979852;overflow-wrap:anywhere;vertical-align:middle}
+#office-atlas .wide-tools th{position:sticky;top:0;background:Canvas;color:CanvasText;z-index:1}
+#office-atlas .wide-tools table button{width:auto;text-align:left;min-height:36px;font:inherit;font-weight:600}
+#office-atlas .wide-tools tbody tr{cursor:pointer}
+#office-atlas .wide-tools tbody tr:is(:hover,:focus-within){background:#23aa9630}
+#office-atlas .col-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:7px}
+#office-atlas .wide-tools label:has(input[type=checkbox]){display:flex;align-items:center;gap:8px;cursor:pointer}
+#office-atlas .wide-tools input[type=checkbox]{width:19px;height:19px;min-height:0;flex:none;appearance:auto}
+#office-atlas .share-row:not([hidden]){display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px;padding:12px 0;border-bottom:1px solid #84979852}
+#office-atlas .share-row[hidden]{display:none}
+@media(max-width:720px){
+ #office-atlas .share-row:not([hidden]){grid-template-columns:1fr}
+ #office-atlas .wide-tools .table-scroll,#office-atlas .share-list{max-height:none;overflow:visible}
+ #office-atlas .wide-tools table,#office-atlas .wide-tools table .atlas-list,#office-atlas .wide-tools tr{display:block}
+ #office-atlas .wide-tools thead,#office-atlas .wide-tools td.blank{display:none}
+ #office-atlas .wide-tools td{display:grid;grid-template-columns:37% 1fr;gap:8px;max-width:none;border:0;padding:4px}
+ #office-atlas .wide-tools td:before{content:attr(data-label);opacity:.74}
+ #office-atlas .wide-tools tbody tr{border-bottom:1px solid #84979870;padding:10px 0}
+}

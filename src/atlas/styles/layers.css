@@ -1,0 +1,13 @@
+#office-atlas[data-theme][data-design] .layers input[type=checkbox]{appearance:none;box-sizing:border-box;position:relative;display:inline-block;flex:0 0 38px;width:38px;min-width:38px;max-width:38px;height:22px;min-height:22px;max-height:22px;padding:0!important;margin:0 2px;border:1px solid #718398;border-radius:20px;overflow:hidden;background:#7d8c9d;cursor:pointer}
+#office-atlas[data-theme][data-design] .layers input[type=checkbox]:checked{background:#08775e;border-color:#08775e}
+#office-atlas[data-theme][data-design] .layers input[type=checkbox]::before{content:'';position:absolute;box-sizing:border-box;inset:2px auto auto 2px;width:16px;height:16px;margin:0;border-radius:50%;background:white;transform:none}
+#office-atlas[data-theme][data-design] .layers input[type=checkbox]:checked::before{transform:translateX(16px)}
+#office-atlas .room-pair summary{cursor:pointer;padding:9px;font-weight:600}#office-atlas .room-pair button{margin-left:8px;width:calc(100% - 8px)}
+#office-atlas .device-layout{box-sizing:border-box;position:relative;width:min(100%,386px);margin:8px auto;background:#e9d8bd;border:2px solid #a68a64;border-radius:6px;overflow:hidden}
+#office-atlas .device-layout button{box-sizing:border-box;position:absolute;min-height:0;min-width:0;margin:0;padding:0 1px;border:1px solid #304658;border-radius:3px;background:#d3dfe7;color:#152f46;font-size:10px;overflow:hidden;white-space:nowrap;touch-action:none}
+#office-atlas[data-theme][data-design] .device-layout button{display:flex;align-items:center;justify-content:center;gap:3px;padding:0!important;min-height:0;min-width:0;border:1px solid #53667c;border-radius:4px;background:#dce7f1;color:#1c344b;line-height:1;cursor:grab}
+#office-atlas[data-theme][data-design] .device-layout button[data-device=monitor]{background:#36536a;color:white}
+#office-atlas[data-theme][data-design] .device-layout button[data-device=mobile],#office-atlas[data-theme][data-design] .device-layout button[data-device=phone]{background:#c2ddd3;color:#193e37}
+#office-atlas .device-layout button svg{display:block;width:min(60%,22px);height:min(75%,22px);pointer-events:none}
+#office-atlas .device-layout button:active{cursor:grabbing}
+#office-atlas .device-layout button:focus-visible{outline:2px solid #1265df;outline-offset:-2px}

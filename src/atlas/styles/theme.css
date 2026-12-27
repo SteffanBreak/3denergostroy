@@ -1,0 +1,114 @@
+/* Shared controls and the high-contrast office layout */
+#office-atlas[data-theme]{
+ & :is(button,input,select,textarea,summary):focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+ & button:disabled{cursor:not-allowed}
+ & .nav{overflow-x:hidden}
+ & .nav .nav-command{display:flex;align-items:center;text-align:left;justify-content:flex-start;gap:11px;min-height:40px;padding:8px 10px;width:100%;border-radius:9px}
+ &.compact .nav .nav-command{display:none}
+ & .nav .nav-command svg{width:19px;height:19px;flex:none;color:var(--accent)}
+ & .panelhead{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:start;gap:5px}
+ & .panelhead .object-heading{min-width:0;overflow-wrap:anywhere;align-self:center}
+ & .object-heading h3{margin:0;line-height:1.28}
+ & .panelhead button:not(.jump){min-width:36px;width:36px;height:36px;padding:5px}
+ & .panelhead .jump{display:none}
+ & .inspector .seat-tabs{display:grid;grid-template-columns:1fr 1.25fr 1fr;padding:4px;gap:2px;background:color-mix(in srgb,var(--ink) 7%,transparent);border-radius:12px}
+ & .inspector .seat-tabs button{border:0;box-shadow:none;padding:6px 3px;border-radius:8px}
+ & .inspector .seat-tabs button[aria-pressed=true]{background:#1758b6!important;color:#fff!important}
+ & .inspector :is(input:not([type=checkbox],[type=range],[type=color]),select,textarea){min-height:37px;max-width:100%;font-size:inherit;border-radius:8px}
+ & .inspector .seat-fields>.wide,& .inspector .seat-fields>details{grid-column:1/-1}
+ & .atlas-top{position:sticky;top:-18px;z-index:4;background:var(--paper);padding:11px 0;gap:10px;border-bottom:1px solid var(--line);margin-bottom:13px}
+ & .atlas-top h3{margin:0;font-size:1.23em}
+ & .atlas-tools :is(button,input:not([type=checkbox]),select){min-height:38px}
+ & .atlas-tools .atlas-list button small{color:var(--soft);font-size:.92em}
+ & .atlas-tools .atlas-list button{line-height:1.4}
+ & .atlas-tools .audit-rows button{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;width:100%;min-height:48px;margin:3px 0}
+ & .audit-rows b{font-variant-numeric:tabular-nums;padding:3px 9px;border-radius:7px;background:color-mix(in srgb,var(--accent) 12%,transparent)}
+ & .atlas-tools .primary-action,& .edit-actions [data-edit=commit]:not(:disabled){background:#1758b6!important;color:white!important;border-color:#1758b6!important;font-weight:600}
+ & .edit-actions [data-edit=delete],& .inspector button.remove{border-color:#bb5959;color:light-dark(#a21c1c,#ffb0ac)}
+ & .edit-actions .draft-state{font-size:.94em;font-weight:600;align-self:center}
+ & .tools [data-tool=top]{display:flex;gap:6px;align-items:center}
+ & .tools [hidden],& .head [hidden],& .nav [hidden],& .inspector [hidden],& .atlas-tools [hidden]{display:none!important}
+ & .head:has(.results:not([hidden])){z-index:12}
+ & .field .clear-search{flex:none;padding:0;width:32px;height:32px;font-size:20px;line-height:1;color:var(--soft)}
+ & .field .results{overscroll-behavior:contain}
+ & .field .results button{color:var(--ink);background:var(--paper);white-space:normal;overflow-wrap:anywhere;text-align:left;line-height:1.42;min-height:40px}
+ & .field .results button:hover{border-color:var(--accent)}
+ & .field .results button[aria-selected=true]{background:color-mix(in srgb,var(--accent) 14%,var(--paper));color:var(--ink)}
+ & .field input[type=search]::-webkit-search-cancel-button{display:none}
+ & .design-picker{grid-template-columns:1fr 1fr}
+ & .help-steps{line-height:1.6;padding-left:22px}
+ & .help-steps li{margin:10px 0}
+ & .save-actions{align-items:center;gap:8px}
+ & .tools button{min-height:36px}
+ & .status:not(:empty){border-radius:9px;background:var(--paper);color:var(--ink);border:1px solid var(--line)}
+}
+#office-atlas[data-theme][data-skin=office]{
+ --gap:12px;--radius:14px;--unit:40px;--blue:#1559ba;--shadow:0 2px 6px #1528460d;
+ --base:#101b2c;--paper:#19283b;--ink:#edf5ff;--soft:#b6c7d9;--line:#3d5067;--edge:var(--line);--glass:var(--paper);
+ color-scheme:dark;background:var(--base);
+ &[data-theme=light]{color-scheme:light;--base:#edf2f7;--paper:#fff;--ink:#172d47;--soft:#50647c;--line:#cbd6e2;--edge:#d6e0ea;background:var(--base)}
+ &:before,&:after{display:none}
+ & :is(.head,.nav,.inspector,.tools,.modes,.edit-actions,.quick,.appearance,.results,.profile-menu,.details-toggle,.bottom .caption,.atlas-tools){background:var(--paper)!important;color:var(--ink);border:1px solid var(--edge);border-radius:14px;box-shadow:var(--shadow);backdrop-filter:none}
+ & .map{filter:none}
+ & .head{padding:10px 15px}
+ & .head h2{letter-spacing:-.02em}
+ & .field,& .nav input[type=search]{border-radius:10px;background:var(--base);border:1px solid var(--line);box-shadow:none}
+ & .nav-title:first-child{font-size:1.14em}
+ & .nav-title:not(:first-child){color:var(--soft);font-size:.87em;text-transform:uppercase;letter-spacing:.07em;padding-block:12px 4px}
+ & .nav:not([hidden]) button:not(.icon){border-radius:9px}
+ & .nav .nav-command{border:1px solid transparent;box-shadow:none;background:transparent;font-weight:500}
+ & .nav .nav-command:hover,& .atlas-tools button:not(:disabled):hover,& .inspector button:not(:disabled):hover{background:color-mix(in srgb,var(--accent) 10%,var(--paper));color:var(--ink)}
+ & :is(.floors,.rooms,.modes,.quick) button[aria-pressed=true]:not(:disabled){background:#1559ba!important;color:#fff!important}
+ & :is(.inspector,.atlas-tools,.edit-actions,.route-bar,.appearance) :is(button,select,input:not([type=checkbox],[type=range],[type=color]),textarea){background:var(--paper);border:1px solid var(--line);color:var(--ink);border-radius:8px;box-shadow:none}
+ & .inspector :is(.seat-fields,.seat-form) label{font-size:.96em;color:var(--soft)}
+ & .inspector .seat-fields{gap:10px}
+ & .inspector .seat-fields input{color:var(--ink)}
+ & .tools,& .modes,& .quick{padding:5px;gap:4px}
+ & .tools button,& .modes button{border-radius:8px}
+ & .head .group button[data-edit=start]{border-radius:9px;background:#1559ba!important;color:white}
+ & .atlas-tools{box-shadow:0 16px 70px #08152d38}
+ & .wide-tools th{background:var(--base);color:var(--ink)}
+ & .wide-tools th button{border:0;background:transparent}
+ & .wide-tools td:first-child button{border:0;color:var(--accent);padding:4px;text-decoration:underline;text-underline-offset:3px}
+ & .wide-tools td{padding:9px 10px}
+ & .inspector .atlas-card,& .atlas-tools .atlas-card{border-color:var(--line)}
+ & .inspector .atlas-card summary,& .atlas-tools .atlas-card summary{color:var(--ink)}
+ & .head .field:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+ & .field input:focus-visible{outline:none}
+ & .nav,& .inspector{scrollbar-width:thin}
+ & .bottom .caption{padding:5px 12px}
+}
+@media(min-width:1001px){
+ #office-atlas[data-theme][data-skin=office] .inspector{flex-basis:clamp(335px,26vw,435px)}
+}
+@media(max-width:1000px){
+ #office-atlas[data-theme] .head .group .help-button{display:none}
+ #office-atlas[data-theme] .nav-title:first-child{gap:3px}
+ #office-atlas[data-theme] .nav-title:first-child button{min-width:38px;min-height:38px}
+ #office-atlas[data-theme]:not(.compact) .nav{background:var(--paper);max-width:92vw;box-shadow:0 8px 30px #13223942}
+ #office-atlas[data-theme] .edit-actions{max-height:23dvh}
+}
+@media(max-width:700px){
+ #office-atlas[data-theme]{
+  --gap:6px;
+  & .head{padding:7px 10px}
+  & .head .group{gap:3px}
+  & .head .group button{min-width:34px;min-height:34px}
+  & .head .field{min-height:42px}
+  & .head .field input,& .atlas-tools input,& .inspector input{font-size:16px}
+  & .head .results{max-height:55dvh}
+  & .modes{flex-wrap:wrap;justify-content:center;gap:2px}
+  & .tools{max-width:98%;flex-wrap:wrap;justify-content:center}
+  & .tools button.icon{width:36px;min-width:34px}
+  & .tools [data-tool=top] svg{display:none}
+  & .edit-actions .save-actions{position:sticky;bottom:0;background:var(--paper);padding:5px;width:100%;justify-content:flex-end;z-index:2}
+  & .edit-actions .draft-state{margin-right:auto;font-size:12px}
+  & .atlas-tools{padding:12px;max-height:92dvh;border-radius:14px}
+  & .atlas-top{top:-12px}
+  & .atlas-tools .atlas-list button{min-height:44px}
+  & .inspector .panelhead{position:sticky;top:-12px;background:var(--paper);z-index:3;padding:6px 0}
+  & .inspector .seat-tabs button{min-height:42px}
+  & .hint{display:none}
+ }
+}
+@media(prefers-reduced-motion:reduce){#office-atlas *,#office-atlas *:before,#office-atlas *:after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}

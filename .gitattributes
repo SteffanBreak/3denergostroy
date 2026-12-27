@@ -1,2 +1,4 @@
 # Preserve the exact HTML bytes used for the deployed model checksum.
-/office-map.html -text
+/office-map.html -text linguist-generated=true whitespace=cr-at-eol
+# Source fragments preserve the original mixed line endings on every OS.
+/src/atlas/** -text whitespace=cr-at-eol
