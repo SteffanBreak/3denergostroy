@@ -37,6 +37,36 @@ function staff(css){
  }
  // The public plan may contain only rooms. A hidden category bar must not reserve a row.
  const bare=staffPlans().map(f=>({...f,places:f.places.filter(p=>p.kind==='room')}));
+ // Choosing a colleague or a shared printer inside a room refines the destination.
+ for(const [w,h] of [[320,568],[568,320],[1366,768]]){
+  const data=structuredClone(bare);
+  const title='Дежурный',printer='Печать';
+  data.find(f=>f.floor===5).places.push({...destination,kind:'person',title,toRoom:true,phone:'1234'},
+    {...destination,kind:'printer',title:printer,printerKind:'МФУ',toRoom:true});
+  for(const [leg,contact] of [[0,title],[1,printer]]){
+   const app=open(w,h,'',data),{info,get,click,search,from}=app;
+   check(search(contact).textContent.includes('Только до кабинета'),'partial route absent from result '+w);
+   click(search('513'));from(departure.roomId);
+   const legs=()=>get('.way-legs');
+   if(leg)click(legs().lastElementChild);
+   const route=()=>get('.way-route select'),prior=get('polyline').getAttribute('points');
+   get('.way-more').open=true;click(by(info,contact));
+   check(route()?.value===departure.roomId&&legs()?.children[leg].getAttribute('aria-pressed')==='true'&&
+    get('polyline')?.getAttribute('points')===prior,'lost start or leg on refinement '+leg+' '+w);
+   check(info.textContent.includes('Только до кабинета')&&info.scrollWidth<=info.clientWidth+1,'partial route card '+w);
+   check(route().title.includes('301')&&box(route()).width>110,'start missing in narrow route '+w);
+   from(destination.roomId);
+   check(/кабинет/i.test(get('.way-steps').textContent)&&!info.textContent.includes('Вы у цели'),'false arrival at room '+w);
+   click(by(info,'Закрыть маршрут'));
+   check(info.textContent.includes('Только до кабинета'),'partial route hidden outside directions '+w);
+   click(by(info,'← К поиску'));click(search('513'));from('4');
+   get('.way-more').open=true;click(by(info,contact));
+   check(route().value==='4'&&get('.way-steps').textContent.includes('Поднимитесь'),'lost manual lift '+w);
+   click(by(info,'← К поиску'));click(search('301'));
+   check(route().value==='3','old start leaked into another search '+w);
+   app.close();
+  }
+ }
  // A scanned lift is only a suggestion. Keep the room link and ordinary visits unchanged.
  for(const [id,lift,data] of [['',undefined],['',''],['','03'],['',3],['','3 '],['','6'],['','3',bare.slice(1)],[destination.roomId,'3'],['3-r999','4']]){
   const app=open(390,844,id,data,lift);
@@ -399,6 +429,56 @@ function staff(css){
   }catch(e){check(e.message.includes('ИТ'),'technical exception instead of directory error')}
  }
  check(JSON.stringify(plans)===original,'source publication modified');
+ // Status, public name and equipment class are independent. Simulate both modern
+ // and legacy records, including printers sharing a stand and a free-standing one.
+ const machines=seats().flatMap(s=>s.profile.devices.filter(d=>d.type==='printer'));
+ for(const [i,[publicTitle,printerKind,life]] of [
+  ['Альфа','Принтер','Списано'],['Бета','МФУ','В эксплуатации'],
+  ['Гамма','Принтер','В эксплуатации'],['Дельта','МФУ','В ремонте'],
+  ['Эпсилон','МФУ','Резерв'],['Старая запись','Принтер','На складе'],
+  ['Омега','',''],['МФУ на табличке','Принтер','']
+ ].entries())Object.assign(machines[i],{publicTitle,printerKind,life,serial:'PRIVATE-123'});
+ Object.assign(machines[6],{name:'MFP Test',model:'PRIVATE-MODEL'});
+ const legacyPrinter=machines[6];
+ editing=true;
+ const oldTitle=machines[8];
+ Object.assign(oldTitle,{publicTitle:'МФУ на площадке',name:'',model:'',printerKind:'',life:''});
+ const fields=document.createElement('div');
+ staffFields(fields,oldTitle,false);
+ check(fields.querySelector('[data-record=printerKind]')?.value==='','printer class unavailable on legacy card');
+ publicationEditor();
+ const share=root.querySelector('dialog[open].share-editor');
+ const sharingRow=title=>[...share.querySelectorAll('.share-row')].find(row=>row.querySelector('input:not([type=checkbox])')?.value===title);
+ check(sharingRow('Альфа').textContent.includes('Списано')&&sharingRow('Дельта').textContent.includes('В ремонте'),'explain excluded printers to IT');
+ const oldKind=sharingRow('Омега').querySelector('select');
+ check(oldKind?.value==='МФУ','legacy printer class missing');
+ sharingRow(oldTitle.publicTitle).querySelector('input:not([type=checkbox])').value='Площадка';
+ sharingRow('Омега').querySelector('input:not([type=checkbox])').value='Север';
+ if(oldKind)oldKind.value='Принтер';
+ share.applyDraft();editing=false;
+ check(legacyPrinter.publicTitle==='Север'&&legacyPrinter.printerKind==='Принтер','cannot correct a legacy printer class');
+ check(oldTitle.printerKind==='МФУ'&&oldTitle.publicTitle==='Площадка','renaming a legacy MFP lost its class');
+ oldTitle.publicTitle='';
+ check(machines[0].publicTitle==='Альфа','temporarily unavailable title lost');
+ const hidden=[],published=staffPlans(hidden),safe=directoryData(published),publicText=JSON.stringify(safe);
+ check(hidden.length===4&&['Альфа','Дельта','Эпсилон','Старая запись','PRIVATE-','В эксплуатации'].every(s=>!publicText.includes(s)),'inactive equipment or private fields published');
+ const publicPrinters=safe.flatMap(f=>f.places.filter(p=>p.kind==='printer'));
+ check(publicPrinters.length===4&&publicPrinters.find(p=>p.title==='Бета')?.printerKind==='МФУ','missing public printer class');
+ const sample=open(390,844,'',safe);
+ const titles=query=>{sample.search(query);return [...sample.list.children].map(b=>b.firstChild.textContent)};
+ for(const q of ['МФУ','mfp'])check(titles(q).join()==='Бета','false printer match '+q);
+ check(titles('принтер').length===4&&titles('обычный принтер').length===3,'general vs print-only search');
+ check(titles('Север').length===1&&sample.list.textContent.includes('Принтер'),'printer class missing from result');
+ sample.close();
+ const before=structuredClone(safe),renamed=before.flatMap(f=>f.places).find(p=>p.title==='Бета');
+ renamed.printerKind='Принтер';
+ const comparison=document.createElement('div');
+ publicationChanges(comparison,before,safe);
+ check(comparison.textContent.includes('МФУ')&&comparison.textContent.includes('Бета'),'class change missing in preview');
+ const free=addSite({kind:'printer',id:'printer-5-631',floor:5,x:destination.point[0],y:destination.point[1],life:'В ремонте',publicTitle:'Неработающий',customName:'MFP'});
+ check(!JSON.stringify(staffPlans()).includes(free.publicTitle),'standalone printer in repair');
+ free.life='В эксплуатации';
+ check(staffPlans().flatMap(f=>f.places).find(p=>p.title===free.publicTitle)?.printerKind==='МФУ','legacy standalone printer name');
  return {errors};
 }
 // The shared browser probe serializes the function. Embed local CSS for the isolated frames.

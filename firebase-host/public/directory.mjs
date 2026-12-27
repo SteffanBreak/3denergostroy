@@ -15,6 +15,7 @@ export function directoryData(input){
    hint:label(p.hint),
    ...(typeof p.sign==='string'&&/^\d{3}$/.test(p.sign)&&p.sign!==p.room?{sign:p.sign}:{}),
    kind:['person','printer','room'].includes(p.kind)?p.kind:'room',
+   ...(p.kind==='printer'&&['Принтер','МФУ'].includes(p.printerKind)?{printerKind:p.printerKind}:{}),
    title:label(p.title),room:label(p.room),department:label(p.department),
    phone:p.kind==='person'&&/^\d{2,8}$/.test(p.phone)?String(p.phone):'',
    point:xy(p.point),path:p.path.map(xy),toRoom:p.toRoom===true
@@ -169,10 +170,13 @@ export function showDirectory(root,input,stamp,options={}){
  }
  sidebar.addEventListener('focusout',transferFocus);map.addEventListener('focusout',transferFocus);
  function select(p,focus=false){
+  const refine=routing&&selected?.kind==='room'&&p.kind!=='room'&&p.roomId===selected.roomId&&p.f===selected.f;
   if(selected!==p)feedback=null;
   if(prompt&&!lift)forgetLift();
-  if(lift)focus=false;
-  selected=p;floor=p.f;scale=focus?3:1;center=focus?p.point:null;origin=null;startFloor=lift;routing=!focus;
+  if(lift||refine)focus=false;
+  // A colleague or printer in this room is the same trip, on the same leg.
+  if(!refine){floor=p.f;origin=null;startFloor=lift}
+  selected=p;scale=focus?3:1;center=focus?p.point:null;routing=!focus;
   root.classList.add('has-place');render(!focus);
   root.scrollTop=0;focusCard();
  }
@@ -192,7 +196,9 @@ export function showDirectory(root,input,stamp,options={}){
   root.classList.remove('has-place');search.focus({preventScroll:true});root.scrollTop=0;
  }
  const roomNumber=p=>p.sign?p.room+' / '+p.sign:p.room;
- const subtitle=(p,phone=true)=>[p.f.floor+' этаж',p.kind!=='room'&&p.room&&'каб. '+p.room,p.sign&&'На двери '+p.sign,p.hint,p.department,phone&&p.phone&&'доб. '+p.phone].filter(Boolean).join(' · ');
+ const subtitle=(p,phone=true)=>[p.f.floor+' этаж',p.kind!=='room'&&p.room&&'каб. '+p.room,
+  p.sign&&'На двери '+p.sign,p.hint,p.toRoom&&p.path.length&&'Только до кабинета',
+  p.printerKind,p.department,phone&&p.phone&&'доб. '+p.phone].filter(Boolean).join(' · ');
  const collator=new Intl.Collator('ru',{numeric:true});
  // Browse by floor and number before shared facilities. Explicit searches use relevance.
  const browseGroup=p=>p.kind!=='room'?2:/^кабинет\s/i.test(p.title)?0:1;
@@ -200,9 +206,11 @@ export function showDirectory(root,input,stamp,options={}){
   (a.kind==='room'?a.f.floor-b.f.floor||collator.compare(a.room,b.room):collator.compare(a.title,b.title))
  ).map(p=>{
   // Category aliases are search terms only. Never change a published title or description.
-  const aliases=p.kind==='printer'?'принтеры МФУ':p.kind!=='room'?'':/душев/i.test(p.title)?'душевые':
+  // Older publications retain the public name only. Never assume that every printer scans.
+  const printer=p.kind==='printer'&&(p.printerKind||(/мфу|mfp/i.test(p.title)?'МФУ':'Принтер'));
+  const aliases=printer?'принтеры'+(printer==='МФУ'?' мфу mfp':' обычный'):p.kind!=='room'?'':/душев/i.test(p.title)?'душевые':
    /туалет|санузел|зона с кабинами/i.test(p.title)?'WC туалеты санузел санузлы':'';
-  return {p,text:norm([p.title,p.room,subtitle(p),aliases].join(' '))};
+  return {p,printer,text:norm([p.title,p.room,subtitle(p),aliases].join(' '))};
  });
  let chooseZone=false;
  function copy(label,value){
@@ -246,7 +254,8 @@ export function showDirectory(root,input,stamp,options={}){
   const number=query.match(/^(?:(?:кабинет|коридор) )?(\d+[а-яa-z]?)(?: |$)/)?.[1];
   const exact=p=>number&&(norm(p.room)===number||p.sign===number);
   const rank=p=>exact(p)?(p.kind==='room'?3:1):p.phone&&p.phone===query?2:0;
-  const found=entries.filter(({text})=>words.every(w=>text.includes(w))).map(entry=>entry.p);
+  const kind=words.some(w=>w==='мфу'||w==='mfp')?'МФУ':words.includes('обычный')&&words.includes('принтер')?'Принтер':'';
+  const found=entries.filter(({text,printer})=>(!kind||printer===kind)&&words.every(w=>text.includes(w))).map(entry=>entry.p);
   const onFloor=level?found.filter(p=>p.f.floor===requested):found;
   const rows=onFloor.filter(p=>(!limit||p.f===limit)&&(!category||category===p.kind));
   if(query)rows.sort((a,b)=>rank(b)-rank(a)||collator.compare(a.title,b.title));
@@ -436,6 +445,7 @@ export function showDirectory(root,input,stamp,options={}){
      from.add(new Option(name+' · '+subtitle(p),p.roomId));
     }
     from.value=origin?.roomId||String(startFloor||dest);
+    from.title=from.selectedOptions[0]?.text||'Откуда идти';
     from.onchange=()=>{
      origin=all.find(p=>p.kind==='room'&&p.roomId===from.value)||null;
      startFloor=origin?.f.floor||Number(from.value);
@@ -451,7 +461,8 @@ export function showDirectory(root,input,stamp,options={}){
      path=!origin?selected.path:cross?(floor===origin.f?origin.path.slice().reverse():selected.path):between(floor,origin.path,selected.path);
     }
     label.append(from);
-    const caption=make('div','Маршрут','way-caption');caption.append(make('small','Бета'));
+    const caption=make('div',null,'way-caption');
+    caption.append(make('div','Маршрут'),make('div','Старт'),make('small','Бета'));
     route.append(caption,label);info.append(route);
     if(cross&&path.length)choicesForLegs();
     route.append(close);
@@ -472,9 +483,9 @@ export function showDirectory(root,input,stamp,options={}){
     else if(cross&&floor===origin.f)steps.textContent='Дойдите до лифта. '+transfer;
     else{
      const change=n!==dest&&!origin?transfer+' ':'';
-     const walk=path.length===1?'Вы у цели.':(origin&&!cross?'Идите по линии':'Идите от лифта по линии')+
+     const walk=path.length===1?(selected.toRoom?'Вы у кабинета.':'Вы у цели.'):(origin&&!cross?'Идите по линии':'Идите от лифта по линии')+
       (selected.sign?' до двери '+selected.sign:selected.room?' до '+selected.room:'')+'.';
-     steps.textContent=change+walk+(selected.toRoom?' Последний участок от кабинета уточните на месте.':'');
+     steps.textContent=change+walk+(selected.toRoom?' Дальше уточните на месте.':'');
     }
     if(fit&&path.length)fitLeg(path);
     info.append(steps);

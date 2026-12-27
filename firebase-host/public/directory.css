@@ -154,6 +154,7 @@
 .way-info textarea{width:100%;padding:10px;font:inherit;min-height:84px;border:1px solid #8a9eb2;border-radius:10px;background:#fff;color:var(--ink);resize:vertical}
 .way-route{gap:12px;padding-top:10px;border-top:1px solid #e3ebf3}
 .way-caption{gap:6px;font-weight:600;font-size:15px}
+.way-caption div:nth-child(2){display:none}
 .way-caption small{font-weight:600;color:#315379;background:#edf3fa;padding:2px 6px;font-size:12px;border-radius:6px}
 .way-route label{display:flex;align-items:center;gap:8px;min-width:0;flex:1;margin:0;color:var(--muted);font-size:14px;white-space:nowrap}
 .directory .way-route select{font-size:16px;font-weight:400;text-overflow:ellipsis;min-width:0;flex:1;max-width:360px;padding:6px 10px;border-color:#bdcfe3}
@@ -170,6 +171,8 @@
  .way-route label{font-size:0;gap:0}
  .directory .way-route select{max-width:none}
  .way-caption{flex-direction:column;align-items:start;gap:1px;font-size:13px}
+ .way-caption div:first-child{display:none}
+ .way-caption div:nth-child(2){display:block}
  .way-caption small{font-size:11px}
  .way-legs{grid-column:1/-1;grid-row:2;width:100%}
  .directory .way-close{grid-column:3;grid-row:1;width:36px;min-height:40px;padding:4px}
