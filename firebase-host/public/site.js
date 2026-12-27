@@ -33,14 +33,14 @@ async function read(s,name,signal,endpoint=s.endpoint) {
   if(!r.ok)throw new AccessIssue('Нет доступа к карте или база недоступна.');
   return r.json();
 }
-async function saveLayout(s,original,mine){
+async function saveLayout(s,original,mine,options={}){
   const signal=AbortSignal.timeout(45000);
   let old=await read(s,'layout',signal);
   for(let attempt=0;attempt<2;attempt++){
     const live=unpack(old);
     if(live.rev<original.rev)throw Error('Версия карты изменилась. Скачайте черновик и войдите заново.');
-    if(!changedObjects(mine,live).length)return live;
-    const next=live.rev===original.rev?mine:merge(original,mine,live);
+    if(!options.resolution&&!changedObjects(mine,live).length)return live;
+    const next=live.rev===original.rev&&!options.resolution?mine:merge(original,mine,live,options);
     if(next!==mine&&!changedObjects(next,live).length)return live;
     const body=JSON.stringify({writes:writes(old.name,old,next,s.uid)});
     const auth=await token(s,signal);
@@ -378,7 +378,8 @@ window.addEventListener('message',async e=>{
     if(s.busy||base!==s.base.rev)throw Error('Проверьте версию и повторите сохранение.');
     s.busy=true;
     try{
-      const saved=await saveLayout(s,e.data.original||s.base,layout);
+      const {defaults,resolution}=e.data;
+      const saved=await saveLayout(s,e.data.original||s.base,layout,{defaults,resolution});
       if(session!==s)throw Error('Сеанс завершён.');
       // The iframe acknowledges via atlas-adopt. A late response on a closed
       // channel must not advance our base while the editor still has its draft.
@@ -388,5 +389,5 @@ window.addEventListener('message',async e=>{
       if(error.name==='TimeoutError')throw Error('Нет ответа сервера. Черновик остался в редакторе.');
       throw error;
     }finally{s.busy=false}
-  }catch(err){port.postMessage({error:err.message,conflicts:err.conflicts})}finally{port.close()}
+  }catch(err){port.postMessage({error:err.message,conflicts:err.conflicts,fields:err.fields,rev:err.rev})}finally{port.close()}
 });

@@ -3258,7 +3258,49 @@ function rotateDesk(delta){
   }
   s.angle=angle;status('');draw();
 }
-async function commitLayout(){
+// Supply the model defaults only for built-in desks involved in this edit.
+// The host uses these for comparison only, never as new layout fields.
+function mergeDefaults(next){
+  const base=originalDraft||committed,defaults={},ids=new Set(Object.keys(next.profiles));
+  for(const ports of Object.values(next.ports))for(const p of ports)if(p.to)ids.add(p.to.seat);
+  for(const id of ids){
+    if(originalSeats.has(id)&&!base.profiles?.[id]&&!base.removed?.includes(id))defaults[id]=profileFor(id);
+  }
+  return defaults;
+}
+function showSaveConflict(error){
+  if(!editing||root.querySelector('dialog[open]'))return;
+  const fields=error.fields,dlg=toolDialog(fields?.length?'Какие значения сохранить?':'Карта не сохранена');
+  dlg.dataset.saveConflict='';
+  const download=action('Скачать черновик',()=>exportFile({layout:layoutCopy(snapshotLayout(committed.rev))}));
+  if(!fields?.length){
+    dlg.append(dom('p',error.message,'atlas-card'),action('Вернуться к правке',()=>dlg.close()),download);
+    return;
+  }
+  const labels={serial:'Серийный номер',asset:'Инвентарный номер',name:'Название',notes:'Примечание'};
+  const format=value=>value?'«'+value+'»':'пусто';
+  dlg.append(dom('p','Вы и коллега изменили одни и те же поля. Выберите значение для каждого. Остальные совместимые правки сохранятся вместе с ними.'));
+  const choices=[],save=action('Сохранить выбранное',()=>{
+    if(save.disabled)return;
+    dlg.close();commitLayout({rev:error.rev,choices});
+  },'primary-action');
+  save.disabled=true;
+  for(const data of fields){
+    const {seat,device,field:key,before,mine,live}=data;
+    const subject=[seat,device&&(catalog[device.type]?.name||'Устройство'),device?.id&&'№ '+device.id].filter(Boolean).join(' · ');
+    const card=dom('section',null,'atlas-card'),pick=dom('select'),choice={data,value:''};
+    choices.push(choice);card.append(dom('strong',subject+' · '+labels[key]));
+    if(device)card.append(dom('p','ID · '+device.uid));
+    card.append(dom('p','Было · '+format(before)),dom('p','У меня · '+format(mine)),dom('p','В версии '+error.rev+' · '+format(live)));
+    pick.add(new Option('Выберите значение',''));
+    pick.add(new Option('Моё значение','mine'));pick.add(new Option('Из версии '+error.rev,'live'));
+    pick.onchange=()=>{choice.value=pick.value;save.disabled=choices.some(c=>!c.value)};
+    field(card,'Что сохранить',pick);dlg.append(card);
+  }
+  dlg.append(save,action('Вернуться к правке',()=>dlg.close()),download);
+  dlg.querySelector('select').focus({preventScroll:true});
+}
+async function commitLayout(resolution){
   if(!editing||root.inert||hosted&&hosted.role!=='admin')return false;
   if(incompatibleLayout){status('Модель не загрузила часть объектов. Сохранение остановлено. '+incompatibleLayout);return false}
   const latest=readLocal();
@@ -3268,7 +3310,7 @@ async function commitLayout(){
     root.inert=true;draftState.textContent='Сохраняем…';editingBar.setAttribute('aria-busy','true');
     const channel=new MessageChannel();
     const slow=setTimeout(()=>status('Сервер отвечает дольше обычного. Проверяем сохранение…'),30000);
-    let deadline;
+    let deadline,conflict;
     try{
       const saved=await new Promise((resolve,reject)=>{
         deadline=setTimeout(()=>reject(Error('Нет подтверждения от сервера. Черновик оставлен для повторной попытки.')),75000);
@@ -3277,10 +3319,14 @@ async function commitLayout(){
           else{
             const error=Error(e.data?.error||'Не удалось проверить сохранённую расстановку.');
             if(Array.isArray(e.data?.conflicts))error.conflicts=e.data.conflicts;
+            if(Array.isArray(e.data?.fields)&&Number.isSafeInteger(e.data.rev)){
+              error.fields=e.data.fields;error.rev=e.data.rev;
+            }
             reject(error);
           }
         };
-        parent.postMessage({type:'atlas-save',layout:next,base:committed.rev,original:originalDraft,acknowledge:true},hosted.origin,[channel.port2]);
+        parent.postMessage({type:'atlas-save',layout:next,base:committed.rev,original:originalDraft,
+          defaults:mergeDefaults(next),resolution,acknowledge:true},hosted.origin,[channel.port2]);
       });
       committed=saved;applyLayout(committed);incompatibleLayout=missingLayoutObjects(committed);
       parent.postMessage({type:'atlas-adopt',layout:committed},hosted.origin);
@@ -3290,11 +3336,13 @@ async function commitLayout(){
     }catch(error){
       const question=error.conflicts?.find(key=>drawingIssues.some(q=>key==='drawing:'+q.id));
       if(question)lastDrawingEdit=question.slice('drawing:'.length);
+      else if(error.conflicts)conflict=error;
       trackDraft();status(error.message);return false;
     }
     finally{
       clearTimeout(slow);clearTimeout(deadline);channel.port1.close();root.inert=false;
       editingBar.removeAttribute('aria-busy');updateVersion();
+      if(conflict)showSaveConflict(conflict);
     }
   }
   let durable=false;
@@ -3311,7 +3359,7 @@ async function commitLayout(){
   committed=next;applyLayout(committed);incompatibleLayout=missingLayoutObjects(committed);
   endEdit();save();status(durable?'Сохранено в этом браузере. Для переноса скачайте карту.':'Расстановка сохранена в виджете.');return true;
 }
-el('[data-edit=commit]').onclick=commitLayout;
+el('[data-edit=commit]').onclick=()=>commitLayout();
 window.addEventListener('storage',e=>{if(e.key===layoutKey&&!editing){adoptLayout(readLocal());update()}});
 let frame=0,hits=[],deskSurfaces=[];
 // Interpolate only the rendered view. Saving and hit targets use the final camera.
