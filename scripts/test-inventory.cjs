@@ -152,5 +152,42 @@ require('./browser-probe.cjs')(function inventoryChecks(){
   p.kind='Электропитание';p.to={seat:a.id,unit:diskUnit(phone),jack:' 1 '};
  },'Повтор разъёма','backup accepts repeated jack names');
  reject(data=>{data.printers.find(p=>p.id===fid).uid=printer.uid},'Один ID','backup duplicates standalone printer and device on stand');
+ // Returning a wired standalone printer must not also retire it or a neighbour's cable.
+ const floor=at(fid),metadata={asset:'IN-005',serial:'SER-005',life:'В эксплуатации',customName:'МФУ QA',
+  publicTitle:'Общий принтер',service:'2026-05-01 · TEST',moves:'Поставка',cartridges:'TEST',checkedOn:'2026-05-02'};
+ Object.assign(floor,metadata);choose(floor,true);
+ const send=by(el('.inspector'),'Передать на склад');check(send,'missing floor printer stock action');
+ send.click();check(confirmBox.open&&question.textContent.includes('справочник')&&question.textContent.includes('5'),'no warning before return');
+ decline.click();finishEditAction();check(linksTo(floor).length===1&&unique(floor.uid,fid)===floor,'decline changed floor printer');
+ send.click();confirm();finishEditAction();
+ const stocked=unique('qa-floor','stock');
+ check(!at(fid)&&!linksTo(floor).length&&linksTo(at(pid)).length===1,'stocking left an old port or disconnected another printer');
+ check(stocked.type==='printer'&&stocked.life==='Резерв'&&stocked.model===floor.model&&stocked.name===floor.customName&&!stocked.publicTitle,'invalid warehouse record');
+ undoEdit();check(unique('qa-floor',fid).publicTitle===floor.publicTitle&&linksTo(at(fid)).length===1,'undo warehouse lost publication or cable');
+ redoEdit();
+ const warehouse=JSON.parse(JSON.stringify(layoutCopy(snapshotLayout(10))));
+ loadDraft(warehouse,committed);const item=unique('qa-floor','stock');
+ stockCard(item);
+ const ticket=el('dialog.atlas-tools[open]'),install=by(ticket,'Вернуть на карту');
+ check(install,'cannot issue printer onto the floor');
+ check(!ticket.querySelector('[data-record=publicTitle]')&&ticket.textContent.includes('справочник'),'warehouse offers a public title that will be silently discarded');
+ for(const state of ['Списано','В ремонте']){
+  set(ticket.querySelector('[data-record=life]'),state);install.click();
+  check(install.disabled&&!el('dialog[data-printer-move][open]')&&stock.includes(item),'warehouse block bypassed: '+state);
+ }
+ set(ticket.querySelector('[data-record=life]'),'Резерв');finishEditAction();install.click();
+ const installDialog=el('dialog[data-printer-move][open]'),[level,dest]=installDialog.querySelectorAll('select');
+ set(level,a.floor);check([...dest.options].find(o=>o.value===pid)?.disabled,'full stand not blocked on floor issue');
+ set(level,4);const next=roomSites.find(r=>r.floor===4&&r.label==='404');set(dest,next.id);
+ by(installDialog,'Установить').click();confirm();finishEditAction();
+ const installed=selectedObject();
+ check(installed.kind==='printer'&&installed.publicRoom===next.id&&installed.floor===4&&unique('qa-floor',installed.id)===installed,'wrong location after stock issue');
+ check(installed.life==='В эксплуатации'&&installed.moves.split('\n').length===3&&installed.moves.includes('Склад')&&!linksTo(installed).length,'wrong status, port or movement log');
+ const exported=JSON.parse(JSON.stringify(layoutCopy(snapshotLayout(11))));
+ undoEdit();check(unique('qa-floor','stock').life==='Резерв','undo issue');redoEdit();
+ loadDraft(exported,committed);
+ const returned=unique('qa-floor',installed.id);
+ for(const key of ['asset','serial','customName','service','cartridges','checkedOn','life'])check(returned[key]===metadata[key],'lost on warehouse roundtrip: '+key);
+ check(!inventoryConflict()&&returned.model===floor.model&&linksTo(at(pid)).length===1&&!linksTo(returned).length,'warehouse restore lost physical port or model');
  return {errors:[]};
 });

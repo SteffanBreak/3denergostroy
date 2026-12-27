@@ -1093,7 +1093,10 @@ function readProfile(obj,base){
     if(!item||!Object.hasOwn(catalog,item.type)||!Number.isSafeInteger(item.id)||item.id<1||used.has(item.id))return null;
     if(![item.u,item.v,item.turn].every(Number.isFinite))return null;
     const d={...inventoryRecord(item),type:item.type,id:item.id,turn:((Math.round(item.turn/90)%4+4)%4)*90};
-    if(d.type==='printer')for(const key of ['model','cartridges'])d[key]=typeof item[key]==='string'?item[key]:'';
+    if(d.type==='printer'){
+      for(const key of ['model','cartridges'])d[key]=typeof item[key]==='string'?item[key]:'';
+      if(item.survey)d.survey=readSurvey(item.survey);
+    }
     moveDevice(d,item.u,item.v,desk);used.add(d.id);devices.push(d);
   }
   const extension=obj.extension??base?.extension;
@@ -1369,12 +1372,13 @@ function printerMode(active){
 placeButton.onclick=()=>printerMode(editing&&state.floor&&placingPrinter!=='printer'?'printer':false);
 standButton.onclick=()=>printerMode(editing&&state.floor&&placingPrinter!=='stand'?'stand':false);
 function cancelPlacement(){if(placingPrinter)printerMode(false)}
-function printerFits(x,y,stand=false,moving=null){
-  const floor=floors.get(state.floor);
+function printerFits(x,y,stand=false,moving=null,room=null){
+  const floor=floors.get(room?.floor||state.floor);
   if(!floor)return false;
-  const zone=state.mode==='survey'?photoZones.get(state.zone).boundary:state.mode==='room'?survey.boundary:floor.boundary;
+  const zone=room?floor.boundary:state.mode==='survey'?photoZones.get(state.zone).boundary:state.mode==='room'?survey.boundary:floor.boundary;
   const [w,d]=printerHalfSize(moving||{stand});
   const ring=corners(x,y,0,-w,-d,w,d);
+  if(room&&(!ring.every(p=>containsRoomPoint(room,p))||unambiguousRoomAt(floor.n,x,y)!==room))return false;
   const overlaps=outline=>!outline.every(p=>p[0]<x-w)&&!outline.every(p=>p[0]>x+w)&&
     !outline.every(p=>p[1]<y-d)&&!outline.every(p=>p[1]>y+d)&&overlapDepth(ring,outline)>.001;
   const blocked=([a,b,c,e])=>overlaps([[a,b],[c,b],[c,e],[a,e]]);
@@ -1383,10 +1387,26 @@ function printerFits(x,y,stand=false,moving=null){
     floor.visibleDoors.some(door=>doorZones(door).some(overlaps)))return false;
   const obstacle=m=>m.z<.93&&m.z+m.h>.05&&furnitureVisible(m)&&overlaps(m.corners);
   if(geometry.get(floor.n).solids.some(obstacle)||floorFurniture.get(floor.n).some(obstacle))return false;
+  if(room&&floor.n===5&&blockMesh().some(obstacle))return false;
   for(const s of seats())if(s.floor===floor.n){
-    if(stationFootprint(s).some(overlaps))return false;
+    if(stationFootprint(s).some(overlaps)||room&&stationMesh(s).some(obstacle))return false;
   }
   return !floorPrinters().some(p=>p!==moving&&p.floor===floor.n&&printerMesh(p).some(obstacle));
+}
+function freePrinterSpot(room,moving){
+  // Search on the destination floor without changing the current view or draft.
+  for(let radius=0;radius<=4.5;radius+=.25){
+    const steps=Math.max(1,Math.ceil(2*Math.PI*radius/.25));
+    for(let i=0;i<steps;i++){
+      const a=2*Math.PI*i/steps,x=round(room.x+radius*Math.cos(a)),y=round(room.y+radius*Math.sin(a));
+      if(printerFits(x,y,false,moving,room))return {x,y};
+    }
+  }
+}
+function nextPrinterId(floor){
+  let n=1;
+  while(siteById.has('printer-'+floor+'-'+n))n++;
+  return 'printer-'+floor+'-'+n;
 }
 function printerHalfSize(o){
   if(!o.stand)return [.27,.24];
@@ -1401,9 +1421,7 @@ function placePrinter(sx,sy){
   const {x,y}=floorPoint(sx,sy);
   const stand=placingPrinter==='stand';
   if(!printerFits(x,y,stand)){status('Выберите свободное место внутри этажа, вдали от дверей и лестниц.');return}
-  let n=1;
-  while(siteById.has('printer-'+state.floor+'-'+n))n++;
-  const printer=addSite({kind:'printer',floor:state.floor,id:'printer-'+state.floor+'-'+n,
+  const printer=addSite({kind:'printer',floor:state.floor,id:nextPrinterId(state.floor),
     uid:newId(),x,y,angle:0,customName:'',model:'',ip:'',...(stand?{stand:true,profile:standProfile()}:{})});
   invalidateFloor();printerMode(false);choose(printer);refreshTerms();
   el('.printer-card input')?.focus({preventScroll:true});
@@ -1434,6 +1452,7 @@ function printerRoom(panel,o){
   if(o.floor===4){invalidateFloor();draw()}
  };
  field(panel,'Кабинет принтера',pick);
+ if(!isStand(o))panel.append(dom('small','Поле меняет только подпись. Для смены места выберите «Перенести принтер».','panelnote'));
 }
 function standFull(o){return o.profile.devices.filter(d=>d.type==='printer').length>=Math.floor(o.profile.width/.42)}
 function standCard(panel,o){
@@ -1455,6 +1474,8 @@ function standCard(panel,o){
         field(fields,label,input).classList.add('wide');
       }else if(d[key])fields.append(dom('span',label),dom('b',d[key]));
     }
+    if(editing)fields.append(action('Перенести принтер',()=>relocatePrinter(o,d),'wide'));
+    if(hosted)fields.append(action('QR-код устройства',()=>showCode('device',d.uid||legacyId(o,d)),'wide'));
     inventoryFields(fields,d,'printer');
     if(editing)fold(fields,'Подключить к розетке',body=>connectionForm(body,{seat:o,unit:diskUnit(d)}));
     if(editing)fields.append(action('На склад',()=>storeDevice(o,d)),action('Убрать '+type.toLowerCase(),()=>askAtlas('Убрать устройство и подключения?',()=>{
@@ -1479,6 +1500,8 @@ function standCard(panel,o){
   panel.append(form);networkSummary(panel,o);
 }
 function printerCard(panel,o){
+  if(editing)panel.append(action('Перенести принтер',()=>relocatePrinter(o)),action('Передать на склад',()=>storeDevice(o,o)));
+  if(hosted)panel.append(action('QR-код устройства',()=>showCode('device',o.uid||legacyId(o,o))));
   printerRoom(panel,o);
   const box=dom('div',null,'seat-fields printer-card');
   for(const [key,label] of [['customName','Название'],['model','Модель'],['ip','IP']]){
@@ -3209,6 +3232,10 @@ function requestDelete(){
  const lines=[name];
  if(o.profile?.employee)lines.push('С этого места будут удалены данные сотрудника «'+o.profile.employee+'».');
  if(count)lines.push('Устройств к удалению: '+count+'. Чтобы сохранить технику, сначала передайте её на склад.');
+ if(o.kind==='printer'&&!isStand(o)){
+  lines.push('Запись принтера, история и QR-код будут удалены. Чтобы сохранить их, выберите «Передать на склад».');
+  if(o.publicTitle?.trim())lines.push('После сохранения обновите справочник сотрудников.');
+ }
  const links=movableOutlet(o)?o.ports.filter(p=>p.to).length:linksTo(o).length;
  if(links)lines.push('Будут отключены кабели: '+links+'.');
  lines.push('Изменение можно отменить до сохранения.');
@@ -6126,6 +6153,13 @@ function objectActions(o){
   if(editing&&o.profile.employee?.trim())command('Переселить сотрудника',()=>moveEmployee(o));
   if(hosted)command('QR-код места',()=>showCode('seat',o.profile.uid||o.id));
  }
+ if(o.kind==='printer'&&!isStand(o)){
+  if(editing){
+   command('Перенести принтер',()=>relocatePrinter(o));
+   command('Передать на склад',()=>storeDevice(o,o));
+  }
+  if(hosted)command('QR-код устройства',()=>showCode('device',o.uid||legacyId(o,o)));
+ }
  if(editing&&editLevel==='full'&&(o.kind==='seat'||o.kind==='printer'||movableOutlet(o)))command('Удалить объект…',()=>{choose(o);requestDelete()});
 }
 // Two contacts control the camera, never a selected desk or outlet.
@@ -6255,16 +6289,7 @@ canvas.onpointerup=e=>{
   }else if(previous.moved&&previous.seat){
     if(previous.preview?.valid)Object.assign(previous.seat,{x:previous.preview.x,y:previous.preview.y});
     if(previous.preview)draw();
-    // Update a matching room only on a completed move. Preserve an empty
-    // or deliberately different assignment, and never guess on a boundary.
-    const o=previous.seat;
-    if(o.kind==='printer'&&o.publicRoom&&unambiguousRoomAt(o.floor,previous.sx,previous.sy)?.id===o.publicRoom){
-      const room=unambiguousRoomAt(o.floor,o.x,o.y);
-      if(room&&room.id!==o.publicRoom){
-        o.publicRoom=room.id;renderInspector();
-        status('Кабинет принтера изменён на '+roomLabel(room)+'.');
-      }
-    }
+    if(previous.seat.kind==='printer')finishPrinterDrop(previous.seat,previous.sx,previous.sy);
     for(const input of root.querySelectorAll('[data-coordinate]'))input.value=previous.seat[input.dataset.coordinate];
   }else if(previous.moved&&!editing)save();
 };
@@ -7080,7 +7105,7 @@ function inventoryFields(parent,d,type){
  if(type==='monitor')set('diagonal','Диагональ, дюймы');
  if(type==='ups'){set('power','Мощность, ВА');set('battery','Замена АКБ','date')}
  if(type==='printer'){
-  staffFields(parent,d,false);
+  if(!stock.includes(d))staffFields(parent,d,false);
   set('cartridges','Совместимые картриджи');
   const history=detailsBox(parent,'История замен картриджей');
   const entries=dom('p',d.service||'Нет записей');entries.style.whiteSpace='pre-wrap';history.append(entries);
@@ -7357,15 +7382,154 @@ function overlapsDevice(d,items){
 function recordMove(d,from,to){
  d.moves=[d.moves,new Date().toISOString().slice(0,10)+' · '+from+' → '+to].filter(Boolean).join('\n');
 }
+function stockIssueProblem(d){
+ return d.life==='В ремонте'?'Устройство в ремонте. После ремонта измените состояние.':
+   d.life==='Списано'?'Устройство списано. Выдача недоступна.':'';
+}
+function deviceAt(s,d){
+ if(!s)return stock.includes(d);
+ return siteById.get(s.id)===s&&(s===d?s.kind==='printer'&&!isStand(s):s.profile?.devices.includes(d));
+}
+function cableNames(s,d){
+ return s?linksTo(s,s===d?'printer':diskUnit(d)).map(({o,p})=>objectTitle(o)+' · '+p.label):[];
+}
+function detachDevice(s,d){
+ if(!s){stock.splice(stock.indexOf(d),1);return}
+ if(s===d){
+  freeLinks(s);sites.splice(sites.indexOf(s),1);siteById.delete(s.id);
+  if(state.selection===s.id)state.selection=null;
+ }else{
+  freeLinks(s,diskUnit(d));s.profile.devices.splice(s.profile.devices.indexOf(d),1);stationMeshes.delete(s);
+ }
+}
+// Keep the printed QR identity separate from the floor-local or stand-local ID.
+function printerRecord(s,d){
+ return {...inventoryRecord(d),uid:d.uid||legacyId(s,d),name:d.customName||d.name||'',
+  model:d.model||'',cartridges:d.cartridges||'',...(d.survey?{survey:readSurvey(d.survey)}:{})};
+}
+function printerLocation(o,room=locationRoom(o)||unambiguousRoomAt(o.floor,o.x,o.y)){
+ return [o.floor+' этаж',room&&roomTitle(room),(o.kind==='seat'||isStand(o))&&objectTitle(o)].filter(Boolean).join(' · ');
+}
+function finishPrinterDrop(o,sx,sy){
+ const {floor,x,y}=o,old=unambiguousRoomAt(floor,sx,sy),room=unambiguousRoomAt(floor,x,y);
+ if(old===room)return;
+ // Preserve an empty or deliberately different assignment, and never guess on a boundary.
+ const follows=room&&old&&o.publicRoom===old.id;
+ if(o.stand&&!follows)return;
+ const from=printerLocation(o,old),to=printerLocation(o,room),links=o.stand?[]:cableNames(o,o);
+ function apply(){
+  if(!editing||siteById.get(o.id)!==o)return;
+  Object.assign(o,{x,y});
+  if(follows)o.publicRoom=room.id;
+  if(!o.stand){
+   freeLinks(o);recordMove(o,from,to);
+  }
+  invalidateFloor();refreshTerms();renderInspector();draw();
+  status((follows?'Кабинет принтера изменён на '+roomLabel(room)+'.':'Проверьте кабинет принтера.')+
+   (links.length?' Подключите кабели на новом месте.':'')+(o.publicTitle?.trim()?' После сохранения обновите справочник сотрудников.':''));
+ }
+ if(!links.length){apply();return}
+ // No draft change while the cable warning is open. Confirmation is a single undo step.
+ Object.assign(o,{x:sx,y:sy});invalidateFloor();draw();
+ askAtlas([from+' → '+to,'Отключатся кабели: '+links.join(', ')+'. Подключите их на новом месте.',
+   'После сохранения обновите справочник сотрудников.'].join('\n'),apply,{title:'Перенести принтер?',confirm:'Перенести'});
+}
+function relocatePrinter(s,d=s){
+ if(!editing||!deviceAt(s,d)||!s&&stockIssueProblem(d))return;
+ const dlg=toolDialog(s?'Перенести принтер':'Вернуть на карту'),floor=dom('select'),dest=dom('select'),hint=dom('p');
+ dlg.dataset.printerMove='';hint.setAttribute('role','status');
+ dlg.querySelector('.atlas-top button').textContent='Отмена';
+ const from=s?printerLocation(s):'Склад';
+ const title=[d.customName||d.name||'Принтер',d.model,d.asset].filter(Boolean).join(' · ');
+ const summary=dom('div',null,'wide');
+ summary.append(dom('strong',title),dom('p','Сейчас · '+from));dlg.append(summary);
+ for(const f of plans)floor.add(new Option(f.n+' этаж',f.n));
+ floor.value=String(s?.floor||state.floor||plans[0].n);
+ field(dlg,'Этаж',floor);field(dlg,'Кабинет или тумба',dest);dlg.append(hint);
+ const submit=action(s?'Перенести':'Установить',()=>{
+  const target=siteById.get(dest.value),onStand=isStand(target);
+  if(!target||!valid())return;
+  const moving=s===d?s:null,spot=onStand?null:freePrinterSpot(target,moving);
+  if(!onStand&&!spot){hint.textContent='Свободное место рядом с номером кабинета не найдено. Выберите другую комнату или тумбу.';return}
+  const to=onStand?printerLocation(target):printerLocation(target,target),links=cableNames(s,d);
+  const lines=[title,from+' → '+to];
+  if(links.length)lines.push('Отключатся кабели: '+links.join(', ')+'. На новом месте подключите их вручную.');
+  else lines.push('Принтер будет без подключения к розеткам.');
+  if(!s)lines.push('Состояние изменится на «В эксплуатации».');
+  if(!onStand)lines.push('Включится «Расстановка». Проверьте положение на карте.');
+  lines.push('До сохранения перенос можно отменить. После сохранения обновите справочник сотрудников.');
+  askAtlas(lines.join('\n'),()=>{
+   if(!valid()||siteById.get(dest.value)!==target)return;
+   const fields=printerRecord(s,d);
+   if(!s){fields.life='В эксплуатации';fields.publicTitle=''}
+   let placed;
+   if(onStand){
+    const devices=target.profile.devices,count=devices.length;
+    addDevice(target,'printer');
+    if(devices.length===count){hint.textContent='Принтер не помещается. Выберите другую тумбу или кабинет.';return}
+    placed=Object.assign(devices.at(-1),fields);
+   }else{
+    if(!printerFits(spot.x,spot.y,false,moving,target)){hint.textContent='Место занято. Выберите кабинет ещё раз.';return}
+    const id=moving?.floor===target.floor?moving.id:nextPrinterId(target.floor);
+    placed={...fields,customName:fields.name,name:'',kind:'printer',id,floor:target.floor,publicRoom:target.id,...spot,angle:0};
+   }
+   detachDevice(s,d);
+   recordMove(placed,from,to);
+   if(onStand)stationMeshes.delete(target);
+   else{addSite(placed);activeRoom=target.id;setEditLevel('full')}
+   root.querySelectorAll('dialog.atlas-tools[open]').forEach(x=>x.close());
+   invalidateFloor();refreshTerms();
+   if(onStand)showInventoryRecord(target,placed);else choose(placed,true);
+   status('Принтер перенесён. Проверьте подключение, сохраните изменения и обновите справочник сотрудников.');
+  },{title:s?'Перенести принтер?':'Выдать принтер со склада?',confirm:s?'Перенести':'Установить'});
+ },'primary-action');
+ dlg.append(submit);
+ function valid(){
+  const target=siteById.get(dest.value);
+  return editing&&dlg.open&&deviceAt(s,d)&&(s||!stockIssueProblem(d))&&!dest.selectedOptions[0]?.disabled&&target&&target.floor===Number(floor.value)&&
+    (isStand(target)?s!==target&&!standFull(target):target.kind==='room');
+ }
+ dest.onchange=()=>{
+  submit.disabled=!valid();
+  hint.textContent=submit.disabled?'Выберите кабинет для установки на пол или свободную тумбу.':
+    isStand(siteById.get(dest.value))?'Принтер займёт свободное место на тумбе.':'Карта найдёт свободную точку в кабинете. Положение можно уточнить после переноса.';
+ };
+ floor.onchange=()=>{
+  const n=Number(floor.value),rooms=dom('optgroup'),stands=dom('optgroup');
+  rooms.label='На пол в кабинете';stands.label='На тумбу';
+  const available=roomSites.filter(r=>r.floor===n&&!wetRooms.has(r.label)&&!(n===3&&r.label==='323'));
+  for(const r of available.sort((a,b)=>a.label.localeCompare(b.label,'ru',{numeric:true}))){
+   const current=s===d&&n===s.floor&&containsRoomPoint(r,[s.x,s.y]);
+   const option=new Option([roomTitle(r),roomDepartment(r),current&&'текущее место'].filter(Boolean).join(' · '),r.id);
+   option.disabled=current;rooms.append(option);
+  }
+  for(const o of [...seats(),...floorPrinters()].filter(o=>o.floor===n&&isStand(o)&&o!==s)){
+   const full=standFull(o),option=new Option(printerLocation(o)+(full?' · нет места':''),o.id);
+   option.disabled=full;stands.append(option);
+  }
+  dest.replaceChildren(new Option('Выберите место',''),rooms);
+  if(stands.childElementCount)dest.append(stands);
+  dest.onchange();
+ };
+ floor.onchange();floor.focus();
+}
 function storeDevice(s,d){
- if(!editing||!s.profile.devices.includes(d))return;
- const links=linksTo(s,diskUnit(d)).map(({o,p})=>objectTitle(o)+' · '+p.label);
- askAtlas('Принять на склад «'+deviceTitle(s,d)+'»? '+(links.length?'Отключатся '+links.join(', ')+'. ':'')+'Номера и история сохранятся.',()=>{
-  if(!editing||!s.profile.devices.includes(d))return;
-  freeLinks(s,diskUnit(d));s.profile.devices.splice(s.profile.devices.indexOf(d),1);
-  d.uid=d.uid||legacyId(s,d);if(!['В ремонте','Списано'].includes(d.life))d.life='Резерв';d.publicTitle='';
-  recordMove(d,objectTitle(s),'Склад');stock.push(d);
-  selectedUnit=0;stationMeshes.delete(s);invalidateFloor();linkChanged('На складе. Сохраните изменения.');
+ if(!editing||!deviceAt(s,d))return;
+ const links=cableNames(s,d),printer=s===d||d.type==='printer';
+ const item=s===d?{...device('printer',1),...printerRecord(s,d)}:d;
+ const life=['В ремонте','Списано'].includes(item.life)?item.life:'Резерв';
+ const lines=['Принять на склад «'+(s===d?objectTitle(s):deviceTitle(s,d))+'»?'];
+ if(links.length)lines.push('Отключатся кабели: '+links.join(', ')+'.');
+ lines.push('Состояние на складе — «'+life+'». Номера и история сохранятся.');
+ if(printer)lines.push('После сохранения обновите справочник сотрудников.'+(d.publicTitle?.trim()?' Название для публикации будет снято. При выдаче укажите его заново.':''));
+ askAtlas(lines.join('\n'),()=>{
+  if(!editing||!deviceAt(s,d))return;
+  detachDevice(s,d);
+  item.uid=item.uid||legacyId(s,d);item.life=life;item.publicTitle='';
+  recordMove(item,printer?printerLocation(s):objectTitle(s),'Склад');stock.push(item);
+  selectedUnit=0;invalidateFloor();
+  if(s===d){refreshTerms();update();status('Принтер на складе. Сохраните изменения и обновите справочник сотрудников.');return}
+  linkChanged('На складе. Сохраните изменения.');
   if(!isStand(s))el('.seat-tabs')?.children[1].click();
  },{title:'Передать на склад?',confirm:'Передать'});
 }
@@ -7373,6 +7537,9 @@ function stockCard(d,onReturn){
  const dlg=toolDialog('Склад · '+catalog[d.type].name);
  if(onReturn)dlg.addEventListener('close',()=>onReturn(d),{once:true});
  if(hosted)dlg.append(action('QR-код устройства',()=>showCode('device',d.uid)));
+ const printer=d.type==='printer',install=editing&&printer&&action('Вернуть на карту',()=>relocatePrinter(null,d));
+ const installNote=dom('p',null,'panelnote');
+ if(install){installNote.setAttribute('role','status');dlg.append(install,installNote)}
  dataField(dlg,d,'name','Название / модель');
  if(d.type==='printer')dataField(dlg,d,'model','Модель принтера');
  if(d.type==='mobile')dataField(dlg,d,'number','Рабочий мобильный номер');
@@ -7381,7 +7548,7 @@ function stockCard(d,onReturn){
  }
  inventoryFields(dlg,d,d.type);
  if(!editing)return;
- const dest=dom('select'),printer=d.type==='printer',query=dom('input'),hint=dom('p');
+ const dest=dom('select'),query=dom('input'),hint=dom('p');
  query.type='search';query.placeholder='Кабинет, место или сотрудник';
  field(dlg,'Куда выдать',query);field(dlg,'Выдать со склада',dest);
  hint.setAttribute('role','status');hint.dataset.issueFeedback='';dlg.append(hint);
@@ -7391,7 +7558,8 @@ function stockCard(d,onReturn){
  const submit=action('Выдать на место',()=>{
   const s=siteById.get(dest.value);if(!sync())return;
   const title=[d.name||catalog[d.type].name,d.asset,d.serial].filter(Boolean).join(' · ');
-  askAtlas('Выдать «'+title+'» на «'+objectTitle(s)+'» и отметить «В эксплуатации»?',()=>{
+  askAtlas('Выдать «'+title+'» на «'+objectTitle(s)+'» и отметить «В эксплуатации»?'+
+   (printer?' Подключите принтер на новом месте. После сохранения обновите справочник сотрудников.':''),()=>{
    if(!editing||!stock.includes(d)||siteById.get(dest.value)!==s||!sync())return;
    const items=s.profile.devices,n=items.length;addDevice(s,d.type);
    if(items.length===n){hint.textContent=el('.status').textContent||'Для устройства не хватает места.';return}
@@ -7406,11 +7574,14 @@ function stockCard(d,onReturn){
  dlg.append(submit);
  function sync(){
   const target=siteById.get(dest.value);
-  const reason=d.life==='В ремонте'?'Устройство в ремонте. После ремонта измените состояние.':
-    d.life==='Списано'?'Устройство списано. Выдача недоступна.':
-    dest.length===1?'Места не найдены. Измените запрос.':
+  const problem=stockIssueProblem(d);
+  if(install){
+   install.disabled=!!problem;
+   installNote.textContent=problem||'Выберите кабинет или тумбу. Для публикации после выдачи укажите название принтера и обновите справочник сотрудников.';
+  }
+  const reason=problem||(dest.length===1?'Места не найдены. Измените запрос.':
     dest.disabled||blocked(target)?'На тумбе нет места. Выберите другую.':
-    !target?'Выберите место для выдачи.':'';
+    !target?'Выберите место для выдачи.':'');
   hint.textContent=reason||dest.selectedOptions[0].text;submit.disabled=!!reason;
   submit.classList.toggle('primary-action',!reason);
   return !reason;
