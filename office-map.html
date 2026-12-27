@@ -7468,7 +7468,7 @@ function deviceAt(s,d){
  return siteById.get(s.id)===s&&(s===d?s.kind==='printer'&&!isStand(s):s.profile?.devices.includes(d));
 }
 function cableNames(s,d){
- return s?linksTo(s,s===d?'printer':diskUnit(d)).map(({o,p})=>objectTitle(o)+' · '+p.label):[];
+ return s?linksTo(s,s===d?undefined:diskUnit(d)).map(({o,p})=>objectTitle(o)+' · '+p.label):[];
 }
 function detachDevice(s,d){
  if(!s){stock.splice(stock.indexOf(d),1);return}
@@ -7492,24 +7492,25 @@ function finishPrinterDrop(o,sx,sy){
  if(old===room)return;
  // Preserve an empty or deliberately different assignment, and never guess on a boundary.
  const follows=room&&old&&o.publicRoom===old.id;
- if(o.stand&&!follows)return;
- const from=printerLocation(o,old),to=printerLocation(o,room),links=o.stand?[]:cableNames(o,o);
+ // A stand moves as a whole. Its cables and movement logs belong to the devices on it.
+ const items=o.stand?o.profile.devices:[o],name=o.stand?'тумбы':'принтера';
+ if(!items.length&&!follows)return;
+ const from=printerLocation(o,old),to=printerLocation(o,room),links=cableNames(o,o);
  function apply(){
   if(!editing||siteById.get(o.id)!==o)return;
   Object.assign(o,{x,y});
   if(follows)o.publicRoom=room.id;
-  if(!o.stand){
-   freeLinks(o);recordMove(o,from,to);
-  }
+  freeLinks(o);
+  for(const d of items)recordMove(d,from,to);
   invalidateFloor();refreshTerms();renderInspector();draw();
-  status((follows?'Кабинет принтера изменён на '+roomLabel(room)+'.':'Проверьте кабинет принтера.')+
-   (links.length?' Подключите кабели на новом месте.':'')+(o.publicTitle?.trim()?' После сохранения обновите справочник сотрудников.':''));
+  status((follows?'Кабинет '+name+' изменён на '+roomLabel(room)+'.':'Проверьте кабинет '+name+'.')+
+   (links.length?' Подключите кабели на новом месте.':'')+(items.some(d=>d.publicTitle?.trim())?' После сохранения обновите справочник сотрудников.':''));
  }
  if(!links.length){apply();return}
  // No draft change while the cable warning is open. Confirmation is a single undo step.
  Object.assign(o,{x:sx,y:sy});invalidateFloor();draw();
  askAtlas([from+' → '+to,'Отключатся кабели: '+links.join(', ')+'. Подключите их на новом месте.',
-   'После сохранения обновите справочник сотрудников.'].join('\n'),apply,{title:'Перенести принтер?',confirm:'Перенести'});
+   'После сохранения обновите справочник сотрудников.'].join('\n'),apply,{title:o.stand?'Перенести тумбу с техникой?':'Перенести принтер?',confirm:'Перенести'});
 }
 function relocatePrinter(s,d=s){
  if(!editing||!deviceAt(s,d)||!s&&stockIssueProblem(d))return;

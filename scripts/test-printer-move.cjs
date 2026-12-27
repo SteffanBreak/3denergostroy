@@ -59,6 +59,44 @@ function inspect(){
  move(b);assign(other.id);verify(dst,a,b);move(a);verify(src,b,a);
  check(printer().publicRoom===other.id,'Explicit manual override overwritten');
  deleteSelectedObject();check(reference(a)&&reference(b),'References after deletion');
+ // Dragging a loaded stand moves each mounted printer even with a manual directory label.
+ const standAt=r=>freePrinterSpot(r,{stand:true,profile:standProfile()});
+ const left=standAt(src),right=standAt(dst);
+ if(!left||!right)return {errors:['Missing stand positions in 409 or 404']};
+ printerMode('stand');placePrinter(...camera().p(left.x,left.y));id=selectedObject()?.id;
+ if(!printer()?.stand)return {errors:['Cannot place a printer stand in 409']};
+ const devices=()=>printer().profile.devices;
+ for(let i=1;i<=2;i++){
+  addDevice(printer(),'printer');
+  const d=devices().at(-1);Object.assign(d,{uid:'qa-mounted-'+i,publicTitle:'Аппарат '+i,moves:'Приём '+i});
+  const p=createPort(siteById.get(socket.id),'STAND-'+i,'Сеть');
+  p.to={seat:id,unit:diskUnit(d),jack:'LAN'};
+ }
+ assign(other.id);
+ const cables=()=>linksTo(printer()).map(({p})=>p.to.unit).sort().join();
+ const logs=n=>devices().length===2&&devices().every((d,i)=>d.uid==='qa-mounted-'+(i+1)&&d.moves.startsWith('Приём '+(i+1))&&d.moves.split('\n').length===n);
+ const atRoom=r=>unambiguousRoomAt(4,printer().x,printer().y)===r;
+ check(cables()==='d:1,d:2'&&logs(1),'changing a label alone detached stand devices');
+ const nearby=[[.8,0],[-.8,0],[0,.8],[0,-.8]].map(([x,y])=>({x:left.x+x,y:left.y+y}))
+  .find(p=>printerFits(p.x,p.y,true,printer(),src));
+ if(!nearby)return {errors:['Missing same-room stand adjustment in 409']};
+ move(nearby);
+ check(!confirmBox.open&&Math.hypot(printer().x-nearby.x,printer().y-nearby.y)<.01&&cables()==='d:1,d:2'&&logs(1),'small adjustment treated as a room transfer');
+ move(right);
+ if(!confirmBox.open)return {errors:['moving a loaded stand bypassed the cable confirmation']};
+ check(['STAND-1','STAND-2','справочник'].every(v=>question.textContent.includes(v)),'incomplete cable warning on stand');
+ decline.click();finishEditAction();
+ check(atRoom(src)&&cables()==='d:1,d:2'&&logs(1),'cancel changed a mounted printer or cable');
+ move(right);accept.click();finishEditAction();
+ check(atRoom(dst)&&printer().publicRoom===other.id&&!cables()&&logs(2),'stand drag lost the manual room, history or retained cables');
+ check(devices().every(d=>d.moves.includes('409')&&d.moves.includes('404')&&!d.moves.includes('407')),'stand history used a public label as the physical room');
+ undoEdit();check(atRoom(src)&&logs(1)&&cables()==='d:1,d:2','undo did not restore both mounted printers');
+ redoEdit();check(atRoom(dst)&&logs(2)&&!cables(),'redo rewired a mounted printer');
+ assign(dst.id);move(left);
+ check(!confirmBox.open&&atRoom(src)&&printer().publicRoom===src.id&&logs(3),'unwired stand did not follow matching room');
+ assign('');move(right);
+ check(atRoom(dst)&&!printer().publicRoom&&logs(4),'unassigned stand invented a room or skipped history');
+ deleteSelectedObject();
  // The room assignment follows the same rule on the surveyed floors.
  for(const n of [3,5]){
   changeFloor(n);
