@@ -526,6 +526,11 @@ function staff(css){
  const surveyed=siteById.get('303-Ф91');
  check(printerKind(surveyed,{...plain,uid:'new-printer'})==='Принтер','replacement inherited surveyed MFP type');
  check(printerKind(desk,{...plain,uid:legacyId(surveyed,plain)})==='МФУ','surveyed MFP lost its type after moving');
+ const movedFloor={...free,uid:legacyId(surveyed,plain),customName:'',publicTitle:'Печать в холле'};
+ check(printerKind(movedFloor)==='МФУ','surveyed MFP lost its type on the floor');
+ const oldDevice={...plain,publicTitle:'МФУ в холле'};
+ const issued={...printerRecord(desk,oldDevice),publicTitle:''};
+ check(printerKind(issued)==='МФУ','clearing old publication on transfer lost the printer class');
  for(const field of ['name','model','publicTitle']){
   const old=plain[field];plain[field]='MFP';
   check(printerKind(desk,plain)==='МФУ','missing legacy printer type from '+field);

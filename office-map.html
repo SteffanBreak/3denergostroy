@@ -2186,7 +2186,7 @@ for(const seat of photoSeats.values())if(seat.stand&&/мфу|mfp/i.test(seat.nam
 }
 function printerKind(s,d=s){
   if(['Принтер','МФУ'].includes(d.printerKind))return d.printerKind;
-  if(d!==s&&surveyedMfps.has(d.uid||legacyId(s,d)))return 'МФУ';
+  if(surveyedMfps.has(d.uid||s&&legacyId(s,d)))return 'МФУ';
   return /мфу|mfp/i.test([d.customName,d.name,d.model,d.publicTitle].join(' '))?'МФУ':'Принтер';
 }
 function deviceLabel(s,d){
@@ -7487,7 +7487,7 @@ function detachDevice(s,d){
 }
 // Keep the printed QR identity separate from the floor-local or stand-local ID.
 function printerRecord(s,d){
- return {...inventoryRecord(d),uid:d.uid||legacyId(s,d),name:d.customName||d.name||'',
+ return {...inventoryRecord(d),uid:d.uid||legacyId(s,d),printerKind:printerKind(s,d),name:d.customName||d.name||'',
   model:d.model||'',cartridges:d.cartridges||'',...(d.survey?{survey:readSurvey(d.survey)}:{})};
 }
 function printerLocation(o,room=locationRoom(o)||unambiguousRoomAt(o.floor,o.x,o.y)){
@@ -7609,6 +7609,7 @@ function storeDevice(s,d){
  askAtlas(lines.join('\n'),()=>{
   if(!editing||!deviceAt(s,d))return;
   detachDevice(s,d);
+  if(printer)item.printerKind=printerKind(s,d);
   item.uid=item.uid||legacyId(s,d);item.life=life;item.publicTitle='';
   recordMove(item,printer?printerLocation(s):objectTitle(s),'Склад');stock.push(item);
   selectedUnit=0;invalidateFloor();
