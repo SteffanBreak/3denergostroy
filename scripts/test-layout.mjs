@@ -178,6 +178,47 @@ bothOrders(loosePrinter,storedPrinter,edit(loosePrinter,x=>x.printers[0].asset='
 });
 console.log('PASS inventory numbers follow a unique device through moves, state and transfer history preserved');
 
+// Older standalone printers already had a printed QR derived from the floor
+// ID. The editor materializes that exact UID when it first moves the printer.
+const printerId='printer-4-1';
+const printerCable=(layout,unit='printer')=>edit(layout,x=>{
+  x.ports={socket:[{kind:'Сеть',to:{seat:printerId,unit,jack:'LAN'}}]};
+});
+for(const old of [true,false]){
+  const uid=old?'base/'+printerId+'/'+printerId:'actual-printer';
+  const start={rev:4,rows:[],printers:[{id:printerId,...(old?{}:{uid}),floor:4,x:1,y:1,publicRoom:'4-r1',moves:'Приём'}]};
+  const corrected=edit(start,x=>x.printers[0].serial='QA-51');
+  const deleted=edit(start,x=>x.printers=[]);
+  const warehouse=edit(start,x=>{
+    x.printers=[];x.stock=[{uid,id:1,type:'printer',life:'Резерв',moves:'Приём\nA → Склад'}];
+  });
+  const stand=edit(start,x=>x.printers=[{id:'printer-4-2',uid:'stand',stand:true,
+    profile:{devices:[{uid,id:1,type:'printer',moves:'Приём\nA → Тумба'}]}}]);
+  blocked(start,deleted,warehouse);blocked(start,deleted,stand);blocked(start,stand,warehouse);
+  bothOrders(start,corrected,warehouse,x=>assert.deepEqual(x.stock,[{...warehouse.stock[0],serial:'QA-51'}]));
+  bothOrders(start,corrected,stand,x=>assert.deepEqual(x.printers[0].profile.devices,
+    [{...stand.printers[0].profile.devices[0],serial:'QA-51'}]));
+  assert.throws(()=>writes('layout',{fields:encoded(start)},edit(start,x=>x.stock=warehouse.stock),'admin'),/Конфликт/);
+  const moved=edit(start,x=>Object.assign(x.printers[0],{uid,x:4,y:3,publicRoom:'4-r2',moves:'Приём\nA → B'}));
+  const cable=printerCable(start);
+  blocked(start,cable,moved);blocked(start,cable,warehouse);
+  bothOrders(start,corrected,moved,x=>assert.deepEqual(x.printers,[{...moved.printers[0],serial:'QA-51'}]));
+  const unplugged=edit(cable,x=>{x.printers=moved.printers;x.ports.socket[0].to=null});
+  bothOrders(cable,unplugged,edit(cable,x=>x.printers[0].serial='QA-51'),x=>{
+    assert.equal(x.ports.socket[0].to,null);assert.equal(x.printers[0].serial,'QA-51');
+  });
+  // Undo restores the original movement log. Materializing the old UID on
+  // its own must not invalidate a new connection to the same printer.
+  const undone={...moved,printers:start.printers};
+  bothOrders(start,cable,undone,x=>assert.deepEqual(x.ports,cable.ports));
+  bothOrders(start,cable,edit(start,x=>x.printers[0].uid=uid),x=>assert.deepEqual(x.ports,cable.ports));
+}
+const loadedStand={rev:4,rows:[],printers:[{id:printerId,uid:'stand',stand:true,
+  profile:{devices:[{id:1,type:'printer',uid:'same-printer'}]}}]};
+blocked(loadedStand,printerCable(loadedStand,'d:1'),edit(loadedStand,x=>
+  x.printers[0].profile.devices[0].moves='A → Склад\nСклад → A'));
+console.log('PASS legacy printer QR, move versus deletion, wiring after a move or undo');
+
 const empty={rev:4,rows:[],stock:[]};
 const receive=(uid,asset='',serial='',layout=empty)=>edit(layout,x=>x.stock.push({uid,type:'monitor',life:'Резерв',asset,serial}));
 const accepted=receive('one','DEMO-701','DEMO-015');

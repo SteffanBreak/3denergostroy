@@ -35,6 +35,8 @@ function occupant(item){
   return normal(profile?.employeeCode)||normal(profile?.employee);
 }
 function deviceId(seat,d){return d.uid||'base/'+seat+'/'+d.id}
+// Older standalone printers use legacyId(printer, printer) in the editor.
+function printerId(p){return deviceId(p.id,p)}
 
 // Keep the original numbers for duplicate detection even after reconciling
 // the mutable copies. Desk-local IDs are meaningful only at that desk.
@@ -55,8 +57,9 @@ function equipment(layout){
   }
   for(const [id,p] of Object.entries(layout.profiles||{}))desk(id,p,p.uid||'');
   for(const p of layout.printers||[]){
-    if(p.profile)desk(p.id,p.profile,p.uid||'');
-    else add(p.uid,p,p.id,p.uid,'printer');
+    const uid=printerId(p);
+    if(p.profile)desk(p.id,p.profile,uid);
+    else add(uid,p,p.id,uid,'printer');
   }
   for(const d of layout.stock||[])add(d.uid,d,'Склад','');
   return items;
@@ -187,12 +190,17 @@ function deviceFor(profile,key){
 
 // A connection to d:1 must not silently follow a different device if the
 // other editor replaced it, even when the desk-local number was reused.
+// The same UID may also have been unplugged and moved to another room
+// without changing the floor-local ID. Undo restores the previous log.
 function endpoint(record,seat,key){
   if(record?.removed)return 'removed';
-  if(key==='printer')return record?.printers?.uid||record?.printers?.id;
+  if(key==='printer'){
+    const p=record?.printers;
+    return p&&!p.stand?[printerId(p),p.moves||'']:null;
+  }
   const profile=record?.profiles||record?.printers?.profile;
   const d=deviceFor(profile,key);
-  return d?[deviceId(seat,d),d.type]:null;
+  return d?[deviceId(seat,d),d.type,d.moves||'']:null;
 }
 function checkWiring(base,mine,other){
   for(const [outlet,item] of mine){
@@ -219,7 +227,7 @@ function validateAssignments(layout){
     assigned.set(key,place);
   }
   for(const printer of layout.printers||[]){
-    claim('Устройство',printer.uid,printer.id);
+    claim('Устройство',printerId(printer),printer.id);
     if(printer.profile)profiles.set(printer.id,printer.profile);
   }
   for(const [seat,p] of profiles){
