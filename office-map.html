@@ -1568,7 +1568,7 @@ function updateEditHistoryUI(){
   if(undo)undo.disabled=!editing||!editUndo.length;
   if(redo)redo.disabled=!editing||!editRedo.length;
 }
-function restoreEditState(snapshot){
+function restoreEditState(snapshot,{syncDraft=true}={}){
   restoringEditState=true;
   try{
     applyLayout(snapshot.layout);activeRoom=snapshot.activeRoom;originalDraft=snapshot.originalDraft||null;
@@ -1584,7 +1584,7 @@ function restoreEditState(snapshot){
     state.selection=siteById.has(snapshot.selection)?snapshot.selection:null;
     selectedUnit=snapshot.unit||0;selectedJack=snapshot.port;seatView=snapshot.tab||{};lastObject=state.selection;
     foundPC=null;invalidateFloor();refreshTerms();update();
-    trackDraft();
+    if(syncDraft)trackDraft();
   }finally{restoringEditState=false}
 }
 function undoEdit(){
@@ -9125,8 +9125,8 @@ function inventoryConflict(){
 }
 function loadDraft(data,base){
  if(!validLayout(data)||!validLayout(base))throw Error('Неверный формат копии.');
+ const wasEditing=editing,previous=captureEditState();
  if(!editing)startEditing();
- const previous=captureEditState();
  let problem='';
  try{
   beginEditAction();applyLayout(data);
@@ -9135,7 +9135,9 @@ function loadDraft(data,base){
   if(problem)throw Error();
   originalDraft=base;refreshTerms();update();finishEditAction();trackDraft();
  }catch{
-  editActionBefore=null;restoreEditState(previous);
+  // A failed import must not send a deletion for the draft still held by the host.
+  editActionBefore=editingField=null;editing=wasEditing;
+  restoreEditState(previous,{syncDraft:false});
   throw Error('Копия несовместима с картой. Черновик не изменён.'+(problem?' '+problem:''));
  }
  status('Открыт черновик. Проверьте карту и нажмите «Сохранить».');
@@ -10365,9 +10367,16 @@ if(hosted){
  });
  if(hosted.role==='admin'&&validLayout(hosted.draft?.layout)){
   const recovery=toolDialog('Остался черновик этой вкладки');
-  recovery.append(dom('p','Версия '+hosted.draft.base.rev+' · на сервере '+committed.rev),
-   action('Продолжить правку',()=>{recovery.close();try{loadDraft(hosted.draft.layout,hosted.draft.base)}catch(e){status(e.message)}}),
-   action('Скачать JSON',()=>exportFile({layout:layoutCopy(hosted.draft.layout)})));
+  const error=dom('p'),download=action('Скачать JSON',()=>exportFile({layout:layoutCopy(hosted.draft.layout)}));
+  error.setAttribute('role','alert');error.hidden=true;
+  recovery.append(dom('p','Версия '+(hosted.draft.base?.rev??'—')+' · на сервере '+committed.rev),error,
+   action('Продолжить правку',()=>{
+    try{loadDraft(hosted.draft.layout,hosted.draft.base);recovery.close()}
+    catch(e){
+     error.textContent=e.message+' Скачайте JSON до выхода или начала новых правок.';
+     error.hidden=false;status(e.message);download.focus();
+    }
+   }),download);
  }
 }else window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
 const toolsStyle=dom('style');

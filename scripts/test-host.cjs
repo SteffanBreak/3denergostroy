@@ -12,6 +12,17 @@ const probe=`
    if(!denied)throw Error('viewer publish');
    parent.postMessage({test:'VIEWER_OK'},hosted.origin);return;
   }
+  // A draft left by an older model references a seat that no longer exists.
+  const recovery=root.querySelector('dialog[open]');
+  const resume=[...(recovery?.querySelectorAll('button')||[])].find(b=>b.textContent==='Продолжить правку');
+  if(!resume)throw Error('missing draft recovery');
+  await new Promise(resolve=>requestAnimationFrame(resolve));
+  resume.focus();const focused=document.activeElement===resume;resume.click();
+  if(!recovery.open||dirty||editing||!recovery.querySelector('[role=alert]')?.textContent.includes('599-01'))
+    throw Error('failed draft recovery must retain the original download');
+  const recoverFile=[...recovery.querySelectorAll('button')].find(b=>b.textContent==='Скачать JSON');
+  if(!recoverFile?.offsetWidth||recoverFile.disabled||(focused&&document.activeElement!==recoverFile))throw Error('draft download unavailable');
+  recoverFile.click();recovery.close();
   // Advance the 30-second warning while the real commit reply is still in flight.
   const schedule=window.setTimeout;
   window.setTimeout=(fn,ms,...args)=>schedule(fn,ms===30000?1:ms,...args);
@@ -166,16 +177,24 @@ const prefix='projects/demo/databases/(default)/documents/atlas/layout';
 let layout={name:prefix,updateTime:'2026-01-01T00:00:00Z',fields:{rev:{integerValue:'1'},json:{stringValue:'{"rev":1,"rows":[]}'}}},history;
 let directory,technicalRequests=0,refused=false,denied=false;
 const mock=`<script>
+const draftKey='atlas-draft:demo:admin',base={rev:1,rows:[]};
+const originalDraft=JSON.stringify({base,layout:{...base,profiles:{'599-01':{devices:[]}}}});
+sessionStorage.setItem(draftKey,originalDraft);
+let preserved=false;
 const real=fetch,opened=[];window.open=url=>opened.push(url);
 const downloads=[],anchorClick=HTMLAnchorElement.prototype.click;
 HTMLAnchorElement.prototype.click=function(){if(this.download){downloads.push(this.download);return}return anchorClick.call(this)};
 window.fetch=(url,options)=>real(String(url).replace(/^https:\\/\\/[^/]+/,'/mock'),options);
 window.addEventListener('message',async e=>{
+ if(e.data?.type==='atlas-export'&&e.data.layout?.profiles?.['599-01']){
+  preserved=sessionStorage.getItem(draftKey)===originalDraft;
+ }
  if(!e.data?.test)return;
  if(e.data.test==='CLOSE_PREVIEW'){document.querySelector('#preview button').click();return}
  if(e.data.test==='VIEWER_OK'){real('/result',{method:'POST',body:'PASS'});return}
  let result=e.data.test;
  if(result==='PASS')try{
+  if(!preserved||!downloads.includes('atlas-1.json'))throw Error('draft lost during recovery');
   if(opened.join()!==['IT-002','123','ABC-99','Z'.repeat(80)].map(id=>'https://tickets.invalid/#/card/'+id).join())throw Error('ticket URLs');
   if(!downloads.includes('atlas.csv')||!downloads.includes('atlas-2.json')||!downloads.includes('atlas-lift-5.png'))throw Error('export controls');
   if(!document.querySelector('#preview svg'))throw Error('preview missing');
