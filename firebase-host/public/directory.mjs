@@ -107,7 +107,8 @@ export function showDirectory(root,input,stamp,options={}){
  map.append(info,drawing,controls);root.replaceChildren(sidebar,map);root.classList.add('directory');
  // A QR near a lift suggests a start. It never determines the destination filter.
  const lifts=floors.filter(f=>[3,4,5].includes(f.floor));
- const suggested=!options.room&&lifts.find(f=>String(f.floor)===options.lift);
+ const resume=options.resume;
+ const suggested=!options.room&&lifts.find(f=>String(f.floor)===(resume?resume.lift:options.lift));
  let lift=null,prompt=null;
  function forgetLift(){
   lift=null;prompt?.panel.remove();prompt=null;search.removeAttribute('aria-description');
@@ -131,10 +132,11 @@ export function showDirectory(root,input,stamp,options={}){
     scale=1;center=null;render();
    }
   }
-  const accept=button('Да, к поиску',()=>{
+  function confirmLift(){
    panel.classList.add('is-set');label.textContent='От лифта';accept.remove();cancel.textContent='Сбросить';
-   setLift(Number(picker.value));updateStart();search.focus();
-  });
+   setLift(Number(picker.value));
+  }
+  const accept=button('Да, к поиску',()=>{confirmLift();updateStart();search.focus()});
   const cancel=button('Пропустить',()=>{
    forgetLift();updateStart();search.focus();
   });
@@ -147,6 +149,7 @@ export function showDirectory(root,input,stamp,options={}){
   describe();
   panel.append(label,picker,accept,cancel);field.before(panel);
   prompt={panel,picker,accept,cancel};
+  if(resume?.confirmed)confirmLift();
  }
  function focusCard(){
   info.scrollTop=0;info.tabIndex=-1;info.focus({preventScroll:true});
@@ -620,18 +623,73 @@ export function showDirectory(root,input,stamp,options={}){
    info.scrollTop+=steps.getBoundingClientRect().bottom-info.getBoundingClientRect().bottom;
   }
  }
- new ResizeObserver(()=>arrangePins()).observe(drawing);
+ // Keep only the active view's choices in memory. Contacts and printers have no
+ // public ID, so an ambiguous or missing destination must be selected again.
+ const placeKey=p=>p.kind==='room'?p.roomId:JSON.stringify([p.kind,p.f.floor,p.roomId,p.title,p.printerKind]);
+ function snapshot(){
+  const active=document.activeElement,note=feedback?.querySelector('textarea');
+  const key=selected&&placeKey(selected);
+  return {
+   query:search.value,limit:limit?.floor,category,floor:floor.floor,map:root.classList.contains('has-place'),
+   lift:prompt?.picker.value,confirmed:!!lift,routing,startFloor,origin:origin?.roomId,key,
+   ambiguous:key&&all.filter(p=>placeKey(p)===key).length>1,
+   note:note?.value,more:info.querySelector('.way-more')?.open,editing:feedback?.open,
+   focus:active===search?'search':active===note?'note':active?.closest('.way-route')?'route':root.contains(active)?'view':'',
+   cursor:active===search||active===note?[active.selectionStart,active.selectionEnd]:null,
+   listTop:list.scrollTop,infoTop:info.scrollTop
+  };
+ }
+ function restore(){
+  const level=n=>floors.find(f=>f.floor===n);
+  search.value=resume.query;
+  limit=level(resume.limit)||null;
+  category=available.some(([key])=>key===resume.category)?resume.category:'';
+  floor=level(resume.floor)||limit||floor;
+  const candidates=resume.key&&!resume.ambiguous?all.filter(p=>placeKey(p)===resume.key):[];
+  if(candidates.length===1){
+   selected=candidates[0];
+   origin=all.find(p=>p.kind==='room'&&p.roomId===resume.origin)||null;
+   startFloor=origin?.f.floor||level(resume.startFloor)?.floor||null;
+   routing=resume.routing&&(!resume.origin||!!origin)&&(!resume.startFloor||!!startFloor);
+   if(!routing){origin=startFloor=null}
+   if(floor!==origin?.f)floor=selected.f;
+  }
+  root.classList.toggle('has-place',!!selected||resume.map&&!resume.key);
+  render(routing);
+  if(selected){
+   info.querySelector('.way-more').open=resume.more;
+   feedback.open=resume.editing;
+   const note=feedback.querySelector('textarea');
+   note.value=resume.note||'';note.oninput();
+  }
+ }
+ function restoreFocus(){
+  list.scrollTop=resume.listTop;
+  if(!resume.focus)return;
+  const control=resume.focus==='search'?search:resume.focus==='note'?feedback?.querySelector('textarea'):
+   resume.focus==='route'?info.querySelector('select'):null;
+  if(control?.offsetWidth){
+   control.focus({preventScroll:true});
+   if(resume.cursor)control.setSelectionRange(...resume.cursor);
+  }else if(root.classList.contains('has-place'))focusCard();
+  else search.focus({preventScroll:true});
+  if(selected)info.scrollTop=resume.infoTop;
+ }
+ const observer=new ResizeObserver(()=>arrangePins());
+ observer.observe(drawing);
  const target=all.find(p=>p.kind==='room'&&p.roomId===options.room);
  // The host mounts the employee view after this function returns.
  if(!root.isConnected)queueMicrotask(()=>{
   arrangePins();
   const focused=document.activeElement;
   if(!root.isConnected||(focused!==document.body&&!focused?.closest('[hidden]')))return;
-  if(target)focusCard();
+  if(resume)restoreFocus();
+  else if(target)focusCard();
   else if(prompt)prompt.accept.focus({preventScroll:true});
   else if(innerWidth>760&&!showMap.offsetWidth)search.focus({preventScroll:true});
  });
- if(target)select(target);
+ if(resume)restore();
+ else if(target)select(target);
  else{
   render();
   if(options.room){
@@ -640,4 +698,5 @@ export function showDirectory(root,input,stamp,options={}){
    search.addEventListener('input',()=>warning.remove(),{once:true});
   }
  }
+ return {snapshot,disconnect:()=>observer.disconnect(),lostDestination:!!resume?.key&&!selected};
 }

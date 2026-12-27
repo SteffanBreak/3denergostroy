@@ -176,12 +176,92 @@ const model=injectProbe(read('office-map.html'),probe);
 const prefix='projects/demo/databases/(default)/documents/atlas/layout';
 let layout={name:prefix,updateTime:'2026-01-01T00:00:00Z',fields:{rev:{integerValue:'1'},json:{stringValue:'{"rev":1,"rows":[]}'}}},history;
 let directory,technicalRequests=0,refused=false,denied=false;
+// Runs in the signed-in shell. Only the published document and the employee's
+// own role exist here. Simulate same-revision releases without touching the layout.
+async function refreshStaff(tick){
+ const real=window.fetch,el=sel=>document.querySelector(sel);
+ const check=(ok,label)=>{if(!ok)throw Error('staff refresh '+label)};
+ const wait=async(fn,label)=>{for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,15))}check(false,label)};
+ const next=await (await real('/mock/directory')).json(),plans=JSON.parse(next.fields.json.stringValue);
+ const fifth=plans.find(f=>f.floor===5),contact=fifth.places.find(p=>p.kind==='person');
+ const from=plans.find(f=>f.floor===3).places.find(p=>p.room==='301').roomId;
+ const current=()=>el('#staff'),q=()=>el('#staff input[type=search]'),alert=()=>el('#staff-update')?.textContent||'';
+ let reads=0,lookups=0,mode='',release,unexpected=false;
+ const response=(body,status=200)=>new Response(JSON.stringify(body),{status});
+ const publish=second=>{next.updateTime='2026-01-05T10:15:'+second+'Z';next.fields.json.stringValue=JSON.stringify(plans)};
+ const signin=async()=>{
+  const f=el('#login');f.username.value='staff@example.invalid';f.password.value='test';f.requestSubmit();
+  await wait(()=>current()&&!f.querySelector('[aria-busy=true]'),'second sign-in');
+ };
+ window.fetch=async(url,options)=>{
+  if(options?.headers?.Authorization!=='Bearer staff')return real(url,options);
+  const path=new URL(url).pathname;
+  if(path.endsWith('/atlasUsers/staff')){
+   if(mode==='role-removed')return response({},404);
+   return response({fields:{role:{stringValue:mode==='role-changed'?'viewer':'employee'}}});
+  }
+  if(!path.endsWith('/atlas/directory')){unexpected=true;return response({},403)}
+  if(mode==='offline')throw new TypeError('no connection');
+  if(mode==='busy')return response({},503);
+  if(mode==='forbidden')return response({},403);
+  if(mode==='withdrawn')return response({},404);
+  if(mode==='slow')return new Promise(resolve=>{release=()=>resolve(response({},403))});
+  if(new URL(url).searchParams.has('mask.fieldPaths')){
+   lookups++;return response({updateTime:next.updateTime,fields:{rev:next.fields.rev}});
+  }
+  reads++;return response(next);
+ };
+ try{
+  const click=label=>[...current().querySelectorAll('button')].find(b=>b.textContent===label).click();
+  click('← К поиску');click('5 этаж');click('Коллеги');
+  q().value='Тестовый';q().dispatchEvent(new Event('input'));q().focus();
+  const old=current();await tick();
+  check(lookups===1&&!reads&&current()===old,'unchanged publication downloaded or rebuilt');
+  contact.phone='4321';publish(10);
+  document.dispatchEvent(new Event('visibilitychange'));
+  await wait(()=>current()!==old,'return to tab');
+  check(q().value==='Тестовый'&&document.activeElement===q()&&el('.way-levels [aria-pressed=true]').textContent==='5 этаж'&&
+   el('.way-kinds [aria-pressed=true]').textContent==='Коллеги'&&el('.way-lift.is-set select').value==='3'&&
+   el('.way-list').textContent.includes('4321')&&reads===1,'lost query, filters, lift or new number');
+  el('.way-list button').click();
+  const start=()=>el('.way-route select');
+  check(start().value==='3','confirmed lift after return');
+  start().value=from;start().dispatchEvent(new Event('change'));el('.way-legs button:last-child').click();
+  el('.way-more').open=true;el('.way-more details').open=true;
+  const note=el('.way-more textarea');note.value='Проверить проход';note.dispatchEvent(new Event('input'));note.focus();
+  contact.phone='5678';publish(11);await tick();
+  check(el('.way-info a')?.getAttribute('href')==='tel:5678'&&start().value===from&&
+    el('.way-legs button:last-child').getAttribute('aria-pressed')==='true'&&el('.way-more textarea')?.value===note.value&&
+    document.activeElement===el('.way-more textarea'),'route, note or number lost on new release');
+  for(const failure of ['offline','busy']){
+   mode=failure;await tick();
+   check(current()&&alert().includes('проверить')&&!alert().includes('снят')&&el('polyline'),'temporary issue mistaken for removal');
+   mode='';await tick();check(!alert(),'reconnect');
+  }
+  fifth.places.splice(fifth.places.indexOf(contact),1);publish(12);await tick();
+  check(q().value==='Тестовый'&&!el('.way-info a')&&!el('polyline')&&!el('.way-more textarea')&&!el('.way-lift')&&
+    !el('.way-kinds').textContent.includes('Коллеги'),'removed destination, note or stale lift retained');
+  mode='slow';const pending=tick();await wait(()=>!!release,'slow request');
+  el('#logout').click();mode='';await signin();
+  const replacement=current();release();await pending;
+  check(current()===replacement,'previous session affected new login');
+  for(const failure of ['withdrawn','role-changed','role-removed','forbidden']){
+   mode=failure;await tick();
+   check(!current()&&el('#workspace').hidden&&/снят/i.test(el('#notice').textContent)===(failure==='withdrawn')&&
+    el('#notice').textContent.length>10,'wrong exit after '+failure);
+   mode='';await signin();
+  }
+  check(!unexpected,'request for a technical document');
+ }finally{window.fetch=real}
+}
 const mock=`<script>
 const draftKey='atlas-draft:demo:admin',base={rev:1,rows:[]};
 const originalDraft=JSON.stringify({base,layout:{...base,profiles:{'599-01':{devices:[]}}}});
 sessionStorage.setItem(draftKey,originalDraft);
 let preserved=false;
 const real=fetch,opened=[];window.open=url=>opened.push(url);
+const every=window.setInterval,timers=[];
+window.setInterval=(fn,ms,...args)=>{if(ms===120000)timers.push(fn);return every(fn,ms,...args)};
 const downloads=[],anchorClick=HTMLAnchorElement.prototype.click;
 HTMLAnchorElement.prototype.click=function(){if(this.download){downloads.push(this.download);return}return anchorClick.call(this)};
 window.fetch=(url,options)=>real(String(url).replace(/^https:\\/\\/[^/]+/,'/mock'),options);
@@ -216,6 +296,7 @@ window.addEventListener('message',async e=>{
   if(view.querySelector('a')?.getAttribute('href')!=='tel:1234')throw Error('extension');
   q.value='принтер';q.dispatchEvent(new Event('input'));view.querySelector('.way-list button').click();
   if(!view.querySelector('.way-info').textContent.includes('Общий принтер'))throw Error('printer');
+  await (${refreshStaff})(async()=>{for(const tick of timers)await tick()});
   document.getElementById('logout').click();if(document.getElementById('staff'))throw Error('staff logout');
   f.username.value='bad-staff@example.invalid';f.password.value='test';f.requestSubmit();
   for(let i=0;i<100&&f.querySelector('button[type=submit]').disabled;i++)await new Promise(r=>setTimeout(r,40));

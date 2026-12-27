@@ -17,14 +17,19 @@ async function token(s,signal) {
   const r = await fetch('https://securetoken.googleapis.com/v1/token?key='+encodeURIComponent(s.key), {
     method:'POST', signal, body:new URLSearchParams({grant_type:'refresh_token',refresh_token:s.refresh})
   });
+  if (!r.ok && s.role==='employee' && ![400,401,403].includes(r.status)) throw new TypeError(connectionHint);
   if (!r.ok) throw new AccessIssue('Сеанс истёк. Войдите снова.');
   const data = await r.json();
   s.refresh=data.refresh_token; s.idToken=data.id_token; s.expires=Date.now()+3000000;
   return s.idToken;
 }
-async function read(s, name,signal) {
-  const r=await fetch(s.endpoint+name,{headers:{Authorization:'Bearer '+await token(s,signal)},signal,cache:'no-store'});
-  if(r.status===404 && ['layout','directory'].includes(name))return null;
+async function read(s,name,signal,endpoint=s.endpoint) {
+  const r=await fetch(endpoint+name,{headers:{Authorization:'Bearer '+await token(s,signal)},signal,cache:'no-store'});
+  if(r.status===404 && ['layout','directory'].includes(name.split('?')[0]))return null;
+  if(!r.ok&&s.role==='employee'){
+    if([401,403,404].includes(r.status))throw new AccessIssue('Доступ к справочнику изменился. Войдите снова или обратитесь в ИТ.');
+    throw new TypeError(connectionHint);
+  }
   if(!r.ok)throw new AccessIssue('Нет доступа к карте или база недоступна.');
   return r.json();
 }
@@ -73,20 +78,71 @@ async function saveLayout(s,original,mine){
   }
   throw Error('Сохранение не подтверждено. Черновик остался в редакторе. Повторите попытку.');
 }
+function displayStaff(s,doc){
+  const view=document.createElement('section');view.id='staff';
+  const resume=s.staff?.snapshot();
+  const target=new URLSearchParams(resume?'':location.hash.slice(1,450));
+  let next;
+  try{
+    const plans=JSON.parse(doc.fields.json.stringValue);
+    next=showDirectory(view,plans,'Обновлено '+new Date(doc.updateTime).toLocaleString('ru'),{
+      origin:location.origin,room:target.get('room'),lift:target.get('lift'),resume
+    });
+  }catch{throw new AccessIssue('Не удалось открыть справочник. Попросите ИТ проверить публикацию.')}
+  if(s.staff){
+    s.staff.disconnect();
+    $('staff').replaceWith(view);
+  }else{
+    const note=document.createElement('div');
+    note.id='staff-update';note.setAttribute('role','status');note.hidden=true;
+    $('workspace').append(note,view);
+  }
+  s.staff=next;s.published=doc.updateTime;
+}
+function staffNotice(s,text='',warning=false){
+  const note=$('staff-update');
+  clearTimeout(s.noticeTimer);
+  note.hidden=!text;note.textContent=text;note.classList.toggle('warning',warning);
+  if(text&&!warning)s.noticeTimer=setTimeout(()=>{note.hidden=true;note.textContent=''},6000);
+}
+async function checkStaff(){
+  const s=session;
+  if(!s?.staff||s.checking||document.hidden)return;
+  s.checking=true;
+  try{
+    const signal=AbortSignal.timeout(15000);
+    const membership=await read(s,s.uid,signal,s.endpoint.slice(0,-6)+'atlasUsers/');
+    if(session!==s)return;
+    if(membership?.fields?.role?.stringValue!=='employee')throw new AccessIssue('Роль изменилась. Войдите снова или обратитесь в ИТ.');
+    // Re-publishing routes can change updateTime without a new layout revision.
+    const meta=await read(s,'directory?mask.fieldPaths=rev',signal);
+    if(session!==s)return;
+    if(meta?.updateTime&&meta.updateTime===s.published){
+      if($('staff-update').classList.contains('warning'))staffNotice(s);
+      return;
+    }
+    const latest=meta&&await read(s,'directory',signal);
+    if(session!==s)return;
+    if(!latest)throw new AccessIssue('Справочник снят с публикации. Обратитесь в ИТ.');
+    displayStaff(s,latest);
+    staffNotice(s,s.staff.lostDestination?'Справочник обновлён. Выберите место заново.':'Справочник обновлён.');
+  }catch(err){
+    if(session!==s)return;
+    if(err instanceof AccessIssue){
+      $('logout').click();inform(err.message,true);
+    }else staffNotice(s,'Не удалось проверить обновления. Открыта прежняя версия.',true);
+  }finally{s.checking=false}
+}
+document.addEventListener('visibilitychange',checkStaff);
+window.addEventListener('pageshow',checkStaff);
+window.addEventListener('online',checkStaff);
 async function load(s) {
   if(s.role==='employee'){
     const doc=await read(s,'directory');
     if(session!==s)return;
     if(!doc)throw new AccessIssue('Справочник пока не опубликован. Обратитесь в ИТ.');
-    let plans;
-    try{plans=JSON.parse(doc.fields.json.stringValue)}
-    catch{throw new AccessIssue('Не удалось открыть справочник. Попросите ИТ проверить публикацию.')}
-    const view=document.createElement('section');view.id='staff';
-    const target=new URLSearchParams(location.hash.slice(1,450));
-    showDirectory(view,plans,'Обновлено '+new Date(doc.updateTime).toLocaleString('ru'),{
-      origin:location.origin,room:target.get('room'),lift:target.get('lift')
-    });
-    frame.hidden=true;$('workspace').append(view);document.querySelector('header').hidden=false;
+    displayStaff(s,doc);
+    frame.hidden=true;document.querySelector('header').hidden=false;
     $('role').textContent='Сотрудник';$('gate').hidden=true;$('workspace').hidden=false;return;
   }
   frame.hidden=false;
@@ -191,6 +247,7 @@ window.addEventListener('beforeunload',e=>{if(session?.dirty){e.preventDefault()
 $('logout').onclick=()=>{
   if(session?.dirty&&!confirm('Выйти и удалить несохранённый черновик этой вкладки?'))return;
   try{sessionStorage.removeItem(session.keyDraft)}catch{}
+  session?.staff?.disconnect();clearTimeout(session?.noticeTimer);$('staff-update')?.remove();
   session?.updates?.close();$('staff')?.remove();$('preview')?.remove();
   session=null;
   // Destroy the nested browsing context, including its private navigation history.
@@ -201,6 +258,7 @@ $('logout').onclick=()=>{
 };
 setInterval(async()=>{
   const s=session;
+  if(s?.staff)return checkStaff();
   if(!s?.base||document.hidden||s.busy||s.checking)return;
   s.checking=true;
   try{

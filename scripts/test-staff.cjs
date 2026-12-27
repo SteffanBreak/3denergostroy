@@ -14,7 +14,7 @@ function staff(css){
  const original=JSON.stringify(plans);
  const by=(e,t)=>[...e.querySelectorAll('button')].find(b=>b.textContent===t);
  const box=e=>e.getBoundingClientRect();
- function open(w,h,id='',data=plans,lift){
+ function open(w,h,id='',data=plans,lift,resume){
   const frame=document.createElement('iframe');frame.width=w;frame.height=h;document.body.append(frame);
   const win=frame.contentWindow,doc=win.document,s=doc.createElement('script'),style=doc.createElement('style');
   s.textContent=[directoryData,between,showDirectory].join('\n');style.textContent=css;doc.head.append(style,s);
@@ -24,7 +24,8 @@ function staff(css){
   // Match the host: the login input stays focused until the directory is mounted.
   const gate=doc.createElement('input'),mount=view.parentNode,tasks=[],defer=win.queueMicrotask;
   view.remove();doc.body.append(gate);gate.focus();win.queueMicrotask=fn=>tasks.push(fn);
-  try{win.showDirectory(view,data,'Обновлено 01.01.2026, 12:00:00',{origin,room:new URLSearchParams(qr.hash.slice(1)).get('room'),lift})}
+  let state;
+  try{state=win.showDirectory(view,data,'Обновлено 01.01.2026, 12:00:00',{origin,room:new URLSearchParams(qr.hash.slice(1)).get('room'),lift,resume})}
   catch(e){frame.remove();throw e}
   mount.append(view);gate.hidden=true;win.queueMicrotask=defer;for(const fn of tasks)fn();gate.remove();
   const get=sel=>view.querySelector(sel),q=get('input'),list=get('.way-list'),info=get('.way-info');
@@ -33,10 +34,32 @@ function staff(css){
   const click=b=>{b.focus();b.click()};
   const from=value=>{const el=info.querySelector('select');el.focus();el.value=value;el.onchange()};
   check(doc.documentElement.scrollWidth<=w+1&&view.scrollWidth<=w+1,'wide page '+w);
-  return {view,doc,q,list,info,search,key,click,from,get,close:()=>frame.remove()};
+  return {view,doc,q,list,info,search,key,click,from,get,state,close:()=>frame.remove()};
  }
  // The public plan may contain only rooms. A hidden category bar must not reserve a row.
  const bare=staffPlans().map(f=>({...f,places:f.places.filter(p=>p.kind==='room')}));
+ for(const [w,h] of [[320,568],[568,320]]){
+  const first=open(w,h,'',plans,'3');
+  first.click(by(first.view,'Да, к поиску'));first.click(by(first.view,'5 этаж'));
+  first.click(first.search('513'));
+  const saved=first.state.snapshot();first.close();
+  const updated=open(w,h,'',plans,undefined,saved);
+  const banner=updated.doc.createElement('div');banner.id='staff-update';
+  banner.textContent='Не удалось проверить обновления. Открыта прежняя версия.';
+  updated.view.before(banner);
+  check(updated.q.value==='513'&&updated.get('.way-route select').value==='3'&&updated.get('polyline')&&
+   box(updated.get('svg')).height>90&&box(updated.get('.way-buttons')).bottom<=h+1,'refresh obscured route '+w);
+  updated.click(by(updated.info,'← К поиску'));
+  check(updated.get('.way-levels [aria-pressed=true]').textContent==='5 этаж'&&
+   updated.get('.way-lift.is-set select').value==='3'&&box(updated.list).height>=60,'refresh lost start or floor '+w);
+  updated.click(by(updated.view,'Сбросить'));updated.click(updated.search('доб. 313'));
+  const contact=updated.state.snapshot();updated.close();
+  const duplicate=structuredClone(plans),level=duplicate.find(f=>f.floor===5);
+  level.places.push({...level.places.find(p=>p.phone==='313'),phone:'314'});
+  const stale=open(w,h,'',duplicate,undefined,contact);
+  check(stale.state.lostDestination&&!stale.get('.way-lift')&&!stale.get('polyline')&&stale.q.value==='доб. 313','ambiguous destination restored '+w);
+  stale.close();
+ }
  // Choosing a colleague or a shared printer inside a room refines the destination.
  for(const [w,h] of [[320,568],[568,320],[1366,768]]){
   const data=structuredClone(bare);
