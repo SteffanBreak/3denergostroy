@@ -90,6 +90,8 @@ async function testOffline(){
   changed.removedOutlets=[];changed.removedFurniture=['test-item'];
   await upload(changed);
   const summary=dlg.querySelector('.restore-summary');
+  check(summary?.textContent.includes(roomTitle(fieldRoom))&&summary.querySelector('details.restore-row:not([open])'),
+   'missing room names or collapsed list for a large restore');
   check(summary&&summary.textContent.includes(desk.id)&&summary.textContent.includes('stock-qa')&&
     summary.textContent.includes('3-m129')&&summary.textContent.includes('test-item')&&
     summary.textContent.includes(room)&&summary.textContent.includes('обследования'),'preview omitted change');

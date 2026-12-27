@@ -9608,9 +9608,22 @@ function versions(){
    note.append(dom('p','Копия сделана в другой версии модели. Проверьте объекты после открытия.','restore-warning'));
   if(pendingLayout?.rev>committed.rev)note.append(dom('p','Есть более новая версия карты · '+pendingLayout.rev+'. При сохранении будут учтены изменения коллеги.','restore-warning'));
   const box=detailsBox(note,'Список изменений',true);
+  const items=new Map([...(layout.stock||[]),...current.stock].map(d=>[d.uid,d]));
+  function describe(id,title){
+   const obj=siteById.get(id);
+   let name;
+   if(title==='записи склада'){
+    const d=items.get(id);name=d&&(d.name||d.model||catalog[d.type]?.name);
+   }else if(id.startsWith('drawing:'))name=drawingIssues.find(q=>q.id===id.slice(8))?.title;
+   else if(obj?.kind==='room')name=roomTitle(obj);
+   else if(obj?.kind==='printer'||outletOrigins.has(id))name=obj&&objectTitle(obj);
+   return name&&!name.includes(id)?name+' · '+id:name||id;
+  }
   for(const {label,title,ids} of changes){
-   const row=dom('div',null,'restore-row');
-   row.append(dom('b',label+' · '+title+' ('+ids.length+')'),dom('div',ids.join(', ')));
+   const long=ids.length>6,row=dom(long?'details':'div',null,'restore-row');
+   const lines=dom('div',null,'restore-records');
+   lines.textContent=ids.map(id=>describe(id,title)).join('\n');
+   row.append(dom(long?'summary':'b',label+' · '+title+' ('+ids.length+')'),lines);
    box.append(row);
   }
   const error=dom('p',null,'restore-warning');error.setAttribute('role','alert');error.hidden=true;error.tabIndex=-1;
@@ -10802,6 +10815,9 @@ toolsStyle.textContent=`
 #office-atlas[data-theme][data-design] dialog .restore-actions button,#office-atlas[data-theme][data-design] dialog .restore-summary button{min-height:44px;height:auto;white-space:normal}
 #office-atlas .restore-summary{overflow-wrap:anywhere;scroll-margin-top:12px}
 #office-atlas .restore-row{line-height:1.55;padding:8px 0}
+#office-atlas .restore-records{white-space:pre-line;font-size:.95em}
+#office-atlas details.restore-row summary{min-height:36px}
+#office-atlas .restore-summary>.restore-warning{margin-top:8px}
 #office-atlas .restore-row+.restore-row{border-top:1px solid var(--line)}
 #office-atlas .restore-warning{line-height:1.5;border-inline-start:4px solid #d88a17;background:#e89b2017;padding:10px 12px;border-radius:4px;overflow-wrap:anywhere}
 @media(max-width:480px){#office-atlas .restore-actions button,#office-atlas .restore-summary button{width:100%}}
