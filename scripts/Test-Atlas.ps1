@@ -94,6 +94,10 @@ try {
     } finally { if (!$proc.HasExited) { $proc.Kill();$proc.WaitForExit() } }
   }
   Run-IsolatedEmulator scripts/test-layout.mjs --emulator
+  Run-IsolatedEmulator scripts/test-race.mjs asset-different
+  Run-IsolatedEmulator scripts/test-race.mjs asset-same
+  Run-IsolatedEmulator scripts/test-race.mjs intake-different
+  Run-IsolatedEmulator scripts/test-race.mjs intake-same
   Run-IsolatedEmulator scripts/test-race.mjs survey-different
   Run-IsolatedEmulator scripts/test-race.mjs survey-same
   Run-IsolatedEmulator scripts/test-race.mjs field-different

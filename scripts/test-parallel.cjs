@@ -1,12 +1,12 @@
 /**
- * Проверка переездов и обходов в 3denergostroy
+ * Проверка переездов, правок техники, приёма на склад и обходов в 3denergostroy
  *
  * node scripts/test-parallel.cjs /путь/к/3denergostroy
  * Из корня репозитория аргумент можно опустить. Проверено с Node 22 и Chrome.
  * Для другого расположения Chrome / Chromium задайте переменную ATLAS_BROWSER.
  *
  * В каждой проверке S сохраняет тестовый набор через интерфейс.
- * A и B готовят переезды или обход. При обходе оба запроса записи идут
+ * A и B готовят правки. При обходе и работе с техникой оба запроса записи идут
  * с одной версии. Чистый профиль C заново загружает карту. Все имена условные.
  * Используются обработчики карты и код сайта с диска, без правок в репозитории.
  * Вместо облака здесь локальное хранилище в памяти и сервер на 127.0.0.1.
@@ -26,7 +26,7 @@ const zlib = require('node:zlib');
 const assert = require('node:assert/strict');
 const usage='node scripts/test-parallel.cjs [путь к локальной папке 3denergostroy]';
 if (process.argv.includes('--help')) {
-  console.log(usage+'\nПроверяет параллельные переезды и обходы в Chrome без доступа к рабочей базе.');
+  console.log(usage+'\nПроверяет параллельные переезды, правки техники, склад и обходы в Chrome без доступа к рабочей базе.');
   process.exit(0);
 }
 const repo = require.main===module?path.resolve(process.argv[2]||'.'):path.resolve(__dirname,'..');
@@ -97,6 +97,63 @@ function simulate(client,scenario) {
       for(let i=0; i<500&&root.inert; ++i)await new Promise(r=>setTimeout(r,30));
       hard(!editing&&committed.rev===4,'Сбой штатного сохранения начальных данных');
       send({done:summary()});return;
+    }
+    if(/^(asset|intake)-/.test(scenario)){
+      const intake=scenario.startsWith('intake-'),same=scenario.endsWith('-same');
+      const profile=()=>siteById.get('513-01').profile;
+      const snapshot=()=>({rev:committed.rev,editing,dirty,employee:profile().employee,
+        serial:profile().devices[0].serial,stock:stock.map(d=>[d.uid,d.asset]).sort()});
+      if(client==='C'){send({done:snapshot()});return}
+      hard(committed.rev===4,'Операторы начали с разных версий');
+      el('[data-edit=start]').click();
+      const fill=(input,value)=>{
+        hard(input,'Поле недоступно');
+        input.value=value;
+        input.dispatchEvent(new Event('input',{bubbles:true}));
+        input.dispatchEvent(new Event('change',{bubbles:true}));
+      };
+      if(intake){
+        receiveStock('monitor',()=>{});
+        const dlg=el('dialog[open]');
+        fill(dlg.querySelector('[data-record=asset]'),same?'QA-ONE':'QA-'+client);
+        [...dlg.querySelectorAll('button')].find(b=>b.textContent==='Подтвердить приём').click();
+        hard(stock.length===1,'Приём не сохранился в черновике');
+        el('dialog[open]').close();
+      }else{
+        choose(siteById.get('513-01'),true);
+        if(client==='A'&&!same)fill(el('[data-record=employee]'),'Имя A');
+        else{
+          el('.seat-tabs').children[1].click();
+          fill(el('[data-equipment-card="1"] [data-record=serial]'),'SER-'+client);
+        }
+      }
+      await new Promise(resolve=>setTimeout(resolve,25));
+      hard(editing&&dirty,'Правка не попала в черновик');
+      window.addEventListener('message',guard(async event=>{
+        if(event.source!==parent||event.data?.step!=='save')return;
+        const wait=async()=>{
+          for(let i=0;i<500&&root.inert;i++)await new Promise(r=>setTimeout(r,30));
+          hard(!root.inert,'Сохранение не завершилось');
+        };
+        el('[data-edit=commit]').click();await wait();
+        if(same&&client==='B'){
+          const dialog=el('dialog[data-save-conflict][open]');
+          hard(editing&&dirty&&dialog,'Вместо сравнения пропала правка');
+          if(intake){
+            hard(dialog.textContent.includes('QA-ONE'),'Нет сравнения поступлений');
+            dialog.querySelector('[data-intake=live]').click();
+            hard(confirmBox.open,'Нет подтверждения отмены второго приёма');accept.click();
+          }else{
+            hard(['SER-A','SER-B'].every(s=>dialog.textContent.includes(s)),'Нет сравнения серийных номеров');
+            const pick=dialog.querySelector('select');
+            fill(pick,'mine');dialog.querySelector('.primary-action').click();
+          }
+          await wait();
+        }
+        hard(!editing&&!dirty,'Сохранение не подтверждено');
+        send({done:snapshot()});
+      }));
+      send({ready:snapshot()});return;
     }
     if(scenario.startsWith('field-')){
       const first='4-green-405',second='4-green-412';
@@ -246,7 +303,7 @@ function transport(client) {
 const prefix='projects/demo-atlas/databases/(default)/documents/atlas/layout';
 const envelope=(data,rev)=>({name:prefix,updateTime:'2026-01-01T00:00:0'+rev+'Z',fields:{rev:{integerValue:String(rev)},json:{stringValue:JSON.stringify(data)}}});
 // Проверяем условия записи и сохранность архива, имитируя только нужные запросы.
-function simultaneousSave(scenario){return scenario.startsWith('survey-')||scenario.startsWith('field-')}
+function simultaneousSave(scenario){return /^(survey|field|asset|intake)-/.test(scenario)}
 function localStorageMock(scenario){
   const seed=seedFor(scenario);
   let current=envelope(seed,seed.rev);
@@ -351,6 +408,24 @@ async function runScenario(scenario,db=localStorageMock(scenario)){
     server.on('error',fail);
     server.listen(0,'127.0.0.1',()=>launch('S'));
     const r=await end;
+    if(/^(asset|intake)-/.test(scenario)){
+      assert.equal(r.A.rev,5);
+      assert.equal(r.C.rev,scenario==='intake-same'?5:6);
+      assert.deepEqual(r.B,r.C,'Повторный вход не подтвердил решение второго администратора');
+      if(scenario==='intake-same'){
+        assert.deepEqual(r.C.stock,r.A.stock);
+        assert.equal(r.C.stock.length,1);assert.equal(r.C.stock[0][1],'QA-ONE');
+      }else if(scenario==='intake-different'){
+        assert.deepEqual(r.C.stock.map(d=>d[1]).sort(),['QA-A','QA-B']);
+        assert.notEqual(r.C.stock[0][0],r.C.stock[1][0]);
+      }else{
+        assert.equal(r.C.employee,scenario==='asset-same'?'Тестовый сотрудник':'Имя A');
+        assert.equal(r.C.serial,'SER-B');
+        if(scenario==='asset-same')assert.equal(r.A.serial,'SER-A');
+      }
+      console.log('  ОК — повторный вход подтвердил результат · версия '+r.C.rev);
+      return r;
+    }
     if(scenario.startsWith('field-')){
       const same=scenario==='field-same',a=same?r.C.second:r.C.first;
       assert.equal(r.A.rev,5);
@@ -440,6 +515,10 @@ async function runScenario(scenario,db=localStorageMock(scenario)){
 }
 async function main(){
   const tests=[
+    ['asset-different','Исправление имени и серийного номера на одном месте'],
+    ['asset-same','Выбор между двумя серийными номерами одного монитора'],
+    ['intake-different','На склад одновременно поступают два разных монитора'],
+    ['intake-same','Один монитор одновременно принимают два администратора'],
     ['independent','Разные сотрудники с мониторами переезжают с двух разных мест'],
     ['same','Два администратора переносят одного сотрудника и его монитор на разные места'],
     ['person','Два администратора переносят одного сотрудника без техники на разные места'],

@@ -6,6 +6,8 @@ import {encoded,unpack,changedObjects} from '../firebase-host/public/layout.mjs'
 
 const scenario=process.argv[2];
 const expected={
+  'asset-different':['513-01'],'asset-same':['513-01'],
+  'intake-different':[],'intake-same':[],
   'survey-same':['513-01'],'survey-different':['513-01','513-02'],
   'field-same':['drawing:4-green-412'],'field-different':['drawing:4-green-405','drawing:4-green-412']
 };
@@ -38,5 +40,14 @@ await pair.runScenario(scenario,async(id,part,method,body)=>{
 assert.equal(attempts,2);
 assert.equal(rejected,1);
 const before=unpack(await call(path+'/history/4','C')),after=unpack(await call(path,'C'));
+if(scenario.startsWith('intake-')){
+  assert.equal(after.stock.length,scenario==='intake-same'?1:2);
+  expected[scenario]=after.stock.map(d=>'stock:'+d.uid).sort();
+}
+if(scenario==='asset-same'){
+  const first=unpack(await call(path+'/history/5','C'));
+  assert.equal(first.profiles['513-01'].devices[0].serial,'SER-A');
+  assert.equal(after.profiles['513-01'].devices[0].serial,'SER-B');
+}
 assert.deepEqual(changedObjects(before,after).sort(),expected[scenario]);
 console.log('PASS emulator concurrency, '+scenario+', revision '+after.rev);
