@@ -78,6 +78,146 @@ const normalised={...endpoints,profiles:{...endpoints.profiles,b:{employee:'',ph
 assert.deepEqual(changedObjects(endpoints,normalised),[],'empty defaults and key order are not edits');
 assert.deepEqual(merge(endpoints,unrelated,{...normalised,rev:5,checks:{room:{date:'2026-01-01'}}}).profiles.b,unrelated.profiles.b);
 console.log('PASS single ownership, employee moves, wiring and stable comparisons');
+
+// The two editors start from the same revision. Test both save orders and
+// check that neither snapshot (including the original draft) was rewritten.
+const edit=(layout,run)=>{const copy=structuredClone(layout);copy.rev++;run(copy);return copy};
+function bothOrders(start,left,right,check,options){
+  const snapshots=structuredClone([start,left,right]);
+  for(const [first,last] of [[left,right],[right,left]]){
+    const merged=merge(start,last,first,options);
+    assert.equal(merged.rev,first.rev+1);
+    check(merged);
+    assert.deepEqual([start,left,right],snapshots);
+  }
+}
+function blocked(start,left,right,pattern=/Конфликт/){
+  for(const [first,last] of [[left,right],[right,left]])
+    assert.throws(()=>merge(start,last,first),error=>pattern.test(error.message)&&!!error.conflicts?.length);
+}
+const desk={rev:4,rows:[],profiles:{a:{uid:'desk',employee:'',devices:[monitor,
+  {id:2,type:'tower',uid:'pc',serial:'OLD',number:'PC-1'}]}},ports:{p:[{kind:'Сеть',to:{seat:'a',unit:'d:2'}}]}};
+const person=edit(desk,x=>x.profiles.a.employee='Тест');
+const serial=edit(desk,x=>x.profiles.a.devices[0].serial='DEMO-51');
+const notes=edit(desk,x=>x.profiles.a.notes='Проверить');
+bothOrders(desk,person,serial,x=>{
+  assert.equal(x.profiles.a.employee,'Тест');
+  assert.equal(x.profiles.a.devices[0].serial,'DEMO-51');
+  assert.deepEqual(x.ports,desk.ports);
+});
+bothOrders(desk,person,notes,x=>assert.deepEqual(x.profiles.a,{...person.profiles.a,notes:'Проверить'}));
+const reversed=edit(desk,x=>{x.profiles.a.devices[1].serial='';x.profiles.a.devices.reverse()});
+bothOrders(desk,serial,reversed,x=>{
+  const byId=Object.fromEntries(x.profiles.a.devices.map(d=>[d.uid,d.serial]));
+  assert.deepEqual(byId,{screen:'DEMO-51',pc:''});
+});
+const implicit={rev:4,rows:[],ports:desk.ports};
+blocked(implicit,person,serial); // No known common profile, possibly two new desks.
+bothOrders(implicit,person,serial,x=>{
+  assert.equal(x.profiles.a.employee,'Тест');assert.equal(x.profiles.a.devices[0].serial,'DEMO-51');
+},{defaults:desk.profiles});
+const legacy=edit(desk,x=>{delete x.profiles.a.devices[0].uid});
+const oldSerial=edit(legacy,x=>x.profiles.a.devices[0].serial='LEGACY');
+bothOrders(legacy,oldSerial,edit(legacy,x=>x.profiles.a.name='Стол'),x=>{
+  assert.equal(x.profiles.a.devices[0].serial,'LEGACY');assert.equal(x.profiles.a.name,'Стол');
+});
+for(const patch of [{uid:'different'},{type:'printer'},{id:4}]){
+  blocked(desk,serial,edit(desk,x=>Object.assign(x.profiles.a.devices[0],patch)));
+}
+blocked(desk,serial,edit(desk,x=>x.profiles.a.devices.push({...monitor,uid:'another'})));
+blocked(desk,serial,edit(desk,x=>x.profiles.a.devices.shift()));
+blocked(desk,serial,edit(desk,x=>x.profiles.a.uid='other-desk'));
+blocked(desk,person,edit(desk,x=>x.profiles.a.employeeCode='NEW'));
+blocked(desk,person,edit(desk,x=>x.profiles.a.employee='Другой'));
+blocked(desk,serial,edit(desk,x=>x.profiles.a.devices[0].serial='DEMO-52'));
+bothOrders(desk,serial,edit(desk,x=>x.profiles.a.devices[0].life='В ремонте'),x=>
+  assert.deepEqual(x.profiles.a.devices[0],{...monitor,life:'В ремонте',serial:'DEMO-51'}));
+const wiring=edit(desk,x=>x.ports.p[0].to.unit='ad:PC-1');
+bothOrders(desk,wiring,serial,x=>{
+  assert.equal(x.profiles.a.devices[0].serial,'DEMO-51');assert.deepEqual(x.ports,wiring.ports);
+});
+blocked(desk,wiring,edit(desk,x=>x.profiles.a.devices[1].uid='replacement'));
+console.log('PASS independent desk and equipment fields, legacy IDs, no replacement by position');
+
+const toStock=edit(legacy,x=>{
+  const d=x.profiles.a.devices.shift();
+  x.stock=[{...d,uid:'base/a/1',life:'Резерв',moves:'A → Склад'}];
+});
+bothOrders(legacy,oldSerial,toStock,x=>{
+  assert.deepEqual(x.stock,[{...toStock.stock[0],serial:'LEGACY'}]);
+  assert.deepEqual(x.profiles.a,toStock.profiles.a);assert.deepEqual(x.ports,legacy.ports);
+});
+const repair=edit(legacy,x=>x.profiles.a.devices[0].life='В ремонте');
+blocked(legacy,repair,toStock);
+const issued=edit(toStock,x=>{
+  const d=x.stock.pop();
+  x.profiles.b={devices:[{...d,id:4,life:'В эксплуатации',moves:d.moves+'\nСклад → B'}]};
+});
+const invoice=edit(toStock,x=>x.stock[0].asset='DEMO-7');
+bothOrders(toStock,issued,invoice,x=>{
+  assert.deepEqual(x.stock,[]);
+  assert.deepEqual(x.profiles.b.devices,[{...issued.profiles.b.devices[0],asset:'DEMO-7'}]);
+});
+blocked(toStock,issued,edit(toStock,x=>x.stock[0].life='Списано'));
+blocked(toStock,issued,edit(toStock,x=>{x.profiles.c={devices:x.stock};x.stock=[]}));
+blocked(toStock,invoice,edit(issued,x=>x.profiles.b.devices[0].type='printer'));
+const printerStore={rev:4,rows:[],stock:[{uid:'printer',type:'printer',life:'Резерв'}]};
+const onStand=edit(printerStore,x=>{
+  const d=x.stock.pop();
+  x.printers=[{id:'printer-3-1',stand:true,uid:'stand',profile:{devices:[{...d,id:2,life:'В эксплуатации'}]}}];
+});
+bothOrders(printerStore,edit(printerStore,x=>x.stock[0].serial='PRINT-1'),onStand,x=>{
+  assert.deepEqual(x.printers[0].profile.devices,[{...onStand.printers[0].profile.devices[0],serial:'PRINT-1'}]);
+});
+const loosePrinter={rev:4,rows:[],printers:[{id:'printer-3-1',uid:'printer',model:'TEST'}]};
+const storedPrinter=edit(loosePrinter,x=>{
+  x.printers=[];x.stock=[{uid:'printer',id:1,type:'printer',model:'TEST',life:'Резерв',moves:'Этаж → Склад'}];
+});
+bothOrders(loosePrinter,storedPrinter,edit(loosePrinter,x=>x.printers[0].asset='PRINT-2'),x=>{
+  assert.deepEqual(x.printers,[]);assert.deepEqual(x.stock,[{...storedPrinter.stock[0],asset:'PRINT-2'}]);
+});
+console.log('PASS inventory numbers follow a unique device through moves, state and transfer history preserved');
+
+const empty={rev:4,rows:[],stock:[]};
+const receive=(uid,asset='',serial='',layout=empty)=>edit(layout,x=>x.stock.push({uid,type:'monitor',life:'Резерв',asset,serial}));
+const accepted=receive('one','DEMO-701','DEMO-015');
+blocked(empty,accepted,receive('two','  demo-701 ','DEMO-016'),/инвентарн/i);
+blocked(empty,accepted,receive('two','DEMO-702',' demo-015 '),/серийн/i);
+bothOrders(empty,accepted,receive('two','DEMO-015','DEMO-701'),x=>assert.equal(x.stock.length,2));
+bothOrders(empty,receive('one'),receive('two','  '),x=>assert.equal(x.stock.length,2));
+const confirmed=receive('two','DEMO-701','',accepted);
+const unrelatedEdit=layout=>edit(layout,x=>x.checks={room:{date:'2026-01-02'}});
+bothOrders(accepted,confirmed,unrelatedEdit(accepted),x=>assert.equal(x.stock.length,2));
+bothOrders(confirmed,receive('three','DEMO-703','',confirmed),unrelatedEdit(confirmed),x=>assert.equal(x.stock.length,3));
+assert.equal(writes('layout',{fields:encoded(accepted),updateTime:'t'},confirmed,'admin').length,2);
+blocked(accepted,confirmed,receive('three','DEMO-701','',accepted),/инвентарн/i);
+const stockAndDesk={...desk,stock:[]};
+blocked(stockAndDesk,serial,receive('two','','DEMO-51',stockAndDesk),/серийн/i);
+console.log('PASS concurrent duplicate intake, explicit and historic duplicates, blank numbers');
+
+const left=edit(desk,x=>{
+  x.profiles.a.devices[0].serial='LEFT';x.profiles.a.notes='Текст 1';x.profiles.a.employee='Тест';
+});
+const right=edit(desk,x=>{
+  x.profiles.a.devices[0].serial='RIGHT';x.profiles.a.notes='Текст 2';x.profiles.a.devices[1].serial='NEW';
+});
+let resolution;
+assert.throws(()=>merge(desk,left,right),e=>{
+  assert.equal(e.rev,right.rev);
+  assert.deepEqual(e.fields.map(f=>f.field).sort(),['notes','serial']);
+  assert.equal(e.fields.find(f=>f.field==='serial').device.uid,'screen');
+  resolution={rev:e.rev,choices:e.fields.map(data=>({data,value:data.field==='serial'?'mine':'live'}))};
+  return true;
+});
+const chosen=merge(desk,left,right,{resolution});
+assert.equal(chosen.profiles.a.devices[0].serial,'LEFT');assert.equal(chosen.profiles.a.notes,'Текст 2');
+assert.equal(chosen.profiles.a.devices[1].serial,'NEW');assert.equal(chosen.profiles.a.employee,'Тест');
+assert.throws(()=>merge(desk,left,{...right,rev:right.rev+1},{resolution}),/Конфликт/);
+assert.throws(()=>merge(desk,left,right,{resolution:{...resolution,choices:resolution.choices.slice(1)}}),/Конфликт/);
+assert.throws(()=>merge(desk,edit(left,x=>x.profiles.a.notes='Ещё правка'),right,{resolution}),/Конфликт/);
+assert.throws(()=>merge(desk,left,edit(right,x=>x.profiles.a.devices.pop()),{resolution}),/Конфликт/);
+assert.throws(()=>merge(desk,left,{...right,removed:['a']}),e=>!!e.conflicts&&!e.fields);
+console.log('PASS explicit field choices are bound to the compared values and live revision');
 if(process.argv.includes('--emulator')){
  const {call}=await import('./firestore-fixture.mjs');
  const admin='__ADMIN_UID__',viewer='__VIEWER_UID__';

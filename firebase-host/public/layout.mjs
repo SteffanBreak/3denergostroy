@@ -23,9 +23,10 @@ export function changedObjects(before,after){
   const a=objects(before),b=objects(after);
   return [...new Set([...a.keys(),...b.keys()])].filter(id=>!same(a.get(id),b.get(id)));
 }
-function conflict(ids){
-  const error=Error('Конфликт правок: '+ids.slice(0,6).join(', ')+'. Черновик сохранён в редакторе. Скачайте его в разделе «Версии» перед отменой.');
+function conflict(ids,reason=ids.slice(0,6).join(', '),extra){
+  const error=Error('Конфликт правок: '+reason+'. Черновик остался в редакторе. Перед отменой скачайте копию.');
   error.conflicts=ids;
+  Object.assign(error,extra);
   throw error;
 }
 const normal=value=>String(value||'').trim().toLowerCase();
@@ -34,6 +35,124 @@ function occupant(item){
   return normal(profile?.employeeCode)||normal(profile?.employee);
 }
 function deviceId(seat,d){return d.uid||'base/'+seat+'/'+d.id}
+
+// Keep the original numbers for duplicate detection even after reconciling
+// the mutable copies. Desk-local IDs are meaningful only at that desk.
+function equipment(layout){
+  const items=new Map();
+  function add(uid,d,seat,owner,type=d.type){
+    if(!uid)return;
+    if(items.has(uid))conflict([seat,items.get(uid).seat],'устройство одновременно в двух местах');
+    items.set(uid,{d,seat,owner,type,asset:normal(d.asset),serial:normal(d.serial)});
+  }
+  function desk(seat,profile,owner){
+    const ids=new Set();
+    for(const d of profile.devices||[]){
+      if(!Number.isSafeInteger(d.id)||d.id<1)continue;
+      if(ids.has(d.id))conflict([seat],'у двух устройств на месте «'+seat+'» одинаковый номер подключения');
+      ids.add(d.id);add(deviceId(seat,d),d,seat,owner);
+    }
+  }
+  for(const [id,p] of Object.entries(layout.profiles||{}))desk(id,p,p.uid||'');
+  for(const p of layout.printers||[]){
+    if(p.profile)desk(p.id,p.profile,p.uid||'');
+    else add(p.uid,p,p.id,p.uid,'printer');
+  }
+  for(const d of layout.stock||[])add(d.uid,d,'Склад','');
+  return items;
+}
+
+// Only a pair introduced by combining the two edits is new to both users.
+// Duplicates already visible to either editor can be intentional.
+function checkIntake(result,mine,live){
+  const merged=equipment(result);
+  for(const [key,label] of [['asset','инвентарный'],['serial','серийный']]){
+    const seen=[new Map(),new Map()];
+    for(const [uid,item] of merged){
+      const value=item[key];
+      if(!value)continue;
+      const left=mine.get(uid)?.[key]===value,right=live.get(uid)?.[key]===value;
+      if(left===right)continue;
+      const side=left?0:1,other=seen[1-side].get(value);
+      if(other&&(other.seat==='Склад'||item.seat==='Склад')){
+        conflict([uid,other.uid],'при поступлении на склад совпал '+label+' номер «'+String(item.d[key]).trim()+'». Проверьте обе записи перед повторным приёмом');
+      }
+      if(item.seat==='Склад'||!seen[side].has(value))seen[side].set(value,{uid,seat:item.seat});
+    }
+  }
+}
+
+// A choice selects a branch, never a supplied replacement value. It must
+// refer to this precise device, field, three values and server revision.
+function fieldChoices(rev,resolution){
+  const fields=[];
+  if(resolution&&resolution.rev!==rev)conflict([],'карта снова изменилась. Повторите сохранение и сверьте новые значения');
+  function pick(records,field,subject){
+    const [before,mine,live]=records.map(r=>r[field]??'');
+    if(mine===before||mine===live)return live;
+    if(live===before)return mine;
+    const data={...subject,field,before,mine,live};
+    const answer=resolution?.choices?.find(c=>same(c.data,data));
+    if(answer?.value==='mine')return mine;
+    if(answer?.value!=='live')fields.push(data);
+    return live;
+  }
+  function finish(){
+    if(fields.length)conflict([...new Set(fields.map(f=>f.seat))],
+      'одно и то же поле изменено по-разному. Выберите значение при сохранении',{rev,fields});
+  }
+  return {pick,finish};
+}
+
+// Reconcile numbers before the object-level merge. That merge still owns
+// moves, lifecycle, cables and device lists. A number can follow a move
+// only via the original UID (including a legacy base/seat/id on transfer).
+function reconcileNumbers(base,mine,live,choices){
+  for(const [uid,b] of base){
+    const m=mine.get(uid),r=live.get(uid);
+    const moved=x=>x&&x.seat!==b.seat;
+    if((moved(m)&&(!r||moved(r)))||(moved(r)&&!m))
+      conflict([uid],'устройство с места «'+b.seat+'» одновременно переместили или удалили');
+    const matches=x=>x&&x.type===b.type&&(moved(x)||x.owner===b.owner&&x.d.id===b.d.id);
+    if(!matches(m)||!matches(r))continue;
+    const records=[b.d,m.d,r.d];
+    for(const key of ['serial','asset']){
+      if(records.some(d=>d[key]!==undefined&&typeof d[key]!=='string'))continue;
+      if(records.every(d=>(d[key]??'')===(b.d[key]??'')))continue;
+      const target=moved(m)?m:r;
+      const value=choices.pick(records,key,{seat:target.seat,device:{uid,id:target.d.id,type:b.type}});
+      for(const d of records)d[key]=value;
+    }
+  }
+}
+
+// Do not create a hybrid employee or mix a phone/PC number and its address.
+// Geometry, surveys and other structural data must still match exactly.
+const profileGroups=[['employee','employeeCode','publicTitle','publicPhone'],['extensionNumber','phoneIp'],
+  ['computerNumber','ip'],['name'],['notes']];
+function mergeProfile(seat,items,choices){
+  if(items.some(item=>!item?.profiles))return;
+  const records=items.map(item=>item.profiles);
+  const rest=items.map(item=>{
+    const profiles={...item.profiles};
+    for(const key of profileGroups.flat())delete profiles[key];
+    return {...item,profiles};
+  });
+  if(!same(rest[0],rest[1])||!same(rest[0],rest[2]))return;
+  const profiles={...records[2]};
+  for(const keys of profileGroups){
+    const [before,mine,live]=records.map(record=>keys.map(k=>record[k]??''));
+    if(same(before,mine)||same(mine,live))continue;
+    if(!same(before,live)){
+      if(keys.length!==1)return;
+      profiles[keys[0]]=choices.pick(records,keys[0],{seat});
+    }else for(const key of keys){
+      if(Object.hasOwn(records[1],key))profiles[key]=records[1][key];
+      else delete profiles[key];
+    }
+  }
+  return {...items[2],profiles};
+}
 
 // Match the model's unitDevice resolution for legacy equipment aliases.
 function deviceFor(profile,key){
@@ -104,7 +223,20 @@ function validateAssignments(layout){
     }
   }
 }
-export function merge(base,mine,live){
+export function merge(base,mine,live,{defaults={},resolution}={}){
+  const choices=fieldChoices(live.rev,resolution);
+  [base,mine,live]=[base,mine,live].map(layout=>structuredClone(layout));
+  // Built-in desks are omitted until their first edit. Only the model can
+  // supply that common starting point, never infer it from the competing edits.
+  for(const [id,profile] of Object.entries(defaults)){
+    if(base.profiles?.[id]||base.removed?.includes(id)||!mine.profiles?.[id]&&!live.profiles?.[id])continue;
+    for(const layout of [base,mine,live]){
+      if(layout.removed?.includes(id))continue;
+      layout.profiles??={};layout.profiles[id]??=structuredClone(profile);
+    }
+  }
+  const [original,local,remote]=[base,mine,live].map(equipment);
+  reconcileNumbers(original,local,remote,choices);
   const [b,m,r]=[base,mine,live].map(objects),result=structuredClone(live),conflicts=[];
   // Only compare newly moved rows. The unchanged floor plan may contain
   // deliberately coincident labels that do not belong to either edit.
@@ -121,10 +253,15 @@ export function merge(base,mine,live){
     // The two source desks can look identical after moving one person
     // to different destinations. Never use a name as a global identity.
     const from=occupant(b.get(id));
-    if(from&&from!==occupant(m.get(id))&&from!==occupant(r.get(id))){conflicts.push(id);continue}
-    if(id.startsWith('stock:')&&!same(b.get(id),r.get(id))){conflicts.push(id);continue}
-    if(!same(b.get(id),r.get(id))&&!same(m.get(id),r.get(id))){conflicts.push(id);continue}
-    const item=m.get(id)||{};
+    if(from&&from!==occupant(m.get(id))&&from!==occupant(r.get(id)))
+      conflict([id],'оба редактора изменили сотрудника на месте «'+id+'». Проверьте пересадки');
+    if(id.startsWith('stock:')&&!same(b.get(id),r.get(id)))
+      conflict([id],'оба редактора изменили состояние, карточку или место одного устройства на складе ('+id.slice(6)+')');
+    let item=m.get(id)||{};
+    if(!same(b.get(id),r.get(id))&&!same(m.get(id),r.get(id))){
+      item=mergeProfile(id,[b.get(id),m.get(id),r.get(id)],choices);
+      if(!item){conflicts.push(id);continue}
+    }
     if(id.startsWith('stock:')){
       result.stock=(result.stock||[]).filter(d=>'stock:'+d.uid!==id);
       if(item.stock)result.stock.push(item.stock);
@@ -141,6 +278,8 @@ export function merge(base,mine,live){
   }
   if(conflicts.length)conflict(conflicts);
   validateAssignments(result);
+  choices.finish();
+  if(result.stock?.length)checkIntake(result,local,remote);
   result.rev=live.rev+1;
   return result;
 }
