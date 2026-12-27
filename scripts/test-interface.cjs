@@ -1,7 +1,7 @@
 // Responsive IT map checks and optional screenshots. Only the loopback fixture supplies data.
 const fs=require('node:fs'),http=require('node:http'),os=require('node:os'),path=require('node:path'),{spawn}=require('node:child_process');
 const source=fs.readFileSync('office-map.html','utf8');
-const anchor='new ResizeObserver(draw).observe(canvas);update();';
+const {injectProbe}=require('./browser-fixture.cjs');
 const mode=process.argv[2]||'test',capture=mode!=='test';
 const sizes={wide:[1440,900],mobile:[390,780],menu:[390,780],small:[320,568],camera:[390,780],dark:[1024,740],tablet:[768,800],landscape:[844,390],search:[390,780],results:[1280,800],panel:[1024,768],route:[390,780],fifth:[320,640],glass:[375,812],liquid:[390,780],ios:[375,812],phone:[375,812],tiny:[568,320],liquidSmall:[844,390],liquidTablet:[768,800],short:[690,380],menuClosed:[390,780]};
 if(capture&&!Object.hasOwn(sizes,mode))throw Error('Unknown capture mode');
@@ -346,7 +346,7 @@ const server=http.createServer((req,res)=>{
  const data={role,tickets:true,layout:{rev:1,rows:[]},origin:'http://127.0.0.1:'+server.address().port};
  const inject=role==='local'?'':'<script type="application/json" id="atlas-host-state">'+JSON.stringify(data)+'</script>';
  const probe='window.onerror=msg=>parent.done(msg);window.onunhandledrejection=e=>parent.done(String(e.reason));('+runInterface.toString()+')('+JSON.stringify(role)+','+JSON.stringify(capture?mode:'')+').then(()=>parent.done(),e=>parent.done(e.message+" "+e.stack))';
- res.end(source.replace('<head>','<head>'+inject).replace(anchor,()=>anchor+'\n'+probe));
+ res.end(injectProbe(source.replace('<head>','<head>'+inject),probe));
 });
 server.listen(0,'127.0.0.1',()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'atlas-interface-')),png=path.join(dir,mode+'.png'),profile=path.join(dir,'profile');

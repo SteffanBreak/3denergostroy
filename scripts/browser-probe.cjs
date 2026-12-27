@@ -7,7 +7,7 @@ module.exports=function run(checks){
 const exe=require('./browser-path.cjs');
 const read=name=>fs.readFileSync(name,'utf8');
 const src=read('office-map.html'),directory=read('firebase-host/public/directory.mjs').replaceAll('export function','function');
-const anchor='new ResizeObserver(draw).observe(canvas);update();';
+const {injectProbe}=require('./browser-fixture.cjs');
 const guard='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:">';
 const probe=`(()=>{try{${directory}
  document.title='TEST_'+encodeURIComponent(JSON.stringify((${checks.toString()})()));
@@ -15,7 +15,7 @@ const probe=`(()=>{try{${directory}
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'atlas-check-'));
 try{
  const file=path.join(dir,'test.html');
- fs.writeFileSync(file,src.replace('<head>','<head>'+guard).replace(anchor,()=>anchor+probe));
+ fs.writeFileSync(file,injectProbe(src.replace('<head>','<head>'+guard),probe));
  const run=spawnSync(exe,['--headless=new','--disable-background-networking','--disable-gpu','--no-first-run','--no-default-browser-check',
   '--user-data-dir='+path.join(dir,'profile'),'--dump-dom',pathToFileURL(file).href],{encoding:'utf8',timeout:60000,maxBuffer:16*1024*1024});
  if(run.error)throw run.error;

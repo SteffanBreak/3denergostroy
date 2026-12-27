@@ -119,8 +119,8 @@ function run(){
   const read=file=>fs.readFileSync(path.join(repo,file),'utf8');
   const source=read('office-map.html');
   const directory=read('firebase-host/public/directory.mjs').replaceAll('export function','function');
-  const anchor='new ResizeObserver(draw).observe(canvas);update();';
-  if(source.split(anchor).length!==2||!source.includes('<head>'))throw Error('Изменилось место инициализации карты.');
+  const {injectProbe}=require(path.join(repo,'scripts/browser-fixture.cjs'));
+  if(!source.includes('<head>'))throw Error('Изменилось место инициализации карты.');
   const probe=`
     (() => {
       const done = data=>{document.title='ATLAS_QA_'+encodeURIComponent(JSON.stringify(data))};
@@ -131,7 +131,7 @@ function run(){
     })();
   `;
   const guard='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:; connect-src \'none\'; form-action \'none\'">';
-  const page=source.replace('<head>','<head>'+guard).replace(anchor,()=>anchor+probe);
+  const page=injectProbe(source.replace('<head>','<head>'+guard),probe);
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'atlas-routes-'));
   try{
     const file=path.join(dir,'atlas-local.html');

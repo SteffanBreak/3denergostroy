@@ -3,12 +3,13 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {spawn}=require('node:child_process'),{pathToFileURL}=require('node:url');
 const browser=require('./browser-path.cjs'),temp=fs.mkdtempSync(path.join(os.tmpdir(),'atlas-keys-'));
-const file=path.join(temp,'keys.html'),anchor='new ResizeObserver(draw).observe(canvas);update();';
+const file=path.join(temp,'keys.html');
+const {injectProbe}=require('./browser-fixture.cjs');
 const state={role:'admin',layout:{rev:1,rows:[]},origin:'/'};
 const guard='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:">';
 const fixture='<script type="application/json" id="atlas-host-state">'+JSON.stringify(state)+'</script>';
 const setup="root.classList.add('still');changeFloor(3);window.refreshRooms=()=>{roomListKey=null;listRooms()};";
-fs.writeFileSync(file,fs.readFileSync('office-map.html','utf8').replace('<head>','<head>'+guard+fixture).replace(anchor,()=>anchor+setup));
+fs.writeFileSync(file,injectProbe(fs.readFileSync('office-map.html','utf8').replace('<head>','<head>'+guard+fixture),setup));
 const child=spawn(browser,['--headless=new','--disable-background-networking','--no-first-run','--no-default-browser-check',
  '--disable-gpu','--remote-debugging-pipe','--user-data-dir='+path.join(temp,'profile'),'about:blank'],{stdio:['ignore','ignore','ignore','pipe','pipe']});
 let id=0,wire='',sessionId;

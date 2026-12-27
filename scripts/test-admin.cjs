@@ -1,7 +1,8 @@
 // Exercise the editor's real controls in a disposable browser. Only the loopback fixture is served.
 'use strict';
 const fs=require('node:fs'),http=require('node:http'),os=require('node:os'),path=require('node:path'),{spawn}=require('node:child_process');
-const source=fs.readFileSync('office-map.html','utf8'),anchor='new ResizeObserver(draw).observe(canvas);update();';
+const source=fs.readFileSync('office-map.html','utf8');
+const {injectProbe}=require('./browser-fixture.cjs');
 async function checkEditor(dark){
  const failures=[],check=(ok,message)=>{if(!ok)failures.push(message)};
  window.addEventListener('error',event=>failures.push(event.message));
@@ -215,7 +216,7 @@ const server=http.createServer((req,res)=>{
  if(req.url==='/')return res.end(wrapper);
  if(!req.url.startsWith('/fixture?'))return res.end();
  const probe='('+checkEditor.toString()+')('+req.url.includes('&dark')+').then(parent.done,e=>parent.done([String(e),e.stack]))';
- res.end(source.replace(anchor,()=>anchor+'\n'+probe));
+ res.end(injectProbe(source,probe));
 });
 server.listen(0,'127.0.0.1',()=>{
  const profile=fs.mkdtempSync(path.join(os.tmpdir(),'atlas-admin-'));

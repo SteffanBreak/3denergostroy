@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {spawnSync}=require('node:child_process'),{pathToFileURL}=require('node:url');
 const exe=require('./browser-path.cjs');
-const anchor='new ResizeObserver(draw).observe(canvas);update();';
+const {injectProbe}=require('./browser-fixture.cjs');
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'atlas-copy-'));
 async function testOffline(){
  const check=(v,what)=>{if(!v)throw Error(what)};
@@ -121,8 +121,8 @@ function run(file,html,stage,profile='default',before=''){
 try{
  const sample={computers:[{seat:'513-03',name:'QA-PC',status:'ok',enabled:true}]};
  const template=fs.readFileSync('office-map.html','utf8');
- const origin=template.replace('type="application/octet-stream"></script>','type="application/octet-stream">'+Buffer.from(JSON.stringify(sample)).toString('base64')+'</script>')
-  .replace(anchor,()=>anchor+';('+testOffline.toString()+')().catch(e=>document.title="FAIL "+e.message+" "+e.stack);');
+ const withSeed=template.replace('type="application/octet-stream"></script>','type="application/octet-stream">'+Buffer.from(JSON.stringify(sample)).toString('base64')+'</script>');
+ const origin=injectProbe(withSeed,';('+testOffline.toString()+')().catch(e=>document.title="FAIL "+e.message+" "+e.stack);');
  const first=run('office-domain.html',origin,'create');
  const exported=Buffer.from(first.match(/<div id="offline-result">([^<]+)<\/div>/)[1],'base64').toString('utf8');
  if(!exported.includes('id="office-layout-seed"')||!exported.includes(Buffer.from(JSON.stringify(sample)).toString('base64')))throw Error('missing layout or directory');

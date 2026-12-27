@@ -11472,7 +11472,7 @@ toolsStyle.textContent+=`
 }
 `;
 root.append(toolsStyle);
-new ResizeObserver(draw).observe(canvas);update();
+new ResizeObserver(draw).observe(canvas);update();/* atlas-test:ready */
 if(hosted?.target){
  try{
   const [kind,raw]=hosted.target.split('='),id=decodeURIComponent(raw);

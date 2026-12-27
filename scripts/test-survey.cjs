@@ -1,7 +1,7 @@
 // Offline room-round regression. The parent page acts as a synthetic atlas host.
 const fs=require('node:fs'),http=require('node:http'),os=require('node:os'),path=require('node:path'),{spawn}=require('node:child_process');
 const source=fs.readFileSync('office-map.html','utf8');
-const anchor='new ResizeObserver(draw).observe(canvas);update();';
+const {injectProbe}=require('./browser-fixture.cjs');
 const mode=process.argv[2]||'test',capture=mode!=='test';
 const sizes={desktop:[1280,850],mobile:[390,780],list:[390,780],small:[320,600],dark:[1024,740],tablet:[768,800]};
 if(capture&&!Object.hasOwn(sizes,mode))throw Error('Unknown capture mode');
@@ -240,7 +240,7 @@ const server=http.createServer((req,res)=>{
  const data={role,layout:{rev:1,rows:[]},origin:'http://127.0.0.1:'+server.address().port};
  const inject=role==='local'?'':'<script type="application/json" id="atlas-host-state">'+JSON.stringify(data)+'</script>';
  const probe='window.onerror=msg=>parent.done(msg);window.onunhandledrejection=e=>parent.done(String(e.reason));('+runSurvey.toString()+')('+JSON.stringify(role)+','+JSON.stringify(capture?mode:'')+').then(()=>parent.done(),e=>parent.done(e.message+" "+e.stack))';
- res.end(source.replace('<head>','<head>'+inject).replace(anchor,()=>anchor+'\n'+probe));
+ res.end(injectProbe(source.replace('<head>','<head>'+inject),probe));
 });
 server.listen(0,'127.0.0.1',()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'atlas-survey-')),png=path.join(dir,mode+'.png'),profile=path.join(dir,'profile');

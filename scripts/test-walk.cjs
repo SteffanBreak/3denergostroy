@@ -2,9 +2,8 @@
 const fs=require('node:fs'),http=require('node:http'),path=require('node:path'),os=require('node:os');
 const {spawn}=require('node:child_process');
 const source=fs.readFileSync('office-map.html','utf8');
-const anchor='new ResizeObserver(draw).observe(canvas);update();';
+const {injectProbe,withProfile}=require('./browser-fixture.cjs');
 const mode=process.argv[2]||'test';
-const dir=fs.mkdtempSync(path.join(os.tmpdir(),'atlas-walk-'));
 const exe=require('./browser-path.cjs');
 function run(mode){
  const check=(v,m)=>{if(!v)throw Error(m)};
@@ -290,7 +289,7 @@ function run(mode){
 }
 const probe='try{('+run.toString()+')('+JSON.stringify(mode)+');document.title="PASS"}catch(e){document.title="FAIL "+e.message+" "+e.stack}';
 const tests=mode.startsWith('drawing')||mode.startsWith('survey-')||['buttons','cards','workplace','layers','network','network-mobile'].includes(mode)?fs.readFileSync('scripts/controls.fixture.js','utf8'):'';
-const page=source.replace(anchor,()=>anchor+tests+'\n'+probe);
+const page=injectProbe(source,tests+'\n'+probe);
 const narrow='<!doctype html><style>*{margin:0;border:0}</style><iframe src="/phone" width="390" height="780" onload="document.title=this.contentDocument.title"></iframe>';
 const server=http.createServer((req,res)=>{
  if(['/site.css','/directory.css','/directory.mjs'].includes(req.url)){
@@ -300,15 +299,15 @@ const server=http.createServer((req,res)=>{
  res.setHeader('Content-Type','text/html;charset=utf-8');res.end(req.url==='/'&&(mode==='mobile'||mode.endsWith('-mobile'))?phone:['/','/phone'].includes(req.url)?page:'')
 });
 server.listen(0,'127.0.0.1',()=>{
- const png=path.join(dir,mode+'.png');
- const args=['--headless=new','--disable-background-networking','--no-first-run','--no-default-browser-check','--user-data-dir='+dir,'--window-size='+(mode==='mobile'?'420,820':'1000,720'),'--virtual-time-budget=1500','--dump-dom'];
- if(mode!=='test')args.push('--screenshot='+png);
+ const png=process.argv.includes('--screenshot')?path.join(fs.mkdtempSync(path.join(os.tmpdir(),'atlas-shot-')),'walk.png'):null;
+ const args=['--headless=new','--disable-background-networking','--no-first-run','--no-default-browser-check','--window-size='+(mode==='mobile'?'420,820':'1000,720'),'--virtual-time-budget=1500','--dump-dom'];
+ if(png)args.push('--screenshot='+png);
  if(mode.endsWith('-mobile'))args.push('--window-size=390,844');
  if(['admin','admin-tools','staff','buttons','map-wide','drawing','drawing-door','survey-layer','survey-room'].includes(mode)||mode.startsWith('drawing-field')&&!mode.endsWith('-mobile'))args.push('--window-size=1440,900');
  if(mode==='gpu'||mode.startsWith('walk-'))args.push('--enable-unsafe-swiftshader','--use-angle=swiftshader');
  else args.push('--disable-gpu');
- const proc=spawn(exe,[...args,'http://127.0.0.1:'+server.address().port+'/'],{windowsHide:true,stdio:['ignore','pipe','ignore']});
+ const proc=withProfile('walk',dir=>spawn(exe,[...args,'--user-data-dir='+dir,'http://127.0.0.1:'+server.address().port+'/'],{windowsHide:true,stdio:['ignore','pipe','ignore']}));
  let out='';proc.stdout.on('data',v=>out+=v);
  const timer=setTimeout(()=>proc.kill(),45000);
- proc.on('close',()=>{clearTimeout(timer);server.close();const title=out.match(/<title>([^<]*)<\/title>/)?.[1];console.log(title||'No browser output');if(mode!=='test')console.log(png);process.exitCode=title===(mode.startsWith('staff')?'DIRECTORY_OK':'PASS')?0:1});
+ proc.on('close',()=>{clearTimeout(timer);server.close();const title=out.match(/<title>([^<]*)<\/title>/)?.[1];console.log(title||'No browser output');if(png)console.log(png);process.exitCode=title===(mode.startsWith('staff')?'DIRECTORY_OK':'PASS')?0:1});
 });

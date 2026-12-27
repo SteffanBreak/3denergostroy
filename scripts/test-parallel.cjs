@@ -40,8 +40,7 @@ for(const file of ['office-map.html','firebase-host/public/index.html','firebase
 const read = file => fs.readFileSync(path.join(repo,file),'utf8');
 const app = file => read('firebase-host/public/'+file);
 const atlas = read('office-map.html');
-const anchor='new ResizeObserver(draw).observe(canvas);update();';
-if(atlas.split(anchor).length!==2)stop('Точка запуска изменилась. Сверьте scripts/test-host.cjs.');
+const {injectProbe}=require(path.join(repo,'scripts/browser-fixture.cjs'));
 const chrome = process.env.ATLAS_BROWSER || ([
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   '/Applications/Chromium.app/Contents/MacOS/Chromium',
@@ -342,7 +341,7 @@ async function runScenario(scenario,db=localStorageMock(scenario)){
       }
       if(part.endsWith('signInWithPassword'))return send({localId:id,idToken:'local-'+id});
       if(part.endsWith('/model')){
-        const injected=atlas.replace(anchor,()=>anchor+';('+simulate.toString()+')('+JSON.stringify(id)+','+JSON.stringify(scenario)+');');
+        const injected=injectProbe(atlas,';('+simulate.toString()+')('+JSON.stringify(id)+','+JSON.stringify(scenario)+');');
         return send({fields:{gzip:{bytesValue:zlib.gzipSync(injected).toString('base64')}},updateTime:'2026-01-01T00:00:00Z'});
       }
       const [code,data]=await db(id,part,req.method,body);return send(data,'application/json',code);

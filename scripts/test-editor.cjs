@@ -1,10 +1,10 @@
 // Run an isolated, synthetic, offline browser regression. No production credentials.
-const fs=require('node:fs'),http=require('node:http'),os=require('node:os'),path=require('node:path'),{spawn}=require('node:child_process');
+const fs=require('node:fs'),http=require('node:http'),{spawn}=require('node:child_process');
 const html=fs.readFileSync('office-map.html','utf8');
 const bundled=html.replaceAll('\r','').split('// BEGIN standalone directory')[1].split('// END standalone directory')[0];
 const source=ext=>fs.readFileSync('firebase-host/public/directory.'+ext,'utf8').replaceAll('\r','').trim();
 if(!bundled.includes(source('mjs').replaceAll('export function','function'))||!bundled.includes(JSON.stringify(source('css'))))throw Error('Refresh standalone directory from directory.mjs and directory.css');
-const anchor='new ResizeObserver(draw).observe(canvas);update();';
+const {injectProbe,withProfile}=require('./browser-fixture.cjs');
 function checksUI(){
  const check=(v,m)=>{if(!v)throw Error(m)};
  if(window.testLayout){
@@ -192,13 +192,11 @@ function checksUI(){
 }
 const probe='try{document.title=('+checksUI.toString()+')()}catch(e){document.title="FAIL "+e.message+" "+e.stack}';
 const fixture=process.argv.includes('--fixture')?JSON.parse(fs.readFileSync(0,'utf8').replace(/^\uFEFF/,'')):null;
-const page=html.replace(anchor,()=>('window.testLayout='+JSON.stringify(fixture).replaceAll('<','\\u003c')+';'+probe));
+const page=injectProbe(html,'window.testLayout='+JSON.stringify(fixture).replaceAll('<','\\u003c')+';'+probe);
 const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/html;charset=utf-8');res.end(req.url==='/'?page:'')});
 server.listen(0,'127.0.0.1',()=>{
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'atlas-ui-'));
  const exe=require('./browser-path.cjs');
- const proc=spawn(exe,['--headless=new','--disable-gpu','--disable-background-networking','--no-first-run','--no-default-browser-check','--user-data-dir='+dir,'--dump-dom','http://127.0.0.1:'+server.address().port+'/'],{windowsHide:true,stdio:['ignore','pipe','ignore']});
- proc.on('error',e=>console.error(e.message));
+ const proc=withProfile('ui',dir=>spawn(exe,['--headless=new','--disable-gpu','--disable-background-networking','--no-first-run','--no-default-browser-check','--user-data-dir='+dir,'--dump-dom','http://127.0.0.1:'+server.address().port+'/'],{windowsHide:true,stdio:['ignore','pipe','ignore']}));
  let out='';proc.stdout.on('data',v=>out+=v);
  const timer=setTimeout(()=>proc.kill(),45000);
  proc.on('close',()=>{clearTimeout(timer);server.close();const title=out.match(/<title>([^<]*)<\/title>/)?.[1];console.log(title||'No browser output');process.exitCode=title==='PASS'?0:1});

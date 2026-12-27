@@ -440,7 +440,7 @@ async function checks(){
 
 const exe=require('./browser-path.cjs');
 const src=fs.readFileSync('office-map.html','utf8');
-const anchor='new ResizeObserver(draw).observe(canvas);update();';
+const {injectProbe}=require('./browser-fixture.cjs');
 const guard='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:">';
 const probe=`(async()=>{try{
  document.title='TEST_'+encodeURIComponent(JSON.stringify(await (${checks.toString()})()));
@@ -448,7 +448,7 @@ const probe=`(async()=>{try{
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'atlas-geometry-'));
 try{
  const file=path.join(dir,'test.html');
- fs.writeFileSync(file,src.replace('<head>','<head>'+guard).replace(anchor,()=>anchor+probe));
+ fs.writeFileSync(file,injectProbe(src.replace('<head>','<head>'+guard),probe));
  const run=spawnSync(exe,['--headless=new','--disable-background-networking','--disable-gpu','--no-first-run','--no-default-browser-check',
   '--user-data-dir='+path.join(dir,'profile'),'--dump-dom',pathToFileURL(file).href],{encoding:'utf8',timeout:60000,maxBuffer:16*1024*1024});
  if(run.error)throw run.error;

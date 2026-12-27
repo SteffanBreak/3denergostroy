@@ -1,8 +1,7 @@
 // Standalone model, clean temporary browser profile, no Firestore or directory data.
 const fs=require('node:fs'),http=require('node:http'),os=require('node:os'),path=require('node:path'),{spawn}=require('node:child_process');
-const anchor='new ResizeObserver(draw).observe(canvas);update();';
+const {injectProbe}=require('./browser-fixture.cjs');
 const html=fs.readFileSync('office-map.html','utf8');
-if(!html.includes(anchor))throw Error('Map entry point missing');
 function checkOutlets(){
  const check=(ok,description)=>{if(!ok)throw Error(description)};
  const at=id=>siteById.get(id),all=[...outletOrigins.keys()].map(at);
@@ -237,7 +236,7 @@ function checkOutlets(){
  open('QA-SW 71');focus(socket.id,2);
  return 'PASS';
 }
-const page=html.replace(anchor,()=>('try{document.title=('+checkOutlets.toString()+')()}catch(e){document.title="FAIL "+e.message+" "+e.stack}'));
+const page=injectProbe(html,'try{document.title=('+checkOutlets.toString()+')()}catch(e){document.title="FAIL "+e.message+" "+e.stack}');
 const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/html;charset=utf-8');res.end(req.url==='/'?page:'')});
 server.listen(0,'127.0.0.1',()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'atlas-outlets-'));

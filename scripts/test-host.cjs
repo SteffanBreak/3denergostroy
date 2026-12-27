@@ -1,7 +1,7 @@
 // Isolated end-to-end shell test. The browser only talks to loopback.
-const fs=require('node:fs'),http=require('node:http'),os=require('node:os'),path=require('node:path'),{spawn}=require('node:child_process'),zlib=require('node:zlib');
+const fs=require('node:fs'),http=require('node:http'),{spawn}=require('node:child_process'),zlib=require('node:zlib');
 const read=p=>fs.readFileSync(p,'utf8'),pub=p=>read('firebase-host/public/'+p);
-const anchor='new ResizeObserver(draw).observe(canvas);update();';
+const {injectProbe,withProfile}=require('./browser-fixture.cjs');
 const probe=`
 (async()=>{
  try{
@@ -172,7 +172,7 @@ const probe=`
  }catch(e){parent.postMessage({test:'FAIL '+e.message},hosted.origin)}
 })();`;
 new (require('node:vm').Script)(probe);
-const model=read('office-map.html').replace(anchor,()=>anchor+probe);
+const model=injectProbe(read('office-map.html'),probe);
 const prefix='projects/demo/databases/(default)/documents/atlas/layout';
 let layout={name:prefix,updateTime:'2026-01-01T00:00:00Z',fields:{rev:{integerValue:'1'},json:{stringValue:'{"rev":1,"rows":[]}'}}},history;
 let directory,technicalRequests=0,refused=false,denied=false;
@@ -296,9 +296,9 @@ const server=http.createServer(async(req,res)=>{
  res.statusCode=404;send({});
 });
 server.listen(0,'127.0.0.1',()=>{
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'atlas-shell-'));
  const exe=require('./browser-path.cjs');
- const proc=spawn(exe,['--headless=new','--disable-gpu','--disable-background-networking','--no-first-run','--no-default-browser-check','--user-data-dir='+dir,'http://127.0.0.1:'+server.address().port+'/'],{windowsHide:true,stdio:'ignore'});
+ const proc=withProfile('shell',dir=>spawn(exe,['--headless=new','--disable-gpu','--disable-background-networking','--no-first-run','--no-default-browser-check','--user-data-dir='+dir,'http://127.0.0.1:'+server.address().port+'/'],{windowsHide:true,stdio:'ignore'}));
+ proc.once('error',()=>finish('Browser launch failed'));
  const timer=setTimeout(()=>finish('Timeout'),35000);
  finish=result=>{clearTimeout(timer);console.log(result);process.exitCode=result==='PASS'?0:1;proc.kill();server.close();server.closeAllConnections()};
 });
