@@ -9,6 +9,13 @@ try {
     & node @args
     if ($LASTEXITCODE) { throw "Failed: node $args" }
   }
+  if ($EmulatorJar) {
+    # Show JVM errors before the browser suite starts and before using a hidden window.
+    $EmulatorJar = (Resolve-Path -LiteralPath $EmulatorJar).Path
+    & $Java -jar $EmulatorJar --help | Out-Null
+    if ($LASTEXITCODE) { throw 'Cannot load Firestore emulator. Check the JAR and Java version (1.23.0 needs Java 25).' }
+    Write-Host 'PASS Firestore emulator startup check'
+  }
   Run-Node scripts/build-atlas.cjs --check
   Run-Node --check firebase-host/public/site.js
   Run-Node --check firebase-host/public/directory.mjs
@@ -80,7 +87,7 @@ try {
   function Run-IsolatedEmulator {
     $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,18961)
     try { $listener.Start() } finally { $listener.Stop() }
-    $launch=@{FilePath=$Java;ArgumentList=@('-jar',('"'+(Resolve-Path $EmulatorJar).Path+'"'),'--host','127.0.0.1','--port','18961','--project_id','demo-atlas','--rules','firebase-host/firestore.template.rules');PassThru=$true}
+    $launch=@{FilePath=$Java;ArgumentList=@('-jar',('"'+$EmulatorJar+'"'),'--host','127.0.0.1','--port','18961','--project_id','demo-atlas','--rules','firebase-host/firestore.template.rules');PassThru=$true}
     if ($IsWindows) { $launch.WindowStyle='Hidden' }
     $proc=Start-Process @launch
     try {

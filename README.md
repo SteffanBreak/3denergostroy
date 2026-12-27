@@ -121,7 +121,7 @@ node scripts/build-atlas.cjs --check
 ./scripts/Test-Atlas.ps1 -Java java -EmulatorJar ./firestore-emulator.jar
 ```
 
-Нужны PowerShell 7, Node.js 22 или 24, Chrome либо Chromium и OpenSSL или LibreSSL в PATH. Для нестандартного пути браузера задайте `ATLAS_BROWSER`. Второй запуск дополнительно использует Java 21 и JAR эмулятора Firestore для проверки правил и параллельных правок. Путь к JAR можно заменить своим. Версия и контрольная сумма указаны в [задании Windows](.github/workflows/atlas-checks.yml).
+Нужны PowerShell 7, Node.js 22 или 24, Chrome либо Chromium и OpenSSL или LibreSSL в PATH. Для нестандартного пути браузера задайте `ATLAS_BROWSER`. Для проверки правил и параллельных правок во втором запуске нужны Java 25 и эмулятор Firestore 1.23.0. Скрипт проверит совместимость до запуска браузера. Путь к JAR можно заменить своим. Версия и контрольная сумма указаны в [задании Windows](.github/workflows/atlas-checks.yml).
 
 Проверки используют вымышленные данные. Для снимка отдельного режима выполните `node scripts/test-walk.cjs drawing --screenshot`. Скрипт напечатает путь к PNG.
 
