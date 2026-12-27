@@ -93,6 +93,19 @@ function checks(){
  applyLayout({rows:[explicit]});
  check(JSON.stringify(snapshotRows().find(row=>row[1]===old.id))===JSON.stringify(explicit),'Manual location overwritten by defaults');
  applyLayout({rows:[]});
+ // A 3D visit must not instantiate every full-size drawing in the atlas.
+ setMode('model');
+ for(const floor of [3,4,5])changeFloor(floor);
+ counts.sheetsIn3D=pictures.size;
+ check(!pictures.size,'3D opened drawing sheets without a request');
+ setMode('plan');
+ const sheet=pictures.get(5);
+ check(sheet&&pictures.size===1,'Open exactly one requested drawing');
+ setMode('model');changeFloor(4);openDrawingCheck();
+ check(pictures.size===2&&pictures.has(4),'Drawing comparison loads its own floor');
+ el('dialog.drawing-check[open]').close();
+ changeFloor(5);setMode('plan');
+ check(pictures.get(5)===sheet&&pictures.size===2,'Repeated drawing should reuse the same image');
  return {counts,errors};
 }
 run(checks);

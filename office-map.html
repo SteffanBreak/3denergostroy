@@ -6011,7 +6011,7 @@ function floorModel(f,cam,dpr){
   if(editing||cameraTween||drag?.orbit||(width+2*pad)*(height+2*pad)>6000000){
     model(f,cam,0);return;
   }
-  const key=[f.n,width,height,dpr,state.zoom,state.angle,state.elevation,state.overhead,routing,!!pictures.get(f.n)?.naturalWidth].join('/');
+  const key=[f.n,width,height,dpr,state.zoom,state.angle,state.elevation,state.overhead,routing].join('/');
   let dx=0,dy=0;
   if(floorCache?.key===key){
     dx=Math.round((state.panX-floorCache.x)*dpr);
@@ -6282,7 +6282,7 @@ canvas.onlostpointercapture=canvas.onpointercancel=e=>{
 };
 let wheelSave;canvas.addEventListener('wheel',e=>{e.preventDefault();zoomAt(Math.exp(-clamp(e.deltaY,-120,120)*.0024),...local(e));clearTimeout(wheelSave);wheelSave=setTimeout(save,250)},{passive:false});
 function update(){
-  if(state.floor)loadPlan(floors.get(state.floor));
+  if(state.floor&&state.mode==='plan')loadPlan(floors.get(state.floor));
   el('.route-bar').hidden=editing;
   if(editing&&routing)routeMode(false);
   if(routing){syncRouteTools();routeDirections()}
@@ -6326,7 +6326,7 @@ function update(){
 function loadPlan(f){
   if(pictures.has(f.n))return;
   const im=new Image();pictures.set(f.n,im);im.decoding='async';
-  im.onload=()=>{if(state.floor===f.n)draw()};
+  im.onload=()=>{if(state.mode==='plan'&&state.floor===f.n)draw()};
   im.src=f.img;
 }
 if(embedded)try{adoptLayout(JSON.parse(embedded.textContent))}catch{}
