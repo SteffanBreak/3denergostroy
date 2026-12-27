@@ -3270,16 +3270,41 @@ function mergeDefaults(next){
 }
 function showSaveConflict(error){
   if(!editing||root.querySelector('dialog[open]'))return;
-  const fields=error.fields,dlg=toolDialog(fields?.length?'Какие значения сохранить?':'Карта не сохранена');
+  const {fields,duplicate}=error;
+  const dlg=toolDialog(duplicate?'Проверьте приём на склад':fields?.length?'Какие значения сохранить?':'Карта не сохранена');
   dlg.dataset.saveConflict='';
   const download=action('Скачать черновик',()=>exportFile({layout:layoutCopy(snapshotLayout(committed.rev))}));
+  const back=action('Вернуться к правке',()=>dlg.close()),buttons=dom('div',null,'restore-actions');
+  if(duplicate){
+    const labels=duplicate.keys.map(k=>k==='serial'?'серийный номер':'инвентарный номер');
+    dlg.append(dom('p',(labels.length>1?'В двух карточках совпадают ':'В двух карточках совпадает ')+labels.join(' и ')+'. Проверьте, одно ли это устройство.'));
+    const cards=dom('div',null,'intake-pair');
+    for(const [title,record] of [['Мой приём',duplicate.mine],['Версия '+error.rev+' · '+duplicate.live.seat,duplicate.live]]){
+      const card=dom('section',null,'atlas-card');
+      card.append(dom('b',title),dom('p',[catalog[record.type]?.name,record.name,record.model].filter(Boolean).join(' · ')),
+       dom('div','Инв. № · '+(record.asset||'—')),dom('div','Сер. № · '+(record.serial||'—')),
+       dom('small','ID · '+record.uid));
+      cards.append(card);
+    }
+    function decide(value,title,question,confirm){
+      const button=action(title,()=>askAtlas(question,()=>{
+        dlg.close();commitLayout({rev:error.rev,choices:error.choices,duplicate,value});
+      },{title:title+'?',confirm,cancel:'К сравнению',danger:true}));
+      button.dataset.intake=value;
+      buttons.append(button);
+    }
+    decide('live','Оставить запись коллеги','Мой приём будет отменён вместе с данными этой новой карточки. Остальные правки сохранятся.','Отменить мой приём и сохранить');
+    decide('both','Создать отдельно','Подтвердите, что это разные устройства. В реестре будут две карточки с совпадающими номерами.','Сохранить обе записи');
+    buttons.append(back,download);dlg.append(cards,buttons);return;
+  }
   if(!fields?.length){
-    dlg.append(dom('p',error.message,'atlas-card'),action('Вернуться к правке',()=>dlg.close()),download);
+    buttons.append(back,download);dlg.append(dom('p',error.message,'atlas-card'),buttons);
     return;
   }
   const labels={serial:'Серийный номер',asset:'Инвентарный номер',name:'Название',notes:'Примечание'};
   const format=value=>value?'«'+value+'»':'пусто';
-  dlg.append(dom('p','Вы и коллега изменили одни и те же поля. Выберите значение для каждого. Остальные совместимые правки сохранятся вместе с ними.'));
+  const intro=dom('p','Вы и коллега изменили одни и те же поля. Выберите значение для каждого. Остальные совместимые правки сохранятся вместе с ними.');
+  intro.tabIndex=-1;dlg.append(intro);
   const choices=[],save=action('Сохранить выбранное',()=>{
     if(save.disabled)return;
     dlg.close();commitLayout({rev:error.rev,choices});
@@ -3295,10 +3320,12 @@ function showSaveConflict(error){
     pick.add(new Option('Выберите значение',''));
     pick.add(new Option('Моё значение','mine'));pick.add(new Option('Из версии '+error.rev,'live'));
     pick.onchange=()=>{choice.value=pick.value;save.disabled=choices.some(c=>!c.value)};
+    pick.setAttribute('aria-label','Что сохранить · '+subject+' · '+labels[key]);
     field(card,'Что сохранить',pick);dlg.append(card);
   }
-  dlg.append(save,action('Вернуться к правке',()=>dlg.close()),download);
-  dlg.querySelector('select').focus({preventScroll:true});
+  buttons.append(save,back,download);dlg.append(buttons);
+  const first=dlg.querySelector('select');
+  (first.getBoundingClientRect().bottom<=dlg.getBoundingClientRect().bottom?first:intro).focus({preventScroll:true});
 }
 async function commitLayout(resolution){
   if(!editing||root.inert||hosted&&hosted.role!=='admin')return false;
@@ -3319,8 +3346,10 @@ async function commitLayout(resolution){
           else{
             const error=Error(e.data?.error||'Не удалось проверить сохранённую расстановку.');
             if(Array.isArray(e.data?.conflicts))error.conflicts=e.data.conflicts;
-            if(Array.isArray(e.data?.fields)&&Number.isSafeInteger(e.data.rev)){
-              error.fields=e.data.fields;error.rev=e.data.rev;
+            if(Number.isSafeInteger(e.data?.rev)){
+              error.rev=e.data.rev;
+              if(Array.isArray(e.data.fields))error.fields=e.data.fields;
+              if(e.data.duplicate){error.duplicate=e.data.duplicate;error.choices=resolution?.choices}
             }
             reject(error);
           }
@@ -9568,7 +9597,7 @@ function versions(){
   const changes=restoreChanges(current,layout);
   if(!changes.length){
    note.append(dom('p','Копия совпадает с текущей картой. Заменять черновик не нужно.'));
-   note.focus();return;
+   revealComparison();return;
   }
   const total=changes.reduce((n,group)=>n+group.ids.length,0);
   note.append(dom('b','Изменений в записях · '+total));
@@ -9593,7 +9622,10 @@ function versions(){
     }catch(e){error.textContent=e.message;error.hidden=false;error.focus();status(e.message)}
    },{title:'Заменить черновик целиком?',confirm:'Заменить черновик',cancel:'К сравнению',danger:true});
   },'primary-action'));
-  note.focus();
+  revealComparison();
+ }
+ function revealComparison(){
+  note.focus({preventScroll:true});note.scrollIntoView({block:'start'});
  }
  if(hosted){
   const n=numberField(dlg,'Номер предыдущей версии',Math.max(1,committed.rev-1));
@@ -10762,6 +10794,9 @@ toolsStyle.textContent=`
 #office-atlas dialog.atlas-tools{width:min(720px,94vw);max-width:94vw;max-height:85dvh;overflow:auto;background:var(--paper,#fff);color:var(--ink,#182b40);padding:18px;border:1px solid #8798ab66;border-radius:20px;box-shadow:0 20px 80px #07132355}
 #office-atlas .atlas-card input[type=checkbox]{width:auto}
 #office-atlas .atlas-tools::backdrop{background:#07132380}
+#office-atlas .intake-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:10px;line-height:1.55}
+#office-atlas .intake-pair p{margin:6px 0}
+#office-atlas .intake-pair small{display:block;color:var(--soft);margin-top:8px}
 #office-atlas .restore-actions{display:flex;flex-wrap:wrap;gap:10px}
 #office-atlas[data-theme][data-design] dialog .restore-actions button,#office-atlas[data-theme][data-design] dialog .restore-summary button{min-height:44px;height:auto;white-space:normal}
 #office-atlas .restore-summary{overflow-wrap:anywhere;scroll-margin-top:12px}

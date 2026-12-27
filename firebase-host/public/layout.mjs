@@ -64,22 +64,44 @@ function equipment(layout){
 
 // Only a pair introduced by combining the two edits is new to both users.
 // Duplicates already visible to either editor can be intentional.
-function checkIntake(result,mine,live){
+function checkIntake(result,mine,live,original,resolution){
   const merged=equipment(result);
+  let duplicate,reason;
+  // Only present a decision for a single new local receipt. Never remove a
+  // device that was already on the map or was returned after another move.
+  const describe=({uid,seat,type,d})=>({uid,seat,type,name:d.name||d.customName||'',model:d.model||'',
+    serial:d.serial||'',asset:d.asset||'',life:d.life||''});
   for(const [key,label] of [['asset','инвентарный'],['serial','серийный']]){
-    const seen=[new Map(),new Map()];
+    const groups=new Map();
     for(const [uid,item] of merged){
       const value=item[key];
       if(!value)continue;
       const left=mine.get(uid)?.[key]===value,right=live.get(uid)?.[key]===value;
       if(left===right)continue;
-      const side=left?0:1,other=seen[1-side].get(value);
-      if(other&&(other.seat==='Склад'||item.seat==='Склад')){
-        conflict([uid,other.uid],'при поступлении на склад совпал '+label+' номер «'+String(item.d[key]).trim()+'». Проверьте обе записи перед повторным приёмом');
-      }
-      if(item.seat==='Склад'||!seen[side].has(value))seen[side].set(value,{uid,seat:item.seat});
+      if(!groups.has(value))groups.set(value,[[],[]]);
+      groups.get(value)[left?0:1].push({uid,...item});
+    }
+    for(const [local,remote] of groups.values()){
+      if(!local.length||!remote.length||![...local,...remote].some(item=>item.seat==='Склад'))continue;
+      const a=local[0],b=remote[0];
+      reason='при поступлении на склад совпал '+label+' номер «'+String(a.d[key]).trim()+'». Проверьте записи перед повторным приёмом';
+      if(local.length!==1||remote.length!==1||a.seat!=='Склад'||original.has(a.uid)||live.has(a.uid)||
+         a.uid.startsWith('base/')||!/^\d{4}-\d\d-\d\d · Поступление → Склад$/.test(a.d.moves||'')||
+         duplicate&&(duplicate.mine.uid!==a.uid||duplicate.live.uid!==b.uid))
+        conflict([a.uid,b.uid],reason);
+      duplicate??={mine:describe(a),live:describe(b),keys:[]};
+      duplicate.keys.push(key);
     }
   }
+  if(!duplicate)return;
+  if(same(resolution?.duplicate,duplicate)){
+    if(resolution.value==='both')return;
+    if(resolution.value==='live'){
+      result.stock=result.stock.filter(item=>item.uid!==duplicate.mine.uid);
+      return;
+    }
+  }
+  conflict([duplicate.mine.uid,duplicate.live.uid],reason,{duplicate,rev:result.rev});
 }
 
 // A choice selects a branch, never a supplied replacement value. It must
@@ -279,7 +301,7 @@ export function merge(base,mine,live,{defaults={},resolution}={}){
   if(conflicts.length)conflict(conflicts);
   validateAssignments(result);
   choices.finish();
-  if(result.stock?.length)checkIntake(result,local,remote);
+  if(result.stock?.length)checkIntake(result,local,remote,original,resolution);
   result.rev=live.rev+1;
   return result;
 }

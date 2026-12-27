@@ -195,6 +195,32 @@ const stockAndDesk={...desk,stock:[]};
 blocked(stockAndDesk,serial,receive('two','','DEMO-51',stockAndDesk),/серийн/i);
 console.log('PASS concurrent duplicate intake, explicit and historic duplicates, blank numbers');
 
+// The sole new intake can be discarded only after comparing both precise records.
+const fresh=receive('two','demo-701','DEMO-015');
+fresh.stock[0].moves='2026-03-19 · Поступление → Склад';
+fresh.checks={room:{status:'checked'}};
+let intake;
+assert.throws(()=>merge(empty,fresh,accepted),e=>{
+  assert.equal(e.rev,accepted.rev);
+  assert.equal(e.duplicate.mine.uid,'two');assert.equal(e.duplicate.live.uid,'one');
+  assert.deepEqual(e.duplicate.keys,['asset','serial']);
+  intake={rev:e.rev,duplicate:e.duplicate};
+  return true;
+});
+const resolveIntake=(input,other,value,base=empty)=>merge(base,input,other,{resolution:{...intake,value}});
+const justLive=resolveIntake(fresh,accepted,'live');
+assert.deepEqual(justLive.stock,accepted.stock);
+assert.deepEqual(justLive.checks,fresh.checks);
+assert.equal(resolveIntake(fresh,accepted,'both').stock.length,2);
+assert.throws(()=>resolveIntake(fresh,accepted,''),/Конфликт/);
+assert.throws(()=>resolveIntake(fresh,{...accepted,rev:accepted.rev+1},'both'),/снова изменилась/);
+const changedPeer=structuredClone(accepted);changedPeer.stock[0].serial='OTHER';
+assert.throws(()=>resolveIntake(fresh,changedPeer,'live'),/Конфликт/);
+assert.throws(()=>resolveIntake(fresh,confirmed,'both'),/Конфликт/);
+const previousDevice=structuredClone(fresh);previousDevice.stock[0].moves='2026-03-19 · 101 → Склад';
+assert.throws(()=>resolveIntake(previousDevice,accepted,'live'),/Конфликт/);
+console.log('PASS explicit receipt comparison, preserve other edits and reject stale/ambiguous decisions');
+
 const left=edit(desk,x=>{
   x.profiles.a.devices[0].serial='LEFT';x.profiles.a.notes='Текст 1';x.profiles.a.employee='Тест';
 });

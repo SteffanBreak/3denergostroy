@@ -56,9 +56,22 @@ async function editorProbe(){
   startEditing();
   const history=snapshotLayout(7);
   const entry=uid=>({...device('monitor',1),uid,asset:'INV-123',life:'Резерв'});
-  history.stock.push(entry('remote'));send(history);stock.push(entry('local'));trackDraft();
+  const receive=uid=>{const d=entry(uid);recordMove(d,'Поступление','Склад');stock.push(d);trackDraft()};
+  history.stock.push(entry('remote'));send(history);receive('local');
   check(!await commitLayout()&&editing&&dirty&&dialog()?.textContent.includes('INV-123')&&
     !dialog().querySelector('select')&&stock.length===1,'duplicate intake');
+  const choose=value=>dialog().querySelector('[data-intake="'+value+'"]');
+  check(choose('both')&&choose('live')&&dialog().textContent.includes('remote'),'receipt comparison');
+  choose('both').click();check(confirmBox.open,'separate receipt unconfirmed');decline.click();
+  check(dialog()&&editing&&dirty&&stock[0].uid==='local','cancel separate receipt');
+  choose('live').click();check(confirmBox.open,'remove local receipt unconfirmed');await click(accept);
+  check(!editing&&committed.rev===7&&stock.length===1&&stock[0].uid==='remote','use peer receipt without writing twice');
+  startEditing();
+  const another=snapshotLayout(8);another.stock.push({...entry('peer2'),asset:'INV-456'});send(another);
+  receive('local2');stock.at(-1).asset='INV-456';trackDraft();
+  check(!await commitLayout()&&choose('both'),'second comparison');
+  choose('both').click();await click(accept);
+  check(!editing&&committed.rev===9&&stock.length===3&&stock.some(d=>d.uid==='local2'),'confirmed separate receipt');
 }
 
 function fixture(source){
@@ -79,7 +92,7 @@ function fixture(source){
   window.addEventListener('message',e=>{
     if(e.source!==frame.contentWindow)return;
     if(e.data.peer)live=e.data.peer;
-    if(e.data.result)report(e.data.result==='PASS'&&commits!==2?'FAIL unexpected write count '+commits:e.data.result);
+    if(e.data.result)report(e.data.result==='PASS'&&commits!==3?'FAIL unexpected write count '+commits:e.data.result);
   });
   $('gate').hidden=true;$('workspace').hidden=false;
   const state={layout:base,origin:location.origin,role:'admin'};
