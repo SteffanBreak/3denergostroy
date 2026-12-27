@@ -58,6 +58,8 @@ const probe=`
   registry();find('Скачать выборку CSV').click();find('Закрыть').click();
   await staffDialog();
   if(!find('Опубликовать').disabled||!find('Снять с публикации').disabled)throw Error('publication guards');
+  const refreshHint=root.querySelector('dialog[open]').textContent;
+  if(!refreshHint.includes('при возврате')||!refreshHint.includes('две минуты')||refreshHint.includes('страницы нужно обновить'))throw Error('obsolete publication refresh hint');
   if(el('dialog[open] .lift-codes'))throw Error('lift codes without a publication');
   find('Посмотреть глазами').click();
   await until(()=>!find('Опубликовать').disabled,'preview unlock');

@@ -2178,10 +2178,16 @@ function action(label,run,cls){
 function field(parent,text,input){
   const label=dom('label',null,'stack');label.append(document.createTextNode(text),input);parent.append(label);return label;
 }
+// Early surveys identified MFPs in the caption for the original group of devices.
+// Follow those units by their stable IDs, even if the stand now holds another printer.
+const surveyedMfps=new Set();
+for(const seat of photoSeats.values())if(seat.stand&&/мфу|mfp/i.test(seat.name)){
+  seat.devices.forEach((type,i)=>{if(type==='printer')surveyedMfps.add(legacyId(seat,{id:i+1}))});
+}
 function printerKind(s,d=s){
-  // Older printer records have no explicit type, only a name or model.
-  if(d.printerKind)return d.printerKind;
-  return /мфу|mfp/i.test([customName(s),d.name,s.model,d.model].join(' '))?'МФУ':'Принтер';
+  if(['Принтер','МФУ'].includes(d.printerKind))return d.printerKind;
+  if(d!==s&&surveyedMfps.has(d.uid||legacyId(s,d)))return 'МФУ';
+  return /мфу|mfp/i.test([d.customName,d.name,d.model,d.publicTitle].join(' '))?'МФУ':'Принтер';
 }
 function deviceLabel(s,d){
   const peers=s.profile.devices.filter(item=>item.type===d.type),index=peers.indexOf(d)+1;
@@ -8156,10 +8162,6 @@ function peopleList(saved=lastLists.people,task=''){
 // Missing status and class are common in older layouts. Keep the original
 // record intact when it is temporarily absent from the public directory.
 function availablePrinter(d){return !d.life?.trim()||d.life.trim()==='В эксплуатации'}
-function publicPrinterType(o,d){
- if(['МФУ','Принтер'].includes(d.printerKind))return d.printerKind;
- return printerKind(o,d)==='МФУ'||/мфу|mfp/i.test(d.publicTitle||'')?'МФУ':'Принтер';
-}
 function publicationEditor(){
  const dlg=toolDialog('Подготовка справочника'),q=dom('input'),list=dom('div',null,'share-list'),note=dom('p');
  dlg.classList.add('wide-tools','share-editor');q.type='search';q.placeholder='Кабинет, имя или принтер';
@@ -8185,7 +8187,7 @@ function publicationEditor(){
   if(person){phone.inputMode='numeric';field(row,'Добавочный',phone)}
   else{
    for(const name of ['Принтер','МФУ'])type.add(new Option(name,name));
-   type.value=publicPrinterType(o,d);type.disabled=!on.checked;
+   type.value=printerKind(o,d);type.disabled=!on.checked;
    field(row,'Тип устройства',type);
   }
   on.onchange=()=>{
@@ -8293,7 +8295,7 @@ function staffPlans(excluded){
    if(!path.length&&room&&room!==o){
     path=floorRoute(f,lift,room,grid,trees)?.points||[];toRoom=!!path.length;
    }
-   places.push({kind,title,phone,...(printer?{printerKind:publicPrinterType(o,printer)}:{}),roomId:room?.id||"",...(room?.sign?{sign:room.sign}:{}),hint:roomHint(room),room:String(room?.label||''),department:checks[room?.id]?.department||'',point:point(o),path,toRoom});
+   places.push({kind,title,phone,...(printer?{printerKind:printerKind(o,printer)}:{}),roomId:room?.id||"",...(room?.sign?{sign:room.sign}:{}),hint:roomHint(room),room:String(room?.label||''),department:checks[room?.id]?.department||'',point:point(o),path,toRoom});
   }
   for(const r of roomSites.filter(r=>r.floor===f.n))add('room',wetRooms.has(r.label)?roomTitle(r):(r.floor===3&&r.label==='323'?'Коридор ':'Кабинет ')+r.label,r,r);
   for(const s of [...seats(),...floorPrinters()].filter(s=>s.floor===f.n)){
@@ -8535,11 +8537,12 @@ function showDirectory(root,input,stamp,options={}){
  }
  sidebar.addEventListener('focusout',transferFocus);map.addEventListener('focusout',transferFocus);
  function select(p,focus=false){
-  const refine=routing&&selected?.kind==='room'&&p.kind!=='room'&&p.roomId===selected.roomId&&p.f===selected.f;
+  const refine=routing&&(selected===p||
+   selected?.kind==='room'&&p.kind!=='room'&&p.roomId===selected.roomId&&p.f===selected.f);
   if(selected!==p)feedback=null;
   if(prompt&&!lift)forgetLift();
   if(lift||refine)focus=false;
-  // A colleague or printer in this room is the same trip, on the same leg.
+  // Keep the current leg on a repeated tap or a more specific destination in this room.
   if(!refine){floor=p.f;origin=null;startFloor=lift}
   selected=p;scale=focus?3:1;center=focus?p.point:null;routing=!focus;
   root.classList.add('has-place');render(!focus);
@@ -9114,7 +9117,7 @@ async function staffDialog(){
   publicationChanges(dlg,current.plans||[],data);
   publish=action('Опубликовать для сотрудников',()=>askAtlas('Заменить справочник для всех сотрудников проверенной версией '+rev+'?',()=>send('publish')));
   publish.disabled=true;publish.classList.add('primary-action');
-  const hint=dom('p','Проверьте предпросмотр перед публикацией. Уже открытые страницы нужно обновить.');dlg.append(hint);
+  const hint=dom('p','Проверьте предпросмотр перед публикацией. Справочник проверяет обновления при возврате на вкладку и каждые две минуты, пока она открыта на экране.');dlg.append(hint);
   preview=action('Посмотреть глазами сотрудника',async()=>{
    preview.disabled=true;
    try{await request('preview');publish.disabled=false;hint.textContent='Если всё верно, подтвердите публикацию.'}

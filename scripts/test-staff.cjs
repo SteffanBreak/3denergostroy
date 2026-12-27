@@ -60,6 +60,19 @@ function staff(css){
   check(stale.state.lostDestination&&!stale.get('.way-lift')&&!stale.get('polyline')&&stale.q.value==='доб. 313','ambiguous destination restored '+w);
   stale.close();
  }
+ // Re-selecting a destination by row or by pin must not reroute from a default lift.
+ for(const [w,h,mode,leg] of [[1366,768,'row',0],[1366,768,'row',1],[1366,768,'pin',1],[320,568,'pin',1]]){
+  const app=open(w,h),{get,click,search,from}=app;
+  click(search('513'));from(departure.roomId);
+  if(leg)click(get('.way-legs').lastElementChild);
+  const path=get('polyline').getAttribute('points');
+  if(mode==='row')click(get('.way-list [aria-pressed=true]'));
+  else get('.way-tag-target').dispatchEvent(new MouseEvent('click',{bubbles:true}));
+  check(get('.way-route select')?.value===departure.roomId&&
+   get('.way-legs')?.children[leg].getAttribute('aria-pressed')==='true'&&get('polyline')?.getAttribute('points')===path,
+   're-selected destination changed route '+mode+' '+leg+' '+w);
+  app.close();
+ }
  // Choosing a colleague or a shared printer inside a room refines the destination.
  for(const [w,h] of [[320,568],[568,320],[1366,768]]){
   const data=structuredClone(bare);
@@ -502,6 +515,23 @@ function staff(css){
  check(!JSON.stringify(staffPlans()).includes(free.publicTitle),'standalone printer in repair');
  free.life='В эксплуатации';
  check(staffPlans().flatMap(f=>f.places).find(p=>p.title===free.publicTitle)?.printerKind==='МФУ','legacy standalone printer name');
+ // A hand-me-down printer on a stand named for its previous MFP has its own identity.
+ const desk=addSite({kind:'printer',id:'printer-5-632',floor:5,stand:true,profile:standProfile(),
+  x:destination.point[0],y:destination.point[1],customName:'Тумба МФУ',model:'MFP-stand'});
+ const plain={...device('printer',1),name:'Лазерный',model:'Laser',publicTitle:'Печать у окна',printerKind:''};
+ desk.profile.devices.push(plain);
+ check(printerKind(desk,plain)==='Принтер'&&staffPlans().flatMap(f=>f.places).find(p=>p.title===plain.publicTitle)?.printerKind==='Принтер',
+  'printer inherited stand name or model');
+ desk.customName='Тумба';desk.model='';
+ const surveyed=siteById.get('303-Ф91');
+ check(printerKind(surveyed,{...plain,uid:'new-printer'})==='Принтер','replacement inherited surveyed MFP type');
+ check(printerKind(desk,{...plain,uid:legacyId(surveyed,plain)})==='МФУ','surveyed MFP lost its type after moving');
+ for(const field of ['name','model','publicTitle']){
+  const old=plain[field];plain[field]='MFP';
+  check(printerKind(desk,plain)==='МФУ','missing legacy printer type from '+field);
+  plain[field]=old;
+ }
+ check(printerKind(desk,{...plain,printerKind:'Принтер',publicTitle:'МФУ'})==='Принтер','explicit printer type overridden');
  return {errors};
 }
 // The shared browser probe serializes the function. Embed local CSS for the isolated frames.

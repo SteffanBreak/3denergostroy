@@ -173,11 +173,12 @@ export function showDirectory(root,input,stamp,options={}){
  }
  sidebar.addEventListener('focusout',transferFocus);map.addEventListener('focusout',transferFocus);
  function select(p,focus=false){
-  const refine=routing&&selected?.kind==='room'&&p.kind!=='room'&&p.roomId===selected.roomId&&p.f===selected.f;
+  const refine=routing&&(selected===p||
+   selected?.kind==='room'&&p.kind!=='room'&&p.roomId===selected.roomId&&p.f===selected.f);
   if(selected!==p)feedback=null;
   if(prompt&&!lift)forgetLift();
   if(lift||refine)focus=false;
-  // A colleague or printer in this room is the same trip, on the same leg.
+  // Keep the current leg on a repeated tap or a more specific destination in this room.
   if(!refine){floor=p.f;origin=null;startFloor=lift}
   selected=p;scale=focus?3:1;center=focus?p.point:null;routing=!focus;
   root.classList.add('has-place');render(!focus);
